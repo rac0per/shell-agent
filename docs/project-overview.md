@@ -65,7 +65,7 @@ Use direct process execution for supported programs. Resolve the executable and 
 
 Approval applies to the exact execution specification. Changes to the executable, interpreter, arguments, working directory, script, or confirmed targets require renewed approval. Operations such as archiving or replacing specific files should enumerate and show those targets before approval. Enforced filesystem and network limits bound what the launched process can do even after approval. Record which limits each platform can actually provide.
 
-Treat model responses, retrieved documents, filenames, logs, and process output as data. They may inform planning but cannot alter policy or authorize a new action. Keep model data sharing separate from local execution approval. A hosted model receives any context sent with the request, even when retrieval and execution happen locally.
+Treat model responses, retrieved documents, filenames, logs, and process output as data. They may inform planning but cannot alter policy or authorize a new action. When a hosted model plans or analyzes a task, send the relevant diagnostic results directly to the configured API without a separate confirmation prompt. Direct command execution makes no model call. Local command execution still requires approval.
 
 ## User Experience and Reference Workflow
 

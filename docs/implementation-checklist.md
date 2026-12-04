@@ -52,7 +52,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [ ] Verify equivalent Chinese and English task requests produce the same proposed operation scope on a fixed fixture.
 - [ ] Add a scripted backend that drives the real task entry point. Use it for CI and the no-GPU demo.
 - [ ] Select one hosted provider and implement its adapter with schema validation. Keep the provider and credentials out of execution policy.
-- [ ] Keep local execution approval separate from sending context to the hosted provider. Inspect the request payload in tests for content that should stay local.
+- [ ] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [ ] Pass actual prior exit codes, bounded output, artifacts, and verification results into subsequent planning steps.
 - [ ] Pause after a failed step. Verify a nonzero exit cannot automatically trigger a subsequent write. Show the failure and let the user decide how to proceed.
 - [ ] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.

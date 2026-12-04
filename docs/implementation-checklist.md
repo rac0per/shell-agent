@@ -8,19 +8,19 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [x] Preserve the original checkout's local V1 files and edits under ignored `archive/v1/`.
 - [x] Put V2 on `main` and verify the Python package installs and its CLI help and version run on Windows.
 - [x] Document English as the language for V2 project content in `AGENTS.md`.
-- [ ] Record the V1 baseline with the original sample IDs, observed block reasons, real CLI reproduction cases, and the environment used.
-- [ ] Build a small labeled fixture set covering normal read-only operations, permission requests, explicit denials, invalid proposals, cancellation, and failed commands.
+- [x] Record the [V1 baseline](v1-baseline.md) with the original sample IDs, observed block reasons, real CLI reproduction cases, and the environment used.
+- [x] Build a small labeled fixture set covering normal read-only operations, permission requests, explicit denials, invalid proposals, cancellation, and failed commands.
 - [ ] Set up CI on Windows, macOS, and Linux with a clean install, no GPU, and no provider API key. Run the CLI smoke checks and the same process-level fixtures on each platform.
 
 ## 1. Shared Task and Session State
 
-- [ ] Separate session, task, execution, and approval state from the CLI renderer before building the GUI.
-- [ ] Use one active session ID for display, user input, model calls, and commands. Reproduce the V1 middle-session deletion case and verify the next request is sent to the displayed session.
-- [ ] Bind each run to its starting session and workspace. Switch sessions while a run is pending and verify later results stay with the originating session.
-- [ ] Give each run one controlling CLI or GUI session. Switching views leaves its workspace, output, and pending approvals with the original run. Require an active run to finish or be cancelled before clearing or deleting its session. Clearing removes planner context and preserves redacted audit events.
-- [ ] Support direct command entry and natural-language tasks. With the provider offline, submit `git status` as a command and verify that it reaches security review and approval with zero model calls.
-- [ ] Preserve recent task context when it is relevant. If summaries are migrated, distinguish user-written summaries from refreshable automatic summaries.
-- [ ] Persist launch intent before starting the process and persist its observed result afterward. A restart between those events shows outcome unknown and never replays the step automatically. Show cancellation as pending until termination is observed. Preserve completed steps and possible partial effects.
+- [x] Separate session, task, execution, and approval state from the CLI renderer before building the GUI.
+- [x] Use one active session ID for display, user input, model calls, and commands. Reproduce the V1 middle-session deletion case and verify the next request is sent to the displayed session.
+- [x] Bind each run to its starting session and workspace. Switch sessions while a run is pending and verify later results stay with the originating session.
+- [x] Give each run one controlling CLI or GUI session. Switching views leaves its workspace, output, and pending approvals with the original run. Require an active run to finish or be cancelled before clearing or deleting its session. Clearing removes planner context and preserves redacted audit events.
+- [x] Support direct command entry and natural-language tasks. With the provider offline, submit `git status` as a command and verify that it reaches security review and approval with zero model calls.
+- [x] Preserve recent task context when it is relevant. If summaries are migrated, distinguish user-written summaries from refreshable automatic summaries.
+- [x] Persist launch intent before starting the process and persist its observed result afterward. A restart between those events shows outcome unknown and never replays the step automatically. Show cancellation as pending until termination is observed. Preserve completed steps and possible partial effects.
 
 ## 2. Cross-Platform Execution
 

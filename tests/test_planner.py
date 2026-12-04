@@ -77,6 +77,8 @@ class PlannerTests(unittest.TestCase):
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertEqual(len(received), 1)
+            session_id = result.stdout.split()[1]
+            self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
             self.assertTrue(received[0]["response_format"]["json_schema"]["strict"])
             self.assertIn("Collect snapshot?", result.stdout)

@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The CLI supports one directly approved external command (`git --version`), local TCP listener inspection and JSON export. English and Chinese task requests can use the offline demo or DeepSeek for free-form planning. General shell execution, OS sandboxing, and the desktop app are planned.
+The CLI supports two directly approved commands (`git --version` and `git status`), local TCP listener inspection and JSON export. English and Chinese task requests can use the offline demo or DeepSeek for free-form planning. General shell execution, OS sandboxing, and the desktop app are planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -18,13 +18,23 @@ Requires Python 3.10 or later.
 python -m pip install -e .
 python -m shell_agent --help
 shell-agent --version
+shell-agent session new Work
+shell-agent session list
+shell-agent run git status
+shell-agent session history
 shell-agent run git --version
 shell-agent task "show git version"
 shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. The audit log records decisions and outcomes in the user state directory without retaining listener rows.
+The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. ## Sessions and history
+
+`session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel. The offline phrases `repeat` and `再查一次` repeat the last successful operation in the displayed session with a fresh review.
+
+`session history` shows steps, pending approvals and local output for the selected session. SQLite stores this private history in the user state directory. `session clear` removes output, proposal details and planner context, retaining operation names, decisions, timestamps and return codes. `session delete ID` also removes the session from the list. Both actions require its runs to finish. Earlier versions' JSONL logs remain on disk.
+
+If the controller disappears after a launch request, history reports `outcome_unknown`. Inspect the workspace for partial effects before submitting a new request. Shell Agent never replays an interrupted run. No V1 conversation data or summaries are imported.
 
 ## Repository Layout
 

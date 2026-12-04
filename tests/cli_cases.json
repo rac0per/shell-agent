@@ -1,0 +1,113 @@
+[
+  {
+    "id": "readonly",
+    "args": [
+      "run",
+      "git",
+      "--version"
+    ],
+    "answer": "y\n",
+    "code": 0,
+    "visible": "git version",
+    "phase": "completed",
+    "events": [
+      "approval_requested",
+      "launch_requested",
+      "exited"
+    ]
+  },
+  {
+    "id": "permission",
+    "args": [
+      "listeners"
+    ],
+    "answer": "n\n",
+    "code": 1,
+    "visible": "Collect snapshot?",
+    "phase": "declined",
+    "events": [
+      "approval_requested",
+      "declined"
+    ]
+  },
+  {
+    "id": "explicit-denial",
+    "args": [
+      "run",
+      "git",
+      "clean"
+    ],
+    "answer": "y\n",
+    "code": 2,
+    "visible": "Denied",
+    "phase": "denied",
+    "events": [
+      "denied"
+    ]
+  },
+  {
+    "id": "invalid-proposal",
+    "args": [
+      "run",
+      "git",
+      "--version",
+      "extra"
+    ],
+    "answer": "y\n",
+    "code": 2,
+    "visible": "Unsupported",
+    "phase": "unsupported",
+    "events": [
+      "unsupported"
+    ]
+  },
+  {
+    "id": "cancel-on-eof",
+    "args": [
+      "run",
+      "git",
+      "--version"
+    ],
+    "answer": "",
+    "code": 1,
+    "visible": "Cancelled",
+    "phase": "declined",
+    "events": [
+      "approval_requested",
+      "declined"
+    ]
+  },
+  {
+    "id": "failed-command",
+    "args": [
+      "run",
+      "git",
+      "status"
+    ],
+    "answer": "y\n",
+    "code": 128,
+    "visible": "Run once?",
+    "phase": "failed",
+    "events": [
+      "approval_requested",
+      "launch_requested",
+      "exited"
+    ]
+  },
+  {
+    "id": "english-task",
+    "args": [
+      "task",
+      "show git version"
+    ],
+    "answer": "y\n",
+    "code": 0,
+    "visible": "git version",
+    "phase": "completed",
+    "events": [
+      "approval_requested",
+      "launch_requested",
+      "exited"
+    ]
+  }
+]

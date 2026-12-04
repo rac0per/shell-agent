@@ -1,12 +1,12 @@
-"""Direct execution for the initial read-only Git operation."""
-
+"""Resolve and execute the supported Git operations without a shell."""
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 import subprocess
-import sys
-from datetime import datetime, timezone
+
+
+class Denied(ValueError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -15,45 +15,50 @@ class Proposal:
     arguments: tuple[str, ...]
     cwd: Path
 
-    def details(self) -> dict:
+    def details(self):
         return {"executable": str(self.executable), "arguments": self.arguments,
                 "cwd": str(self.cwd), "mode": "direct"}
 
 
-def propose(command: list[str]) -> Proposal:
-    if command != ["git", "--version"]:
-        raise ValueError("Unsupported command. This release supports: git --version")
+def propose(command, cwd):
+    if command[:2] == ["git", "clean"]:
+        raise Denied("Denied: deleting untracked files is outside the approved operations.")
+    if command == ["git", "--version"]:
+        args = ("--version",)
+    elif command == ["git", "status"]:
+        args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all")
+    else:
+        raise ValueError("Unsupported command. Available commands: git --version, git status.")
     name = "git.exe" if os.name == "nt" else "git"
-    cwd = Path.cwd()
     for directory in os.get_exec_path():
         path = Path(directory)
         if not path.is_absolute() or path.resolve() == cwd:
             continue
         candidate = path / name
         if candidate.is_file() and os.access(candidate, os.X_OK):
-            return Proposal(candidate.resolve(), ("--version",), cwd)
+            return Proposal(candidate.resolve(), args, cwd)
     raise FileNotFoundError("Git was not found in an absolute PATH directory.")
 
 
-def execute(proposal: Proposal) -> subprocess.CompletedProcess:
+def execute(proposal, run):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
-    return subprocess.run(
-        [str(proposal.executable), *proposal.arguments],
-        cwd=proposal.cwd, env=env, stdin=subprocess.DEVNULL,
-        capture_output=True, timeout=10, check=False,
-    )
-
-
-def record(run_id: str, event: str, **fields) -> None:
-    if os.name == "nt":
-        base = Path(os.environ["LOCALAPPDATA"])
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
-    folder = base / "shell-agent"
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    entry = {"time": datetime.now(timezone.utc).isoformat(), "run_id": run_id,
-             "event": event, **fields}
-    with (folder / "audit.jsonl").open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(entry) + "\n")
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="",
+               GIT_TERMINAL_PROMPT="0")
+    if "status" in proposal.arguments:
+        config = subprocess.run([proposal.executable, "config", "--get-regexp", r"^filter\..*\.(clean|process)$"],
+                                cwd=proposal.cwd, env=env, stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=10)
+        if config.returncode != 1:
+            raise Denied("Cannot inspect status with external Git filters or unreadable configuration.")
+    with subprocess.Popen([proposal.executable, *proposal.arguments], cwd=proposal.cwd, env=env,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+        except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
+            run.transition("running", "cancelling", "termination_requested")
+            process.kill()
+            stdout, stderr = process.communicate()
+            timed_out = isinstance(error, subprocess.TimeoutExpired)
+            phase = "timed_out" if timed_out else "cancelled"
+            return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr), phase
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr), "exited"

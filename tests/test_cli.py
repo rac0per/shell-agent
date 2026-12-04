@@ -4,40 +4,131 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 
 
+
 class CliTests(unittest.TestCase):
-    def invoke(self, args, answer):
+    def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        env = dict(os.environ, LOCALAPPDATA=temp.name, XDG_STATE_HOME=temp.name, HOME=temp.name,
-                   PYTHONIOENCODING="utf-8", DEEPSEEK_API_KEY="")
-        result = subprocess.run([sys.executable, "-m", "shell_agent", *args], input=answer,
-                                capture_output=True, encoding="utf-8", cwd=temp.name, env=env,
-                                timeout=20)
-        log, = Path(temp.name).rglob("audit.jsonl")
-        return result, [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        self.root = Path(temp.name)
+        self.workspace = self.root / "project"
+        self.workspace.mkdir()
+        self.env = dict(os.environ, LOCALAPPDATA=temp.name, XDG_STATE_HOME=temp.name,
+                        HOME=temp.name, PYTHONIOENCODING="utf-8", DEEPSEEK_API_KEY="",
+                        OPENAI_API_KEY="", GIT_CONFIG_NOSYSTEM="1")
 
-    def test_direct_and_scripted_paths(self):
-        for args in (["run", "git", "--version"], ["task", "show git version"], ["task", "查看 Git 版本"]):
-            with self.subTest(args=args):
-                result, events = self.invoke(args, "y\n")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("git version ", result.stdout)
-                self.assertEqual([e["event"] for e in events], ["launch_requested", "exited"])
-                self.assertEqual(events[0]["run_id"], events[1]["run_id"])
-                self.assertEqual(events[0]["arguments"], ["--version"])
-                self.assertEqual(events[1]["returncode"], 0)
+    def cli(self, *args, answer="", cwd=None):
+        return subprocess.run([sys.executable, "-m", "shell_agent", *args], input=answer,
+                              capture_output=True, encoding="utf-8", cwd=cwd or self.workspace,
+                              env=self.env, timeout=30)
 
-    def test_decline_and_end_of_input(self):
-        for answer in ("n\n", ""):
-            result, events = self.invoke(["run", "git", "--version"], answer)
-            self.assertEqual(result.returncode, 1)
-            self.assertEqual([e["event"] for e in events], ["declined"])
+    def history(self):
+        return json.loads(self.cli("session", "history").stdout)
 
-    def test_extra_argument_is_unsupported(self):
-        result, events = self.invoke(["run", "git", "--version", "extra"], "y\n")
-        self.assertEqual(result.returncode, 2)
-        self.assertNotIn("Run once?", result.stdout)
-        self.assertEqual([e["event"] for e in events], ["unsupported"])
+    def session(self, *args):
+        result = self.cli("session", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def wait_phase(self, phase):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            runs = self.history()
+            if runs and runs[-1]["phase"] == phase:
+                return runs[-1]
+        self.fail(f"No run reached {phase}")
+
+    def test_labeled_process_fixtures(self):
+        fixtures = json.loads(Path(__file__).with_name("cli_cases.json").read_text(encoding="utf-8"))
+        for case in fixtures:
+            with self.subTest(case=case["id"]):
+                result = self.cli(*case["args"], answer=case["answer"])
+                self.assertEqual(result.returncode, case["code"], result.stderr)
+                self.assertIn(case["visible"], result.stdout + result.stderr)
+                run = self.history()[-1]
+                self.assertEqual(run["phase"], case["phase"])
+                self.assertEqual([e["event"] for e in run["events"]], case["events"])
+
+    def test_offline_status_in_repository(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.workspace, check=True)
+        # A direct command must work even with a configured but unreachable provider.
+        self.env.update(DEEPSEEK_API_KEY="unusable", HTTPS_PROXY="http://127.0.0.1:1")
+        guard = self.root / "import-guard"
+        guard.mkdir()
+        (guard / "sitecustomize.py").write_text(
+            "import sys\nsys.modules['shell_agent.planner'] = None\nsys.modules['openai'] = None\n")
+        self.env["PYTHONPATH"] = os.pathsep.join([str(guard), self.env.get("PYTHONPATH", "")])
+        result = self.cli("run", "git", "status", answer="y\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Run once?", result.stdout)
+        self.assertEqual(self.history()[-1]["events"][-1]["operation"], "git_status")
+
+    def test_switch_while_pending_and_clear(self):
+        a = self.session("new", "A")
+        proc = subprocess.Popen([sys.executable, "-m", "shell_agent", "run", "git", "--version"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                cwd=self.workspace, env=self.env, text=True, encoding="utf-8")
+        try:
+            run = self.wait_phase("approval")
+            self.assertEqual(run["pending"]["arguments"], ["--version"])
+            self.assertEqual(Path(run["workspace"]), self.workspace.resolve())
+            self.assertEqual(self.cli("session", "clear").returncode, 2)
+            b = self.session("new", "B")
+            self.assertEqual(self.cli("session", "delete", a).returncode, 2)
+            self.assertEqual(self.history(), [])
+            out, err = proc.communicate("yes\n", timeout=10)
+            self.assertEqual(proc.returncode, 0, err)
+            self.assertIn(a, out)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(self.history(), [])
+        self.assertEqual(self.cli("task", "repeat").returncode, 2)
+        self.session("use", a)
+        self.assertIn("git version", self.history()[-1]["output"][0])
+        self.assertEqual(self.cli("task", "再查一次", answer="y\n").returncode, 0)
+        self.session("clear")
+        cleared = self.history()
+        self.assertTrue(all(not run["output"] for run in cleared))
+        self.assertTrue(all(event["details"] is None for run in cleared for event in run["events"]))
+        self.assertEqual(cleared[-1]["events"][-1]["operation"], "git_version")
+        self.assertEqual(self.cli("task", "repeat").returncode, 2)
+        self.session("use", b)
+
+    def test_middle_deletion_routes_next_task(self):
+        middle = self.session("new", "Middle")
+        last = self.session("new", "Last")
+        self.session("use", middle)
+        self.assertEqual(self.session("delete", middle), last)
+        active, = [s for s in json.loads(self.session("list")) if s["active"]]
+        self.assertEqual(active["id"], last)
+        result = self.cli("task", "查看 Git 版本", answer="y\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(last, result.stdout)
+        self.assertEqual(self.history()[-1]["events"][-1]["operation"], "git_version")
+
+    def test_crash_after_intent_preserves_steps_without_replay(self):
+        script = """
+from shell_agent.state import State
+from pathlib import Path
+import os
+s = State()
+r = s.start(Path.cwd())
+r.decide(r.review('listeners', {}), True)
+r.transition('running','collected','collected','listeners',output='first step')
+r.decide(r.review('export', {'destination':'report.json'}), True)
+os._exit(3)
+"""
+        result = subprocess.run([sys.executable, "-c", script], cwd=self.workspace, env=self.env)
+        self.assertEqual(result.returncode, 3)
+        run, = self.history()
+        self.assertEqual(run["phase"], "outcome_unknown")
+        self.assertEqual(run["output"], ["first step"])
+        self.assertEqual([e["event"] for e in run["events"]][-3:],
+                         ["approval_requested", "launch_requested", "outcome_unknown"])
+        self.assertEqual(self.history(), [run])
+        self.assertFalse((self.workspace / "report.json").exists())

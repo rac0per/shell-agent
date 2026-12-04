@@ -10,17 +10,21 @@ from pydantic import BaseModel, ConfigDict
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["git_version", "listeners", "unsupported"]
+    operation: Literal["git_version", "git_status", "listeners", "unsupported"]
     filename: str | None
 
 
-def plan_task(request: str, model: str | None) -> TaskPlan:
+def plan_task(request: str, model: str | None, *, previous=None, session=None) -> TaskPlan:
     if model is None and os.environ.get("DEEPSEEK_API_KEY"):
         model = "deepseek-flash"
     if model is None:
         text = request.strip()
         if text.casefold() in {"show git version", "查看git版本", "查看 git 版本"}:
             return TaskPlan(operation="git_version", filename=None)
+        if text.casefold() in {"show git status", "查看 git 状态", "查看仓库状态"}:
+            return TaskPlan(operation="git_status", filename=None)
+        if previous and text.casefold() in {"repeat", "do that again", "再来一次", "再查一次"}:
+            return TaskPlan(operation=previous, filename=None)
         match = re.fullmatch(
             r"(?:list local tcp listeners|看看哪些程序在监听端口|查看本机监听端口)"
             r"(?:(?: and save to |，把结果存成\s*|，保存到\s*)([^/\\:\r\n]+\.json))?[。]?",
@@ -32,12 +36,16 @@ def plan_task(request: str, model: str | None) -> TaskPlan:
 
     instruction = (
         "Select one supported local operation from the user's English or Chinese request. "
-        "git_version shows the installed Git version. listeners lists all local TCP listeners "
+        "git_status inspects the repository. git_version shows the installed Git version. listeners lists all local TCP listeners "
         "and visible process names. For listeners, set filename only when the user explicitly "
         "names a JSON file in the current directory. Otherwise use null. If required details "
         "are missing or any part of the request is unsupported, return unsupported and null. "
         "Never generate a shell command."
     )
+    if session:
+        instruction += f" Current session ID: {session}."
+    if previous:
+        instruction += f" For a follow-up, the last successful operation was {previous}."
     messages = [{"role": "system", "content": instruction}, {"role": "user", "content": request}]
     if model.startswith("deepseek-"):
         key = os.environ.get("DEEPSEEK_API_KEY")

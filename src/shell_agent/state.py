@@ -1,0 +1,171 @@
+"""Session selection, run ownership, and durable execution history."""
+from contextlib import contextmanager
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+from uuid import uuid4
+
+import psutil
+
+
+def state_folder():
+    if os.name == "nt":
+        base = Path(os.environ["LOCALAPPDATA"])
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
+    return base / "shell-agent"
+
+
+class State:
+    def __init__(self, folder=None):
+        folder = folder or state_folder()
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.db = sqlite3.connect(folder / "state.sqlite3", isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS sessions(
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, active INTEGER NOT NULL);
+            CREATE UNIQUE INDEX IF NOT EXISTS active_session ON sessions(active) WHERE active=1;
+            CREATE TABLE IF NOT EXISTS runs(
+                id TEXT PRIMARY KEY, session TEXT NOT NULL, workspace TEXT NOT NULL,
+                controller TEXT NOT NULL, pid INTEGER NOT NULL, born REAL NOT NULL,
+                phase TEXT NOT NULL, live INTEGER NOT NULL, context TEXT, pending TEXT);
+            CREATE TABLE IF NOT EXISTS events(
+                seq INTEGER PRIMARY KEY, run_id TEXT NOT NULL, event TEXT NOT NULL,
+                operation TEXT, result INTEGER, details TEXT, time TEXT DEFAULT CURRENT_TIMESTAMP);
+            CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
+        """)
+        with self.transaction():
+            if not self.sessions():
+                self._new("Default")
+            for row in self.db.execute("SELECT * FROM runs WHERE live=1").fetchall():
+                try:
+                    alive = psutil.Process(row["pid"]).create_time() == row["born"]
+                except psutil.NoSuchProcess:
+                    alive = False
+                if not alive:
+                    phase = ("outcome_unknown" if row["phase"] in ("running", "cancelling")
+                             else "interrupted")
+                    self.db.execute("UPDATE runs SET phase=?,live=0,pending=NULL WHERE id=?", (phase, row["id"]))
+                    self.db.execute("INSERT INTO events(run_id,event) VALUES(?,?)", (row["id"], phase))
+
+    @contextmanager
+    def transaction(self):
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.db.rollback()
+            raise
+        else:
+            self.db.commit()
+
+    def sessions(self):
+        return self.db.execute("SELECT * FROM sessions ORDER BY rowid").fetchall()
+
+    def active(self):
+        return self.db.execute("SELECT * FROM sessions WHERE active=1").fetchone()
+
+    def _new(self, title):
+        sid = uuid4().hex
+        self.db.execute("UPDATE sessions SET active=0 WHERE active=1")
+        self.db.execute("INSERT INTO sessions VALUES(?,?,1)", (sid, title))
+        return sid
+
+    def manage(self, action, value=None):
+        with self.transaction():
+            if action == "new":
+                return self._new(value)
+            sid = value or self.active()["id"]
+            rows = self.sessions()
+            ids = [row["id"] for row in rows]
+            if sid not in ids:
+                raise ValueError("Unknown session ID.")
+            if action == "use":
+                self.db.execute("UPDATE sessions SET active=0 WHERE active=1")
+                self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (sid,))
+                return sid
+            if self.db.execute("SELECT 1 FROM runs WHERE session=? AND live=1", (sid,)).fetchone():
+                raise ValueError("Finish or cancel the active run first.")
+            self.db.execute("UPDATE runs SET context=NULL,pending=NULL WHERE session=?", (sid,))
+            self.db.execute("UPDATE events SET details=NULL WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
+            self.db.execute("DELETE FROM outputs WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
+            if action == "delete":
+                active = self.active()["id"] == sid
+                index = ids.index(sid)
+                ids.pop(index)
+                self.db.execute("DELETE FROM sessions WHERE id=?", (sid,))
+                if not ids:
+                    self._new("Default")
+                elif active:
+                    self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (ids[min(index, len(ids) - 1)],))
+            return self.active()["id"]
+
+    def start(self, workspace):
+        with self.transaction():
+            session = self.active()
+            run = Run(self, uuid4().hex, uuid4().hex, session["id"], workspace.resolve())
+            self.db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,'planning',1,NULL,NULL)",
+                            (run.id, run.session, str(run.workspace), run.controller,
+                             os.getpid(), psutil.Process().create_time()))
+            return run
+
+    def history(self, sid):
+        rows = self.db.execute("SELECT id,workspace,phase,pending FROM runs WHERE session=? ORDER BY rowid", (sid,))
+        return [dict(row, pending=json.loads(row['pending']) if row['pending'] else None, events=[dict(e) for e in self.db.execute(
+            "SELECT event,operation,result,details,time FROM events WHERE run_id=? ORDER BY seq", (row["id"],))],
+            output=[o[0] for o in self.db.execute(
+                "SELECT content FROM outputs WHERE run_id=? ORDER BY rowid", (row["id"],))]) for row in rows]
+
+
+@dataclass(frozen=True)
+class Run:
+    state: State
+    id: str
+    controller: str
+    session: str
+    workspace: Path
+
+    def context(self):
+        row = self.state.db.execute(
+            "SELECT context FROM runs WHERE session=? AND context IS NOT NULL ORDER BY rowid DESC LIMIT 1",
+            (self.session,)).fetchone()
+        return row[0] if row else None
+
+    def transition(self, before, phase, event, operation=None, *, done=False, result=None,
+                   output=None, context=None, pending=None, approved_spec=None):
+        with self.state.transaction():
+            db = self.state.db
+            allowed = tuple(before.split())
+            marks = ",".join("?" for _ in allowed)
+            if approved_spec is not None:
+                row = db.execute("SELECT pending FROM runs WHERE id=?", (self.id,)).fetchone()
+                if row is None or row[0] != approved_spec:
+                    raise ValueError("The proposal differs from the pending approval.")
+            changed = db.execute(f"""UPDATE runs SET phase=?,live=?,context=COALESCE(?,context),pending=?
+                WHERE id=? AND controller=? AND live=1 AND phase IN ({marks})""",
+                (phase, int(not done), context, pending, self.id, self.controller, *allowed))
+            if changed.rowcount != 1:
+                raise ValueError("This controller cannot change the run in its current state.")
+            db.execute("INSERT INTO events(run_id,event,operation,result,details) VALUES(?,?,?,?,?)",
+                       (self.id, event, operation, result, approved_spec))
+            if output is not None:
+                db.execute("INSERT INTO outputs VALUES(?,?)", (self.id, output))
+
+    def review(self, operation, details):
+        spec = json.dumps({"operation": operation, **details}, sort_keys=True)
+        self.transition("planning collected", "approval", "approval_requested", operation, pending=spec)
+        return spec
+
+    def decide(self, spec, approved):
+        operation = json.loads(spec)["operation"]
+        if approved:
+            self.transition("approval", "running", "launch_requested", operation, approved_spec=spec)
+        else:
+            self.transition("approval", "declined", "declined", operation, done=True, approved_spec=spec)
+        return approved

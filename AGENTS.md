@@ -4,4 +4,4 @@ Use English for all V2 project content, including code identifiers, comments, do
 
 Use `main` as the V2 development branch. Preserve V1 archival material in `archive/v1/` and on `v1-archive` in its original language.
 
-Commit each completed task separately with a concise, descriptive English commit message.
+Group related changes into a coherent, verified milestone before committing. Use concise English commit messages.

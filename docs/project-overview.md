@@ -14,7 +14,7 @@ The first demonstration is local listening-port and process investigation follow
 
 ## Current State
 
-- V2 development is on `main`. The Python package and CLI bootstrap are available; execution, approvals, model integration, retrieval, and desktop features are still planned.
+- V2 development is on `main`. The CLI offers an approved Git version check, a scripted bilingual task, and local TCP listener inspection with separately approved JSON export. Hosted planning, general shell execution, OS isolation, retrieval, and the desktop app remain planned.
 - The `v1-archive` branch preserves the V1 code, thesis, documentation, and 46 commits through `bb35a7c`. The original checkout also has an ignored local archive at `archive/v1/`, including its local edits.
 - New project content uses English. When useful V1 code moves into V2, migrate the relevant tests with it and adapt both to the new interfaces.
 - The [implementation checklist](implementation-checklist.md) tracks work that is complete, acceptance criteria, and decisions that are still open.

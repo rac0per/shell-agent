@@ -4,9 +4,9 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The current version provides a Python package and a CLI entry point. Command execution, approvals, model integration, knowledge retrieval, and the desktop app are planned. The CLI and desktop app will share the same execution and approval logic.
+The CLI supports one directly approved external command (`git --version`), a bilingual scripted task for that command, and a built-in TCP listener inspection and export workflow. Hosted model integration, general shell execution, OS sandboxing, and the desktop app are planned.
 
-The first planned workflow is to inspect local listening ports and their associated processes, then export a report after the user approves its destination.
+Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
 See the [project overview](docs/project-overview.md) and [implementation checklist](docs/implementation-checklist.md).
 
@@ -18,7 +18,12 @@ Requires Python 3.10 or later.
 python -m pip install -e .
 python -m shell_agent --help
 shell-agent --version
+shell-agent run git --version
+shell-agent task "show git version"
+shell-agent listeners --export report.json
 ```
+
+The scripted task also accepts the Chinese translation of “show Git version.” Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. The audit log records decisions and outcomes in the user state directory without retaining listener rows.
 
 ## Repository Layout
 

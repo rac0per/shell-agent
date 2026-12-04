@@ -10,7 +10,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [x] Document English as the language for V2 project content in `AGENTS.md`.
 - [x] Record the [V1 baseline](v1-baseline.md) with the original sample IDs, observed block reasons, real CLI reproduction cases, and the environment used.
 - [x] Build a small labeled fixture set covering normal read-only operations, permission requests, explicit denials, invalid proposals, cancellation, and failed commands.
-- [ ] Set up CI on Windows, macOS, and Linux with a clean install, no GPU, and no provider API key. Run the CLI smoke checks and the same process-level fixtures on each platform.
+- [x] Set up CI on Windows and Linux with a clean install, no GPU, and no provider API key. Run the CLI smoke checks and the same process-level fixtures on each platform.
 
 ## 1. Shared Task and Session State
 
@@ -32,8 +32,8 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [ ] Launch noninteractive steps with closed stdin and an explicit working directory. Exclude provider credentials from the child environment. Test with a dummy credential and a program that reads stdin.
 - [ ] Return exit code, stdout, stderr, elapsed time, and a distinct timeout or cancellation status. Bound captured output and test non-ASCII output without losing the return status.
 - [ ] Implement cancellation and timeout behavior for spawned processes. Verify what happens to child processes on each platform and document the supported behavior.
-- [ ] Run the same argument-echo fixture on Windows, macOS, and Linux. Check spaces, Unicode, quotes, empty arguments, working directories, and nonzero exits.
-- [ ] Verify one read-only Git operation on all three platforms and at least one explicit shell operation for each supported shell.
+- [ ] Run the same argument-echo fixture on Windows and Linux. Check spaces, Unicode, quotes, empty arguments, working directories, and nonzero exits.
+- [ ] Verify one read-only Git operation on both platforms and at least one explicit shell operation for each supported shell.
 
 ## 3. Policy, Approval, and Audit
 
@@ -64,7 +64,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 
 - [ ] Expose explicit session and task controls in the CLI and show the active session, workspace, and target platform.
 - [ ] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Keep the normal CLI flow usable without a GPU or API key.
-- [ ] Select a desktop toolkit after checking packaging and native process integration on Windows, macOS, and Linux.
+- [ ] Select a desktop toolkit after checking packaging and native process integration on Windows and Linux.
 - [ ] Build the initial desktop view with a session list, task timeline, and approval panel, backed by the same engine as the CLI.
 - [ ] Verify that editing a proposal resets approval and that switching away from a running task does not move its output to another session.
 - [ ] Make an active process cancellable and show the eventual result in the originating task.
@@ -84,7 +84,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 ## 7. Release and Portfolio Evidence
 
 - [ ] Publish instructions for installing and running the CLI and desktop app on each supported platform.
-- [ ] Verify the release on clean Windows, macOS, and Linux environments. Document unsupported shells or enforcement capabilities per platform.
+- [ ] Verify the release on clean Windows and Linux environments. Document unsupported shells or enforcement capabilities per platform.
 - [ ] Provide a scripted demo that reproduces the reference workflow without a GPU or API key. Use a real-model run separately to demonstrate natural-language behavior.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.
 - [ ] Keep task metrics tied to a named version and commit. Use only verified platform support and measured improvements in resume claims.

@@ -14,27 +14,13 @@ import psutil
 def snapshot() -> dict:
     observed = datetime.now(timezone.utc).isoformat()
     partial = sys.platform.startswith("linux") and os.geteuid() != 0
-    if sys.platform == "darwin" and os.geteuid() != 0:
-        connections = []
-        readable = False
-        for process in psutil.process_iter():
-            try:
-                sockets = process.net_connections(kind="tcp")
-            except (psutil.AccessDenied, psutil.NoSuchProcess):
-                partial = True
-                continue
-            readable = True
-            connections.extend((conn, process.pid) for conn in sockets)
-        if not readable:
-            raise PermissionError("No process socket information is accessible.")
-    else:
-        connections = [(conn, conn.pid) for conn in psutil.net_connections(kind="tcp")]
 
     names = {}
     rows = []
-    for conn, pid in connections:
+    for conn in psutil.net_connections(kind="tcp"):
         if conn.status != psutil.CONN_LISTEN:
             continue
+        pid = conn.pid
         if pid is not None and pid not in names:
             try:
                 names[pid] = psutil.Process(pid).name()

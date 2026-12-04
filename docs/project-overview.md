@@ -2,7 +2,7 @@
 
 ## Product Direction
 
-Shell Agent is a desktop agent for local system operations on Windows, macOS, and Linux. It turns a user's request into proposed steps, shows exactly what each step will execute, waits for approval, and records the result. The desktop app is the primary user experience. The CLI remains a supported interface for terminal use, debugging, and automated tests.
+Shell Agent is a desktop agent for local system operations on Windows and Linux. It turns a user's request into proposed steps, shows exactly what each step will execute, waits for approval, and records the result. The desktop app is the primary user experience. The CLI remains a supported interface for terminal use, debugging, and automated tests.
 
 The security focus is local execution control. A user should be able to answer three questions about every operation:
 
@@ -75,6 +75,6 @@ For the reference demo, the agent proposes a platform-appropriate read-only oper
 
 ## Evaluation and Release
 
-Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. A three-platform claim requires published verification on Windows, macOS, and Linux.
+Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. Verify each release on both Windows and Linux.
 
 DeepSeek Flash is the default hosted planner when a DeepSeek key is configured. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.

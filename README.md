@@ -1,6 +1,6 @@
 # Shell Agent V2
 
-Shell Agent is a cross-platform agent for local system operations. It is designed for Windows, macOS, and Linux. Users review the exact program, arguments, working directory, and targets before approving execution.
+Shell Agent is a cross-platform agent for local system operations. It is designed for Windows and Linux. Users review the exact program, arguments, working directory, and targets before approving execution.
 
 ## Project Status
 

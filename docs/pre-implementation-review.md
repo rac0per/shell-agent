@@ -30,6 +30,6 @@ The [implementation checklist](implementation-checklist.md) now specifies the fi
 
 ## First end-to-end milestone
 
-Run a single supported read-only command using a scripted planner and the real CLI. Display its execution specification, accept or decline it, execute at most once, and record the actual result. Run the same tests on all three systems. Then implement listener collection, review and export of the report, and a failure case. Use that working flow to select the GUI and hosted provider and to evaluate RAG.
+Run a single supported read-only command using a scripted planner and the real CLI. Display its execution specification, accept or decline it, execute at most once, and record the actual result. Run the same tests on both supported systems. Then implement listener collection, review and export of the report, and a failure case. Use that working flow to select the GUI and hosted provider and to evaluate RAG.
 
 The breadth of supported commands remains open. It determines the executor interface, approval UI, and first release claims.

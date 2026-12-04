@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import sys
 from uuid import uuid4
 
 import psutil
@@ -14,8 +13,6 @@ import psutil
 def state_folder():
     if os.name == "nt":
         base = Path(os.environ["LOCALAPPDATA"])
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
     return base / "shell-agent"

@@ -67,8 +67,9 @@ def main() -> int:
     commands = parser.add_subparsers(dest="mode")
     run = commands.add_parser("run", help="Review a directly entered command")
     run.add_argument("command", nargs=argparse.REMAINDER)
-    task = commands.add_parser("task", help="Try the scripted Git version task")
-    task.add_argument("request", help="Show Git version (English or Chinese)")
+    task = commands.add_parser("task", help="Describe a supported local task")
+    task.add_argument("request", help="Task in English or Chinese")
+    task.add_argument("--model", help="Use this OpenAI model for free-form requests")
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json", help="Create a report in the current directory")
     args = parser.parse_args()
@@ -80,10 +81,23 @@ def main() -> int:
     if args.mode == "listeners":
         return listeners(run_id, args.export)
     if args.mode == "task":
-        if args.request.strip().casefold() not in {"show git version", "查看git版本", "查看 git 版本"}:
-            record(run_id, "unsupported", mode="task")
-            print("The scripted demo supports: show git version", file=sys.stderr)
+        from openai import OpenAIError
+        from .planner import plan_task
+
+        try:
+            plan = plan_task(args.request, args.model)
+        except (OpenAIError, ValueError) as error:
+            record(run_id, "planning_failed", mode="task")
+            print(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.", file=sys.stderr)
             return 2
+        if plan.operation == "unsupported":
+            record(run_id, "unsupported", mode="task")
+            print("Supported tasks: show Git version or list local TCP listeners.", file=sys.stderr)
+            return 2
+        if plan.operation == "listeners":
+            if plan.filename is not None:
+                print("Plan: inspect local TCP listeners, then offer to export to", json.dumps(plan.filename))
+            return listeners(run_id, plan.filename)
         command = ["git", "--version"]
     else:
         command = args.command

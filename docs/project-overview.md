@@ -14,7 +14,7 @@ The first demonstration is local listening-port and process investigation follow
 
 ## Current State
 
-- V2 development is on `main`. The CLI offers an approved Git version check, a scripted bilingual task, and local TCP listener inspection with separately approved JSON export. Hosted planning, general shell execution, OS isolation, retrieval, and the desktop app remain planned.
+- V2 development is on `main`. The CLI offers an approved Git version check, scripted or hosted planning for bilingual requests, and local TCP listener inspection with separately approved JSON export. General shell execution, OS isolation, retrieval, and the desktop app remain planned.
 - The `v1-archive` branch preserves the V1 code, thesis, documentation, and 46 commits through `bb35a7c`. The original checkout also has an ignored local archive at `archive/v1/`, including its local edits.
 - New project content uses English. When useful V1 code moves into V2, migrate the relevant tests with it and adapt both to the new interfaces.
 - The [implementation checklist](implementation-checklist.md) tracks work that is complete, acceptance criteria, and decisions that are still open.
@@ -77,4 +77,4 @@ For the reference demo, the agent proposes a platform-appropriate read-only oper
 
 Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. A three-platform claim requires published verification on Windows, macOS, and Linux.
 
-The desktop toolkit, first hosted model provider, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.
+OpenAI is the first hosted planning provider. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.

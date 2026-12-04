@@ -1,0 +1,61 @@
+import json
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import unittest
+
+from shell_agent.planner import plan_task
+
+
+class PlannerTests(unittest.TestCase):
+    def test_offline_requests_keep_the_same_scope(self):
+        for text in ("看看哪些程序在监听端口，把结果存成 Report.json",
+                     "list local TCP listeners and save to Report.json"):
+            plan = plan_task(text, None)
+            self.assertEqual((plan.operation, plan.filename), ("listeners", "Report.json"))
+        self.assertEqual(plan_task("upload the report", None).operation, "unsupported")
+
+    def test_hosted_plan_uses_local_approval(self):
+        received = []
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                content = json.dumps({"operation": "listeners", "filename": "ports.json"})
+                body = json.dumps({"id": "local", "object": "chat.completion", "created": 0,
+                                   "model": "fixture", "choices": [{"index": 0, "finish_reason": "stop",
+                                   "message": {"role": "assistant", "content": content}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as folder:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            env = dict(os.environ, OPENAI_API_KEY="fixture", NO_PROXY="127.0.0.1",
+                       OPENAI_BASE_URL=f"http://127.0.0.1:{server.server_port}/v1",
+                       LOCALAPPDATA=folder, HOME=folder, XDG_STATE_HOME=folder,
+                       PYTHONIOENCODING="utf-8")
+            request = "列一下 TCP 监听情况，导出到 ports.json"
+            try:
+                result = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                         "--model", "fixture", request], input="n\n",
+                                        cwd=folder, capture_output=True, encoding="utf-8",
+                                        env=env, timeout=30)
+            finally:
+                server.shutdown()
+                thread.join()
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(len(received), 1)
+            self.assertEqual(received[0]["messages"][-1]["content"], request)
+            self.assertTrue(received[0]["response_format"]["json_schema"]["strict"])
+            self.assertIn("Collect snapshot?", result.stdout)
+            self.assertFalse((Path(folder) / "ports.json").exists())

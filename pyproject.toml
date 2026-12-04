@@ -8,7 +8,7 @@ version = "2.0.0.dev0"
 description = "Cross-platform shell agent for confirmed local operations"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["psutil>=6.0"]
+dependencies = ["psutil>=6.0", "openai>=2,<3", "pydantic>=2,<3"]
 
 [project.scripts]
 shell-agent = "shell_agent.__main__:main"

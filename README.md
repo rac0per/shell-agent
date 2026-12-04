@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The CLI supports one directly approved external command (`git --version`), a bilingual scripted task for that command, and a built-in TCP listener inspection and export workflow. Hosted model integration, general shell execution, OS sandboxing, and the desktop app are planned.
+The CLI supports one directly approved external command (`git --version`), local TCP listener inspection and JSON export. English and Chinese task requests can use the offline demo or an OpenAI model for planning. General shell execution, OS sandboxing, and the desktop app are planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -20,10 +20,11 @@ python -m shell_agent --help
 shell-agent --version
 shell-agent run git --version
 shell-agent task "show git version"
+shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-The scripted task also accepts the Chinese translation of “show Git version.” Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. The audit log records decisions and outcomes in the user state directory without retaining listener rows.
+The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `OPENAI_API_KEY` and run `shell-agent task --model MODEL "your request"` with a Chat Completions model that supports structured outputs. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. The audit log records decisions and outcomes in the user state directory without retaining listener rows.
 
 ## Repository Layout
 

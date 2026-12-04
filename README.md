@@ -14,6 +14,10 @@ shell-agent --version
 
 需要 Python 3.10 或更新版本。
 
+从 V1 按功能迁移可复用代码。一个功能迁入 V2 时，将实现及对应测试放进新结构，保留 V1 原件供核对。
+
+本地 Conda 环境和模型权重可以留在原路径。`__pycache__/` 和 `*.egg-info/` 由 Python 或安装工具生成。Git 忽略这些目录。
+
 ## 目录
 
 ```text

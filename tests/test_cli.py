@@ -12,7 +12,7 @@ class CliTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         env = dict(os.environ, LOCALAPPDATA=temp.name, XDG_STATE_HOME=temp.name, HOME=temp.name,
-                   PYTHONIOENCODING="utf-8")
+                   PYTHONIOENCODING="utf-8", DEEPSEEK_API_KEY="")
         result = subprocess.run([sys.executable, "-m", "shell_agent", *args], input=answer,
                                 capture_output=True, encoding="utf-8", cwd=temp.name, env=env,
                                 timeout=20)

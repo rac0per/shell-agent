@@ -7,17 +7,39 @@ import sys
 from tempfile import TemporaryDirectory
 import threading
 import unittest
+from unittest.mock import patch
+
+import httpx
+from openai import OpenAI
 
 from shell_agent.planner import plan_task
 
 
 class PlannerTests(unittest.TestCase):
+    @patch.dict(os.environ, {"DEEPSEEK_API_KEY": ""})
     def test_offline_requests_keep_the_same_scope(self):
         for text in ("看看哪些程序在监听端口，把结果存成 Report.json",
                      "list local TCP listeners and save to Report.json"):
             plan = plan_task(text, None)
             self.assertEqual((plan.operation, plan.filename), ("listeners", "Report.json"))
         self.assertEqual(plan_task("upload the report", None).operation, "unsupported")
+
+    @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture"})
+    def test_deepseek_default(self):
+        def reply(request):
+            body = json.loads(request.content)
+            self.assertEqual(request.url.host, "api.deepseek.com")
+            self.assertEqual(body["model"], "deepseek-flash")
+            self.assertEqual(body["response_format"], {"type": "json_object"})
+            return httpx.Response(200, json={"choices": [{"message": {"role": "assistant",
+                "content": '{"operation":"listeners","filename":"ports.json"}'}}]})
+
+        def client(**kwargs):
+            return OpenAI(**kwargs, http_client=httpx.Client(transport=httpx.MockTransport(reply)))
+
+        with patch("shell_agent.planner.OpenAI", side_effect=client):
+            plan = plan_task("List listening ports and save to ports.json", None)
+        self.assertEqual((plan.operation, plan.filename), ("listeners", "ports.json"))
 
     def test_hosted_plan_uses_local_approval(self):
         received = []

@@ -1,5 +1,6 @@
 """Plan supported local operations from English or Chinese requests."""
 
+import os
 import re
 from typing import Literal
 
@@ -14,6 +15,8 @@ class TaskPlan(BaseModel):
 
 
 def plan_task(request: str, model: str | None) -> TaskPlan:
+    if model is None and os.environ.get("DEEPSEEK_API_KEY"):
+        model = "deepseek-flash"
     if model is None:
         text = request.strip()
         if text.casefold() in {"show git version", "查看git版本", "查看 git 版本"}:
@@ -35,12 +38,26 @@ def plan_task(request: str, model: str | None) -> TaskPlan:
         "are missing or any part of the request is unsupported, return unsupported and null. "
         "Never generate a shell command."
     )
-    with OpenAI(timeout=30, max_retries=0) as client:
-        result = client.chat.completions.parse(
-            model=model, response_format=TaskPlan,
-            messages=[{"role": "system", "content": instruction}, {"role": "user", "content": request}],
+    messages = [{"role": "system", "content": instruction}, {"role": "user", "content": request}]
+    if model.startswith("deepseek-"):
+        key = os.environ.get("DEEPSEEK_API_KEY")
+        if not key:
+            raise ValueError("Set DEEPSEEK_API_KEY to use DeepSeek.")
+        messages[0]["content"] += (
+            ' Return a JSON object with exactly two fields, operation and filename. '
+            'Example: {"operation":"git_version","filename":null}.'
         )
-    plan = result.choices[0].message.parsed if result.choices else None
+        with OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0) as client:
+            result = client.chat.completions.create(
+                model=model, messages=messages, response_format={"type": "json_object"},
+                extra_body={"thinking": {"type": "disabled"}}, max_tokens=192,
+            )
+        content = result.choices[0].message.content if result.choices else None
+        plan = TaskPlan.model_validate_json(content) if content else None
+    else:
+        with OpenAI(timeout=30, max_retries=0) as client:
+            result = client.chat.completions.parse(model=model, response_format=TaskPlan, messages=messages)
+        plan = result.choices[0].message.parsed if result.choices else None
     if plan is None or (plan.filename is not None and plan.operation != "listeners"):
         raise ValueError("The model did not return a usable task.")
     return plan

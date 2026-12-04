@@ -69,7 +69,7 @@ def main() -> int:
     run.add_argument("command", nargs=argparse.REMAINDER)
     task = commands.add_parser("task", help="Describe a supported local task")
     task.add_argument("request", help="Task in English or Chinese")
-    task.add_argument("--model", help="Use this OpenAI model for free-form requests")
+    task.add_argument("--model", help="Override the hosted planning model")
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json", help="Create a report in the current directory")
     args = parser.parse_args()

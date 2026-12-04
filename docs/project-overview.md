@@ -77,4 +77,4 @@ For the reference demo, the agent proposes a platform-appropriate read-only oper
 
 Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. A three-platform claim requires published verification on Windows, macOS, and Linux.
 
-OpenAI is the first hosted planning provider. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.
+DeepSeek Flash is the default hosted planner when a DeepSeek key is configured. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.

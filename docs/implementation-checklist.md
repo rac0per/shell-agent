@@ -52,7 +52,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [ ] Define a small planner interface for a structured proposal, clarification request, or proposed completion.
 - [x] Verify equivalent Chinese and English task requests produce the same proposed operation scope on a fixed fixture.
 - [x] Add a scripted backend that drives the real task entry point. Use it for CI and the no-GPU demo.
-- [x] Select one hosted provider and implement its adapter with schema validation (OpenAI, verified with a local HTTP fixture). Keep the provider and credentials out of execution policy.
+- [x] Select one hosted provider and implement its adapter with schema validation (DeepSeek by default, with an explicit OpenAI option). Keep the provider and credentials out of execution policy.
 - [ ] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [ ] Pass actual prior exit codes, bounded output, artifacts, and verification results into subsequent planning steps.
 - [ ] Give each supported operation a result verifier. Use zero exit status by default and document any tool-specific no-match status. A valid empty query result completes the query. An unexpected exit, malformed proposal, or failed verification stops dependent steps and preserves prior results. Test a failed second step followed by a proposed write.

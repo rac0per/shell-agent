@@ -8,6 +8,8 @@ The current version provides a Python package and a CLI entry point. Command exe
 
 The first planned workflow is to inspect local listening ports and their associated processes, then export a report after the user approves its destination.
 
+See the [project overview](docs/project-overview.md) and [implementation checklist](docs/implementation-checklist.md).
+
 ## Quick Start
 
 Requires Python 3.10 or later.

@@ -18,7 +18,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [ ] Use one active session ID for display, user input, model calls, and commands. Reproduce the V1 middle-session deletion case and verify the next request is sent to the displayed session.
 - [ ] Bind each run to its starting session and workspace. Switch sessions while a run is pending and verify later results stay with the originating session.
 - [ ] Define create, switch, delete, and clear behavior. Clearing conversation state removes any working context used to interpret requests in that session.
-- [ ] Support an explicit task entry point. Ordinary input such as `git status` must reach the planner without being mistaken for a reference to a previous result.
+- [ ] Support direct command entry and natural-language tasks. With the provider offline, submit `git status` as a command and verify that it reaches security review and approval with zero model calls.
 - [ ] Preserve recent task context when it is relevant. If summaries are migrated, distinguish user-written summaries from refreshable automatic summaries.
 - [ ] Record distinct states for pending approval, running, failed, cancelled, and completed. Malformed model output must produce a visible error state.
 
@@ -41,7 +41,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 - [ ] Build previews from the execution specification and supported inspection operations. A preview must never evaluate model-generated shell text or modify the target.
 - [ ] Show the program or interpreter, arguments or script, working directory, output destination, and expected changes before approval.
 - [ ] For operations with enumerable write targets, preview the target list and conflicts. Execute against the approved targets and require new approval when the effective specification or target set changes.
-- [ ] Define which filesystem and network restrictions each platform can enforce. Exercise those restrictions using temporary workspaces and local test endpoints before claiming support.
+- [ ] Define which filesystem and network restrictions each platform can enforce. Exercise those restrictions using temporary workspaces and local test endpoints before claiming support. When a required capability is missing, verify that the user sees the reason and no process starts.
 - [ ] Check that execution cannot modify an out-of-scope fixture or open a disallowed test connection under the claimed policy. Include target changes and path resolution in the tests.
 - [ ] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Avoid storing secrets or unnecessary diagnostic contents.
 - [ ] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
@@ -49,6 +49,7 @@ Read the [project overview](project-overview.md) for product scope, V1 findings,
 ## 4. Model Integration and Stepwise Execution
 
 - [ ] Define a small planner interface for a structured proposal, clarification request, or proposed completion.
+- [ ] Verify equivalent Chinese and English task requests produce the same proposed operation scope on a fixed fixture.
 - [ ] Add a scripted backend that drives the real task entry point. Use it for CI and the no-GPU demo.
 - [ ] Select one hosted provider and implement its adapter with schema validation. Keep the provider and credentials out of execution policy.
 - [ ] Keep local execution approval separate from sending context to the hosted provider. Inspect the request payload in tests for content that should stay local.

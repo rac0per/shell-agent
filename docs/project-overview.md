@@ -37,9 +37,10 @@ The process-level observations cover Windows and used a local scripted model end
 ```mermaid
 flowchart LR
     UI["Desktop app / CLI"] <--> Task["Session and task state"]
-    Task --> Planner["Model adapter and planner"]
+    Task -->|Chinese or English request| Planner["Model adapter and planner"]
     Knowledge["Local SOPs and tool guides"] --> Planner
     Planner --> Policy["Structured operation and policy"]
+    Task -->|User-supplied command| Policy
     Policy --> Approval["Review and explicit approval"]
     Approval --> Runner["Platform executor"]
     Runner --> Result["Result verification and audit"]
@@ -57,6 +58,8 @@ flowchart LR
 | Audit and evaluation | Reconstruct each run and measure whether normal tasks complete and unauthorized side effects are prevented. |
 
 ## Execution and Security Model
+
+Users can enter a command directly or describe a task in Chinese or English. A directly entered command bypasses model generation and goes through the same security review, approval, and execution path. If the platform cannot enforce a required filesystem or network restriction, explain the missing capability and stop before launch.
 
 Use direct process execution for supported programs. Resolve the executable and display its absolute path, argument list, and working directory before approval. Use explicit shell mode for cmdlets, pipelines, redirection, and multiline scripts. In shell mode, display the interpreter and exact script and run them with that interpreter. A missing interpreter is a visible error. Windows batch files require an explicit platform decision because they may be interpreted by a shell.
 

@@ -31,31 +31,48 @@ CASES = [
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--retrieval-only", action="store_true", help="Score reference hits without an API key")
+    parser.add_argument("--hybrid", action="store_true", help="Include the local embedding backend")
     args = parser.parse_args()
-    hits = total = 0
+    backends = ["keyword", "hybrid"] if args.hybrid else ["keyword"]
+    hits = dict.fromkeys(backends, 0)
+    first_hits = dict.fromkeys(backends, 0)
+    total = 0
+    if args.hybrid:
+        from shell_agent.retrieval import semantic_index
+
+        start = monotonic()
+        semantic_index()
+        print(f"Hybrid initialization seconds: {monotonic() - start:.2f}", flush=True)
     for case, system, expected, questions in CASES:
         for turn, question in enumerate(questions, start=1):
-            titles = [note["title"] for note in retrieve(question, system)]
-            hit = expected in titles
-            hits += hit
             total += 1
-            print(f"{case}/{turn} hit={hit} sources={titles}", flush=True)
+            previous = questions[turn - 2] if turn > 1 else None
+            for backend in backends:
+                start = monotonic()
+                notes = retrieve(question, system, hybrid=backend == "hybrid", previous_question=previous)
+                titles = [note["title"] for note in notes]
+                hit = expected in titles
+                hits[backend] += hit
+                first_hits[backend] += titles[:1] == [expected]
+                print(f"{case}/{turn} {backend} hit={hit} ms={(monotonic()-start)*1000:.1f} sources={titles}",
+                      flush=True)
         if args.retrieval_only:
             continue
-        for enabled in (False, True):
+        for backend in ["off", *backends]:
             with TemporaryDirectory() as folder:
                 state = State(Path(folder))
                 try:
-                    print(f"{case} RAG={enabled}", flush=True)
+                    print(f"{case} RAG={backend}", flush=True)
                     start = monotonic()
                     with patch("platform.system", return_value=system), patch(
                             "builtins.input", side_effect=[*questions, "/exit"]):
-                        if chat(state, rag=enabled):
+                        if chat(state, rag=backend != "off", hybrid=backend == "hybrid"):
                             raise SystemExit(1)
                     print(f"Seconds: {monotonic() - start:.2f}", flush=True)
                 finally:
                     state.db.close()
-    print(f"Keyword source hits at 2: {hits}/{total}")
+    for backend, count in hits.items():
+        print(f"{backend} source hits at 1: {first_hits[backend]}/{total}; at 2: {count}/{total}")
 
 
 if __name__ == "__main__":

@@ -29,3 +29,17 @@ Run `python scripts/compare_chat_rag.py --retrieval-only` to reproduce source hi
 DeepSeek Flash proposed correct commands or options on 7 of 8 turns in each setting. In log-windows, both proposals used -Path, so quoting alone would still allow PowerShell wildcard matching. With retrieval enabled, the reply mentioned -LiteralPath in prose but still proposed -Path. In git-script, both variants supplied the right options, while the answer without retrieval implied a difference in -uall support between porcelain versions that the Git manual does not support. See the [Git manual](https://git-scm.com/docs/git-status).
 
 Keyword retrieval found the expected note on 4 of 8 turns. All four misses returned no sources. In the follow-up case, the model reused conversation context to preserve the requirements, while the retriever had only the final message. Keep these cases fixed when assessing whether hybrid retrieval improves source recall.
+
+## V2 hybrid comparison
+
+Run `python scripts/compare_chat_rag.py --hybrid` with the hybrid extra installed. Add `--retrieval-only` to measure source hits locally. All three hosted modes use DeepSeek Flash, the same questions and fresh sessions. Both retrieval modes use the same six notes. The hybrid mode ports V1's vector-first keyword boost and includes the preceding question in retrieval, so this comparison measures those changes together.
+
+| Mode | Expected source first | Expected source in top two | Correct command or options |
+| --- | --- | --- | --- |
+| RAG off | — | — | 7/8 |
+| Keyword | 4/8 | 4/8 | 7/8 |
+| Hybrid | 7/8 | 7/8 | 8/8 |
+
+Hybrid recovered both log cases and the file-ranking follow-up. It still missed the Chinese Git paraphrase. Both other modes proposed wildcard-sensitive -Path for app[1].log. Hybrid retrieved the local PowerShell note and proposed -LiteralPath. Source hits concern the expected document and do not penalize extra irrelevant notes. The corpus is small and every hosted mode has one sample per case.
+
+On this Windows host, the local repeat took about 31 seconds to initialize the model and index, and 27–52 ms per hybrid query. Keyword queries took less than 2 ms each in the same repeat. Initialization reached about 66 seconds in the hosted run, which included model loading and network requests. The index is built atomically in memory from the bundled V2 notes.

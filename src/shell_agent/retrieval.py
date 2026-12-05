@@ -10,14 +10,44 @@ def references():
     return json.loads(files("shell_agent").joinpath("references.json").read_text(encoding="utf-8"))
 
 
-def retrieve(question, system):
-    text = question.casefold()
+def keyword_score(text, note):
+    return sum(bool(re.search(r"\b" + re.escape(term) + r"\b", text))
+               if term.isascii() else term in text for term in note["terms"])
+
+
+@lru_cache(maxsize=1)
+def semantic_index():
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ModuleNotFoundError as error:
+        if error.name != "sentence_transformers":
+            raise
+        raise ValueError("Install shell-agent[hybrid] to use hybrid retrieval.") from error
+    model = SentenceTransformer("BAAI/bge-small-zh-v1.5", device="cpu", trust_remote_code=False)
+    passages = [f"{note['title']}\n{note['text']}" for note in references()]
+    return model, model.encode(passages, normalize_embeddings=True)
+
+
+def retrieve(question, system, *, hybrid=False, previous_question=None):
+    query = question if not hybrid or not previous_question else f"{previous_question}\n{question}"
+    text = query.casefold()
+    if hybrid:
+        model, vectors = semantic_index()
+        query_vector = model.encode(query, normalize_embeddings=True)
+        similarities = vectors @ query_vector
+
     matches = []
-    for note in references():
+    for index, note in enumerate(references()):
         if note["platform"] not in ("any", system):
             continue
-        score = sum(bool(re.search(r"\b" + re.escape(term) + r"\b", text))
-                    if term.isascii() else term in text for term in note["terms"])
+        score = keyword_score(text, note)
+        if hybrid:
+            # V1 boosts usable vector scores with keyword evidence.
+            similarity = float(similarities[index])
+            if similarity >= 0.55:
+                score = similarity * (1.0 + 0.2 * score)
+            else:
+                score *= 0.08
         if score:
             matches.append((score, note))
     matches.sort(key=lambda item: item[0], reverse=True)

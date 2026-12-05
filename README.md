@@ -34,6 +34,8 @@ Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or C
 
 Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](docs/chat-rag-baseline.md).
 
+Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use `shell-agent chat --hybrid` to combine vector similarity and keyword ranking. The first startup downloads the BGE embedding model. Embeddings run on CPU, and the index is built in memory from the packaged V2 references. You can install V2 directly from its wheel or checkout.
+
 ## Sessions and history
 
 `session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel. The offline phrases `repeat` and `再查一次` repeat the last successful operation in the displayed session with a fresh review.

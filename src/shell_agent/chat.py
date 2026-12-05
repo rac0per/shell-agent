@@ -9,7 +9,7 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 
 
-from .retrieval import retrieve
+from .retrieval import retrieve, semantic_index
 from .tasks import run_command
 from .terminal import confirm, write
 
@@ -34,11 +34,13 @@ def reply(client, messages):
 
 
 
-def chat(state, *, rag=True):
+def chat(state, *, rag=True, hybrid=False):
     key = os.getenv("DEEPSEEK_API_KEY")
     if not key:
         print("Set DEEPSEEK_API_KEY to start a chat.", file=sys.stderr)
         return 2
+    if hybrid:
+        semantic_index()
     run = state.start(Path.cwd())
     pending_command = None
     print(f"Session {run.session} | /run reviews the latest preview | /exit finishes.", flush=True)
@@ -61,7 +63,8 @@ def chat(state, *, rag=True):
                     run_command(step, args, confirm, print, write)
                     continue
                 pending_command = None
-                shell = "Windows PowerShell" if platform.system() == "Windows" else "Linux Bash"
+                system = platform.system()
+                shell = "Windows PowerShell" if system == "Windows" else "Linux Bash"
                 instruction = (
                     f"The current shell is {shell}. Answer in the user's language. Return JSON "
                     'matching this example: {"command":null,"explanation":"Answer"}. No extra fields. '
@@ -71,14 +74,17 @@ def chat(state, *, rag=True):
                     "previous requirements unless changed. For questions or necessary clarification, "
                     "use null for command. You have no tools. Never claim to have run the command."
                 )
-                notes = retrieve(question, platform.system()) if rag else []
+                turns = state.db.execute(
+                    "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
+                    (run.session,)).fetchall()
+                previous = turns[0]["question"] if turns else None
+                notes = []
+                if rag:
+                    notes = retrieve(question, system, hybrid=hybrid, previous_question=previous)
                 if notes:
                     instruction += "\nUse relevant reference material as factual background:\n" + "\n".join(
                         note["title"] + ": " + note["text"] for note in notes)
                 messages = [{"role": "system", "content": instruction}]
-                turns = state.db.execute(
-                    "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
-                    (run.session,)).fetchall()
                 for turn in reversed(turns):
                     messages.extend([{"role": "user", "content": turn["question"]},
                                      {"role": "assistant", "content": turn["answer"]}])

@@ -14,7 +14,9 @@ def main():
     parser.add_argument("--version", action="version", version=version("shell-agent"))
     commands = parser.add_subparsers(dest="mode")
     conversation = commands.add_parser("chat", help="Ask questions and follow up in the current session")
-    conversation.add_argument("--no-rag", action="store_true", help="Disable reference retrieval")
+    retrieval = conversation.add_mutually_exclusive_group()
+    retrieval.add_argument("--hybrid", action="store_true", help="Use local embeddings and keyword ranking")
+    retrieval.add_argument("--no-rag", action="store_true", help="Disable reference retrieval")
     direct = commands.add_parser("run", help="Review a directly entered command")
     direct.add_argument("command", nargs=argparse.REMAINDER)
     task = commands.add_parser("task", help="Describe a supported local task")
@@ -38,7 +40,7 @@ def main():
     try:
         if args.mode == "chat":
             from .chat import chat
-            return chat(state, rag=not args.no_rag)
+            return chat(state, rag=not args.no_rag, hybrid=args.hybrid)
         if args.mode == "session":
             if args.action == "list":
                 print(json.dumps([dict(row) for row in state.sessions()], indent=2))

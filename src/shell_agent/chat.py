@@ -1,6 +1,7 @@
 """Interactive, session-scoped question answering."""
 import os
 import platform
+import re
 from pathlib import Path
 import sys
 
@@ -9,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 from .retrieval import retrieve
+from .tasks import run_command
+from .terminal import confirm, write
 
 
 class ChatReply(BaseModel):
@@ -37,7 +40,8 @@ def chat(state, *, rag=True):
         print("Set DEEPSEEK_API_KEY to start a chat.", file=sys.stderr)
         return 2
     run = state.start(Path.cwd())
-    print(f"Session {run.session} | Type /exit to finish.", flush=True)
+    pending_command = None
+    print(f"Session {run.session} | /run reviews the latest preview | /exit finishes.", flush=True)
     try:
         with OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0) as client:
             while True:
@@ -46,6 +50,17 @@ def chat(state, *, rag=True):
                     break
                 if not question:
                     continue
+                if question == "/run":
+                    if pending_command is None:
+                        print("No pending command preview.")
+                        continue
+                    step = state.start(run.workspace, session_id=run.session)
+                    # Only horizontal separators delimit direct arguments. Shell syntax stays literal.
+                    args = re.split(r"[ \t]+", pending_command.strip(" \t"))
+                    pending_command = None
+                    run_command(step, args, confirm, print, write)
+                    continue
+                pending_command = None
                 shell = "Windows PowerShell" if platform.system() == "Windows" else "Linux Bash"
                 instruction = (
                     f"The current shell is {shell}. Answer in the user's language. Return JSON "
@@ -70,6 +85,7 @@ def chat(state, *, rag=True):
                 messages.append({"role": "user", "content": question})
                 result = reply(client, messages)
                 state.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (run.session, question, result.model_dump_json()))
+                pending_command = result.command
                 if result.command:
                     print(f"Command preview ({shell}):\n{result.command}\n")
                 print(result.explanation, flush=True)

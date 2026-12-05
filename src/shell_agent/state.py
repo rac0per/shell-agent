@@ -106,10 +106,10 @@ class State:
                     self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (ids[min(index, len(ids) - 1)],))
             return self.active()["id"]
 
-    def start(self, workspace):
+    def start(self, workspace, *, session_id=None):
         with self.transaction():
-            session = self.active()
-            run = Run(self, uuid4().hex, uuid4().hex, session["id"], workspace.resolve())
+            sid = session_id or self.active()["id"]
+            run = Run(self, uuid4().hex, uuid4().hex, sid, workspace.resolve())
             self.db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,'planning',1,NULL,NULL)",
                             (run.id, run.session, str(run.workspace), run.controller,
                              os.getpid(), psutil.Process().create_time()))

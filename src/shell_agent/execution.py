@@ -25,8 +25,11 @@ def propose(command, cwd):
         raise Denied("Denied: deleting untracked files is outside the approved operations.")
     if command == ["git", "--version"]:
         args = ("--version",)
-    elif command == ["git", "status"]:
-        args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all")
+    elif command[:2] == ["git", "status"] and all(arg in {
+        "--short", "-s", "--branch", "-b", "--porcelain", "--porcelain=v1",
+        "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"
+    } for arg in command[2:]):
+        args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", *command[2:])
     else:
         raise ValueError("Unsupported command. Available commands: git --version, git status.")
     name = "git.exe" if os.name == "nt" else "git"

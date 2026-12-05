@@ -6,19 +6,7 @@ import sys
 
 from .state import State
 from .tasks import listeners, natural_task, run_command
-
-
-def confirm(prompt):
-    try:
-        return input(prompt).strip().casefold() in {"y", "yes"}
-    except (EOFError, KeyboardInterrupt):
-        return False
-
-
-def write(stdout, stderr):
-    sys.stdout.flush()
-    sys.stdout.buffer.write(stdout)
-    sys.stderr.buffer.write(stderr)
+from .terminal import confirm, write
 
 
 def main():

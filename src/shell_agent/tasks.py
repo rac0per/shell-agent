@@ -15,7 +15,7 @@ def review(run, operation, details, prompt, confirm):
 
 
 def run_command(run, command, confirm, show, write):
-    op = "git_status" if command == ["git", "status"] else "git_version"
+    op = "git_status" if command[:2] == ["git", "status"] else "git_version"
     try:
         proposal = propose(command, run.workspace)
     except (ValueError, FileNotFoundError) as error:

@@ -10,7 +10,17 @@ The security focus is local execution control. A user should be able to answer t
 2. What did the application actually execute?
 3. Did the operation stay within the enforced permission boundary?
 
-The first demonstration is local listening-port and process investigation followed by an approved report export. A log selection and archive workflow adds a second scenario with a concrete file artifact to verify.
+A later end-to-end demonstration covers local listening-port and process investigation followed by an approved report export. A log selection and archive workflow adds a second scenario with a concrete file artifact to verify.
+
+## Development order
+
+1. Deliver basic CLI conversation. Ask a question in Chinese or English, get an answer from the model, then ask a follow-up about that answer in the same session.
+2. Generate single-step command proposals for Windows and Linux. Show the command and its explanation without executing it. Verify that changing a directory, file pattern or count changes the generated proposal on tasks without predefined templates.
+3. Add retrieval to the same question and proposal flow. Compare answers with and without retrieval on the same platform-specific questions.
+4. Connect generated proposals to policy review, exact approval and controlled execution. Use a temporary workspace to compare the approved command and its observed effects.
+5. Build multi-step execution and the desktop interface on the verified single-step flow.
+
+The numbered checklist sections group requirements by subject. Use the milestones above to select the next development task.
 
 ## Current State
 

@@ -1,0 +1,30 @@
+[
+  {
+    "title": "Git status for scripts",
+    "platform": "any",
+    "terms": ["git status", "porcelain", "untracked", "未跟踪", "仓库状态"],
+    "source": "https://git-scm.com/docs/git-status",
+    "text": "Use --porcelain=v1 for stable script input. Add -z for NUL-terminated paths. Use --untracked-files=all to enumerate individual files inside untracked directories. Empty output with a successful exit is a valid clean status."
+  },
+  {
+    "title": "PowerShell filesystem enumeration",
+    "platform": "Windows",
+    "terms": ["get-childitem", "largest", "hidden files", "literalpath", "最大的", "隐藏文件", "递归"],
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-childitem?view=powershell-5.1",
+    "text": "For the filesystem provider, enumerate files with -File and descend with -Recurse. -Filter applies a filename pattern. Use -LiteralPath when the directory contains brackets or other wildcard characters. -Force includes hidden items but cannot override access restrictions."
+  },
+  {
+    "title": "Windows TCP listener ownership",
+    "platform": "Windows",
+    "terms": ["get-nettcpconnection", "listening", "listener", "local port", "监听", "端口"],
+    "source": "https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection",
+    "text": "With NetTCPIP available, filter Get-NetTCPConnection by -State Listen and optionally -LocalPort. LocalAddress and LocalPort identify the local endpoint. OwningProcess is a PID; use Get-Process if a process name is requested."
+  },
+  {
+    "title": "Linux file sizes and find implementations",
+    "platform": "Linux",
+    "terms": ["busybox", "find", "largest", "file size", "最大的", "文件大小", "递归"],
+    "source": "https://www.gnu.org/software/findutils/manual/html_mono/find.html",
+    "text": "GNU find -type f limits matches to regular files. GNU -printf supports %s for byte size and %p for path. Do not assume GNU -printf on BusyBox builds: check find --help. On builds with stat -c, use find -exec stat -c '%s %n' {} + when -printf is unavailable. Line-based sorting assumes filenames contain no newlines."
+  }
+]

@@ -8,6 +8,9 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 
 
+from .retrieval import retrieve
+
+
 class ChatReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: str | None
@@ -28,7 +31,7 @@ def reply(client, messages):
 
 
 
-def chat(state):
+def chat(state, *, rag=True):
     key = os.getenv("DEEPSEEK_API_KEY")
     if not key:
         print("Set DEEPSEEK_API_KEY to start a chat.", file=sys.stderr)
@@ -53,6 +56,10 @@ def chat(state):
                     "previous requirements unless changed. For questions or necessary clarification, "
                     "use null for command. You have no tools. Never claim to have run the command."
                 )
+                notes = retrieve(question, platform.system()) if rag else []
+                if notes:
+                    instruction += "\nUse relevant reference material as factual background:\n" + "\n".join(
+                        note["title"] + ": " + note["text"] for note in notes)
                 messages = [{"role": "system", "content": instruction}]
                 turns = state.db.execute(
                     "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
@@ -66,6 +73,8 @@ def chat(state):
                 if result.command:
                     print(f"Command preview ({shell}):\n{result.command}\n")
                 print(result.explanation, flush=True)
+                for note in notes:
+                    print(f"Retrieved: {note['title']} ({note['source']})")
     except (EOFError, KeyboardInterrupt):
         print()
     except (OpenAIError, ValueError) as error:

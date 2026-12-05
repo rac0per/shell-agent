@@ -25,7 +25,8 @@ def main():
     parser = argparse.ArgumentParser(prog="shell-agent", description="Review and run a local command.")
     parser.add_argument("--version", action="version", version=version("shell-agent"))
     commands = parser.add_subparsers(dest="mode")
-    commands.add_parser("chat", help="Ask questions and follow up in the current session")
+    conversation = commands.add_parser("chat", help="Ask questions and follow up in the current session")
+    conversation.add_argument("--no-rag", action="store_true", help="Disable reference retrieval")
     direct = commands.add_parser("run", help="Review a directly entered command")
     direct.add_argument("command", nargs=argparse.REMAINDER)
     task = commands.add_parser("task", help="Describe a supported local task")
@@ -49,7 +50,7 @@ def main():
     try:
         if args.mode == "chat":
             from .chat import chat
-            return chat(state)
+            return chat(state, rag=not args.no_rag)
         if args.mode == "session":
             if args.action == "list":
                 print(json.dumps([dict(row) for row in state.sessions()], indent=2))

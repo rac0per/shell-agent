@@ -8,7 +8,7 @@ Work through these milestones in order. The numbered sections below track detail
 
 - [x] **1. CLI conversation.** Ask an open-ended question in English and Chinese and verify that a real model answers a follow-up using the preceding exchange in the same session.
 - [x] **2. Single-step command generation.** Generate and explain a command for the current Windows or Linux environment. Change the directory, file pattern and result count on a task without a predefined template and verify the revised proposal. Keep this milestone preview-only.
-- [ ] **3. RAG.** Compare the same platform-specific questions and command requests with retrieval off and on. Check the answers against the source documents and record improvements and regressions.
+- [x] **3. RAG.** Compare the same platform-specific questions and command requests with retrieval off and on. Check the answers against the source documents and record improvements and regressions.
 - [ ] **4. Reviewed execution.** Route generated proposals through policy review and single-use approval. Verify the executed command and its effects in a temporary workspace. Verify that a declined proposal never starts.
 - [ ] **5. Multi-step tasks and desktop UI.** Use a previous step's observed output to plan the next step. Verify the same task, session and approval behavior through the CLI and desktop interface.
 

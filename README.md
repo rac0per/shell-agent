@@ -32,6 +32,8 @@ The offline demo accepts fixed English and Chinese phrases. For free-form reques
 
 Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Chat never executes a proposal.
 
+Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](docs/chat-rag-baseline.md).
+
 ## Sessions and history
 
 `session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel. The offline phrases `repeat` and `再查一次` repeat the last successful operation in the displayed session with a fresh review.

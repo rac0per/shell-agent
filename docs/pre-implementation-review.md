@@ -15,7 +15,7 @@ Reviewed baseline: `73890ea`. The installed CLI has help and version entry point
 
 ## Gaps identified at review time
 
-The [implementation checklist](implementation-checklist.md) now specifies the first-release behavior for single-use approvals, session ownership, interrupted execution, step verification, TCP snapshots, report publication, and audit storage. The list below records the original review findings.
+The [implementation checklist](../CHECKLIST.md) now specifies the first-release behavior for single-use approvals, session ownership, interrupted execution, step verification, TCP snapshots, report publication, and audit storage. The list below records the original review findings.
 
 - **Execution context.** Define the environment inherited by child processes, shell startup behavior, and stdin. Keep provider credentials out of child environments. For file operations, specify what happens if the approved destination appears, changes, or resolves elsewhere before the write. Test an existing destination without touching its contents.
 - **Interrupted work.** Distinguish cancellation requested, process stopped, partial effects, and outcome unknown. Decide how progress is persisted and what the GUI displays after restart. A crash between launch and receipt of the exit code must never cause automatic replay of a write.

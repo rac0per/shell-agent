@@ -1,6 +1,15 @@
 # Shell Agent V2 Implementation Checklist
 
-Read the [project overview](project-overview.md) for product scope, V1 findings, and the architecture. Check off an item after its stated behavior has been verified.
+Read the [project overview](docs/project-overview.md) for product scope, V1 findings, and the architecture. Check off an item after its stated behavior has been verified.
+
+## Current priority
+
+Start with the first unchecked item. Update this section when the implementation order changes.
+
+- [x] Establish the keyword baseline and compare retrieval off, keyword and V2 hybrid on the same eight turns.
+- [x] Package hybrid retrieval and the reference corpus in V2, and verify the wheel and regression suite.
+- [x] Establish the root memory files and update project links.
+- [ ] Define a small planner interface for a structured proposal, clarification request, or proposed completion.
 
 ## Development milestones
 
@@ -18,7 +27,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Preserve the original checkout's local V1 files and edits under ignored `archive/v1/`.
 - [x] Put V2 on `main` and verify the Python package installs and its CLI help and version run on Windows.
 - [x] Document English as the language for V2 project content in `AGENTS.md`.
-- [x] Record the [V1 baseline](v1-baseline.md) with the original sample IDs, observed block reasons, real CLI reproduction cases, and the environment used.
+- [x] Record the [V1 baseline](docs/v1-baseline.md) with the original sample IDs, observed block reasons, real CLI reproduction cases, and the environment used.
 - [x] Build a small labeled fixture set covering normal read-only operations, permission requests, explicit denials, invalid proposals, cancellation, and failed commands.
 - [x] Set up CI on Windows and Linux with a clean install, no GPU, and no provider API key. Run the CLI smoke checks and the same process-level fixtures on each platform.
 
@@ -59,7 +68,6 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 4. Model Integration and Stepwise Execution
 
-- [ ] Define a small planner interface for a structured proposal, clarification request, or proposed completion.
 - [x] Verify equivalent Chinese and English task requests produce the same proposed operation scope on a fixed fixture.
 - [x] Add a scripted backend that drives the real task entry point. Use it for CI and the no-GPU demo.
 - [x] Select one hosted provider and implement its adapter with schema validation (DeepSeek by default, with an explicit OpenAI option). Keep the provider and credentials out of execution policy.

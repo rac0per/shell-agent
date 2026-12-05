@@ -8,7 +8,7 @@ The CLI supports two directly approved commands (`git --version` and `git status
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
-See the [project overview](docs/project-overview.md) and [implementation checklist](docs/implementation-checklist.md).
+See the [project overview](docs/project-overview.md) and [implementation checklist](CHECKLIST.md).
 
 ## Quick Start
 

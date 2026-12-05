@@ -1,9 +1,31 @@
 """Interactive, session-scoped question answering."""
 import os
+import platform
 from pathlib import Path
 import sys
 
 from openai import OpenAI, OpenAIError
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ChatReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command: str | None
+    explanation: str = Field(min_length=1)
+
+
+def reply(client, messages):
+    response = client.chat.completions.create(
+        model="deepseek-flash", messages=messages, response_format={"type": "json_object"},
+        extra_body={"thinking": {"type": "disabled"}})
+    content = response.choices[0].message.content if response.choices else None
+    if not content:
+        raise ValueError("Empty model response.")
+    result = ChatReply.model_validate_json(content)
+    if result.command is not None and not result.command.strip():
+        raise ValueError("Empty command.")
+    return result
+
 
 
 def chat(state):
@@ -21,7 +43,17 @@ def chat(state):
                     break
                 if not question:
                     continue
-                messages = [{"role": "system", "content": "Answer the user's questions in their language. You have no tools or local system access."}]
+                shell = "Windows PowerShell" if platform.system() == "Windows" else "Linux Bash"
+                instruction = (
+                    f"The current shell is {shell}. Answer in the user's language. Return JSON "
+                    'matching this example: {"command":null,"explanation":"Answer"}. No extra fields. '
+                    "For an operation request, "
+                    "generate one command or pipeline for this shell and explain its scope and effects. "
+                    "Use relative paths for the current directory. When revising a proposal, retain "
+                    "previous requirements unless changed. For questions or necessary clarification, "
+                    "use null for command. You have no tools. Never claim to have run the command."
+                )
+                messages = [{"role": "system", "content": instruction}]
                 turns = state.db.execute(
                     "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
                     (run.session,)).fetchall()
@@ -29,13 +61,11 @@ def chat(state):
                     messages.extend([{"role": "user", "content": turn["question"]},
                                      {"role": "assistant", "content": turn["answer"]}])
                 messages.append({"role": "user", "content": question})
-                response = client.chat.completions.create(model="deepseek-flash", messages=messages,
-                    extra_body={"thinking": {"type": "disabled"}})
-                answer = response.choices[0].message.content if response.choices else None
-                if not answer or not answer.strip():
-                    raise ValueError("DeepSeek returned an empty answer.")
-                state.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (run.session, question, answer))
-                print(answer, flush=True)
+                result = reply(client, messages)
+                state.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (run.session, question, result.model_dump_json()))
+                if result.command:
+                    print(f"Command preview ({shell}):\n{result.command}\n")
+                print(result.explanation, flush=True)
     except (EOFError, KeyboardInterrupt):
         print()
     except (OpenAIError, ValueError) as error:

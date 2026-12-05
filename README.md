@@ -28,7 +28,11 @@ shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. ## Sessions and history
+The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. ## Interactive questions
+
+Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Chat replies are displayed as text.
+
+## Sessions and history
 
 `session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel. The offline phrases `repeat` and `再查一次` repeat the last successful operation in the displayed session with a fresh review.
 

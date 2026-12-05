@@ -35,6 +35,8 @@ class State:
             CREATE TABLE IF NOT EXISTS events(
                 seq INTEGER PRIMARY KEY, run_id TEXT NOT NULL, event TEXT NOT NULL,
                 operation TEXT, result INTEGER, details TEXT, time TEXT DEFAULT CURRENT_TIMESTAMP);
+            CREATE TABLE IF NOT EXISTS chat_turns(session TEXT, question TEXT, answer TEXT);
+            CREATE INDEX IF NOT EXISTS chat_session ON chat_turns(session);
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
         """)
         with self.transaction():
@@ -91,6 +93,7 @@ class State:
                 raise ValueError("Finish or cancel the active run first.")
             self.db.execute("UPDATE runs SET context=NULL,pending=NULL WHERE session=?", (sid,))
             self.db.execute("UPDATE events SET details=NULL WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
+            self.db.execute("DELETE FROM chat_turns WHERE session=?", (sid,))
             self.db.execute("DELETE FROM outputs WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
             if action == "delete":
                 active = self.active()["id"] == sid

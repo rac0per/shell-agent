@@ -69,7 +69,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "and visible process names. For listeners, set filename only when the user explicitly "
         "names a JSON file in the current directory. Otherwise use null. If required details "
         "are missing for a supported request, use clarify and ask one question in message. "
-        "Use unsupported for requests outside the supported operations. "
+        "If any requested action falls outside the supported operations, return unsupported before proposing a step. "
+        "For unsupported, set filename, message, and criteria to null. "
         "Complete is reserved for proposals based on observed step results. "
         "Use null for unused fields. "
         "Never generate a shell command."
@@ -122,7 +123,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         messages[0]["content"] += (
             " Return a JSON object with fields operation, filename, message and criteria. "
             "The criteria field must be a JSON object or null. "
-            f"Example response: {json.dumps(example)}."
+            f"Executable example: {json.dumps(example)}. "
+            'Unsupported example: {"operation":"unsupported","filename":null,"message":null,"criteria":null}.'
         )
         with OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0) as client:
             result = client.chat.completions.create(

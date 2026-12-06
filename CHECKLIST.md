@@ -21,6 +21,8 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Cancel an active step through the stepwise CLI. Verify that cancellation follows observed termination, prior results survive, and dependent steps do not launch.
 - [x] Freeze model-proposed operation and report criteria before the first step and verify them against current-run evidence. Reject premature completion and attempts to weaken the criteria.
 
+- [x] Distinguish unsupported stepwise requests from malformed provider replies in the CLI.
+
 ## Development milestones
 
 Work through these milestones in order. The numbered sections below track detailed requirements by subject.

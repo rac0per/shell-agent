@@ -10,6 +10,9 @@ from .execution import Denied, execute, propose
 from .listeners import export_report, snapshot
 
 
+SUPPORTED_TASKS = "Executable tasks: Git version, Git status, and local TCP listeners with optional JSON export."
+
+
 def review(run, operation, details, prompt, confirm):
     spec = run.review(operation, details)
     return run.decide(spec, confirm(prompt))
@@ -133,6 +136,7 @@ def missing_results(criteria, observed):
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None):
     from openai import OpenAIError
+    from pydantic import ValidationError
     from .planner import plan_task
 
     if stepwise and model is None and not os.getenv("DEEPSEEK_API_KEY"):
@@ -148,6 +152,11 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria)
+        except ValidationError:
+            run.transition("planning", "failed", "planning_failed", done=True)
+            show("The model returned an invalid task plan. No command was started for this plan.")
+            show(SUPPORTED_TASKS)
+            return 2
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
@@ -217,7 +226,8 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return 0
     if plan.operation == "unsupported":
         run.transition("planning", "unsupported", "unsupported", done=True)
-        show("Supported tasks: show Git version, inspect Git status or list local TCP listeners.")
+        show("This task is outside the supported execution scope.")
+        show(SUPPORTED_TASKS)
         return 2
     if plan.operation == "listeners":
         return listeners(run, plan.filename, confirm, show, observed=observed)

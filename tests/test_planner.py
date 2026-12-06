@@ -231,7 +231,7 @@ with patch("shell_agent.tasks.snapshot", return_value=snapshot):
             self.assertEqual(sent[4], [])
             self.assertEqual(sent[5][0]["operation"], "git_version")
             self.assertEqual(invalid.returncode, 2, invalid.stdout + invalid.stderr)
-            self.assertIn("Planning failed (ValidationError)", invalid.stdout)
+            self.assertIn("The model returned an invalid task plan.", invalid.stdout)
             self.assertNotIn("Step 2", invalid.stdout)
             invalid_requests = [
                 message["observed"] for record in received[1:]
@@ -346,9 +346,11 @@ raise SystemExit(code)
                 self.assertNotEqual(second["events"][-1]["result"], 0)
 
     def test_non_execution_results_bypass_approval(self):
-        for operation, phase in (("clarify", "clarification_required"), ("complete", "failed")):
+        for operation, phase in (("clarify", "clarification_required"), ("complete", "failed"),
+                                 ("unsupported", "unsupported")):
             with self.subTest(operation=operation):
-                plan = TaskPlan(operation=operation, filename=None, message="Check the result.")
+                message = None if operation == "unsupported" else "Check the result."
+                plan = TaskPlan(operation=operation, filename=None, message=message)
                 run, confirm, show, write = (Mock() for _ in range(4))
                 with patch("shell_agent.planner.plan_task", return_value=plan):
                     self.assertEqual(natural_task(run, "request", None, confirm, show, write), 2)

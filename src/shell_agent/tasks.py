@@ -1,5 +1,6 @@
 """Run local tasks with a caller-supplied review and output interface."""
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -14,7 +15,7 @@ def review(run, operation, details, prompt, confirm):
     return run.decide(spec, confirm(prompt))
 
 
-def run_command(run, command, confirm, show, write):
+def run_command(run, command, confirm, show, write, *, observed=None):
     op = "git_status" if command[:2] == ["git", "status"] else "git_version"
     try:
         proposal = propose(command, run.workspace)
@@ -40,11 +41,18 @@ def run_command(run, command, confirm, show, write):
                    result=result.returncode, done=True,
                    output=(result.stdout + result.stderr).decode(errors="replace"),
                    context=op if phase == "completed" else None)
+    if phase == "completed" and observed is not None:
+        observed.append({
+            "operation": op, "exit_code": result.returncode, "verification": "exit_zero",
+            "stdout": result.stdout[:4096].decode(errors="replace"),
+            "stderr": result.stderr[:4096].decode(errors="replace"),
+            "output_truncated": max(len(result.stdout), len(result.stderr)) > 4096,
+        })
     write(result.stdout, result.stderr)
     return {"cancelled": 130, "timed_out": 124}.get(event, result.returncode)
 
 
-def listeners(run, filename, confirm, show):
+def listeners(run, filename, confirm, show, *, observed=None):
     if filename is not None and (Path(filename).name != filename or
             any(c in filename for c in "/\\:\x00") or Path(filename).suffix.lower() != ".json"):
         run.transition("planning", "invalid", "invalid", done=True)
@@ -63,6 +71,9 @@ def listeners(run, filename, confirm, show):
     run.transition("running", "collected" if filename else "completed", "collected",
                    "listeners", done=not filename, output=output, context="listeners")
     show(output)
+    if observed is not None:
+        observed.append({"operation": "listeners", "verification": "snapshot_collected",
+                         "stdout": output[:4096], "output_truncated": len(output) > 4096})
     if not filename:
         return 0
     destination = run.workspace / filename
@@ -76,25 +87,56 @@ def listeners(run, filename, confirm, show):
         show(str(error))
         return 1
     run.transition("running", "completed", "exported", "export", done=True)
+    if observed is not None:
+        observed.append({"operation": "export", "artifact": filename,
+                         "verification": "report_read_back_and_published"})
     show("Report exported.")
     return 0
 
 
-def natural_task(run, request, model, confirm, show, write):
+def natural_task(run, request, model, confirm, show, write, *, stepwise=False):
     from openai import OpenAIError
     from .planner import plan_task
 
-    try:
-        plan = plan_task(request, model, previous=run.context(), session=run.session)
-    except (OpenAIError, ValueError) as error:
+    if stepwise and model is None and not os.getenv("DEEPSEEK_API_KEY"):
         run.transition("planning", "failed", "planning_failed", done=True)
-        show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
+        show("Stepwise planning requires DEEPSEEK_API_KEY or an explicit hosted --model.")
         return 2
+
+    observed = [] if stepwise else None
+    for index in range(5):
+        try:
+            plan = plan_task(request, model, previous=run.context(), session=run.session,
+                             observed=observed)
+        except (OpenAIError, ValueError) as error:
+            run.transition("planning", "failed", "planning_failed", done=True)
+            show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
+            return 2
+        if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
+            return apply_plan(run, plan, confirm, show, write, observed=observed)
+        if index == 4:
+            break
+        step = run.state.start(run.workspace, session_id=run.session)
+        show(f"Step {index + 1} | Run {step.id}")
+        code = apply_plan(step, plan, confirm, show, write, observed=observed)
+        if code != 0:
+            run.transition("planning", "stopped", "step_stopped", done=True, result=code)
+            return code
+    run.transition("planning", "stopped", "step_limit", done=True)
+    show("Stopped after reaching the four-step limit.")
+    return 2
+
+
+def apply_plan(run, plan, confirm, show, write, *, observed=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
         return 2
     if plan.operation == "complete":
+        if observed:
+            run.transition("planning", "completed", "completion_proposed", done=True)
+            show(f"Planner summary: {plan.message}")
+            return 0
         run.transition("planning", "failed", "unverified_completion", done=True)
         show("Cannot verify task completion without observed step results.")
         return 2
@@ -103,6 +145,6 @@ def natural_task(run, request, model, confirm, show, write):
         show("Supported tasks: show Git version, inspect Git status or list local TCP listeners.")
         return 2
     if plan.operation == "listeners":
-        return listeners(run, plan.filename, confirm, show)
+        return listeners(run, plan.filename, confirm, show, observed=observed)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
-                       confirm, show, write)
+                       confirm, show, write, observed=observed)

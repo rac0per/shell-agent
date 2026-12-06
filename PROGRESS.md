@@ -2,6 +2,11 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Stepwise feedback
+
+- `src/shell_agent/__main__.py` adds `task --stepwise`. `src/shell_agent/tasks.py` and `planner.py` pass bounded outputs, actual exit codes and verified report filenames between hosted calls. Each action still requires review. A failed or declined step stops the task. Overall goal verification is pending.
+- `tests/test_planner.py` verifies the real CLI against a local HTTP provider, including report publication and stopping on decline. 19 tests passed.
+
 ## 2026-12-06 | Planner response contract
 
 - `src/shell_agent/planner.py` validates operation, filename and message together. `src/shell_agent/tasks.py` displays clarification without approval and rejects proposed completion without observed evidence. `tests/test_planner.py` covers both cases and invalid payloads. All 19 tests passed.

@@ -21,6 +21,7 @@ def main():
     direct.add_argument("command", nargs=argparse.REMAINDER)
     task = commands.add_parser("task", help="Describe a supported local task")
     task.add_argument("request", help="Task in English or Chinese")
+    task.add_argument("--stepwise", action="store_true", help="Plan from reviewed local step results")
     task.add_argument("--model", help="Override the hosted planning model")
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json")
@@ -54,7 +55,7 @@ def main():
         if args.mode == "listeners":
             return listeners(run, args.export, confirm, print)
         if args.mode == "task":
-            return natural_task(run, args.request, args.model, confirm, print, write)
+            return natural_task(run, args.request, args.model, confirm, print, write, stepwise=args.stepwise)
         return run_command(run, args.command, confirm, print, write)
     except ValueError as error:
         print(error, file=sys.stderr)

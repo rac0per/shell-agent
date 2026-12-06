@@ -28,7 +28,13 @@ shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. ## Interactive questions
+The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. ## Stepwise tasks
+
+Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a hosted model configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.
+
+Subsequent planning calls receive the observed exit status, bounded output, and any verified report filename from this task. The CLI labels the model's final text as a planner summary. Git checks and local TCP listener reports are the supported operations.
+
+## Interactive questions
 
 Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Supported direct Git version and status commands show their exact arguments and working directory before a single-use confirmation. Git status supports short, branch, porcelain v1 and untracked-file options. Other commands and pipelines remain preview-only. Each request or review consumes the previous preview.
 

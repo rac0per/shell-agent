@@ -46,8 +46,20 @@ class PlannerTests(unittest.TestCase):
         received = []
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-                content = json.dumps({"operation": "listeners", "filename": "ports.json"})
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                received.append(request)
+                user = request["messages"][-1]["content"]
+                if user.startswith("{"):
+                    step = json.loads(user)
+                    count = len(step["observed"])
+                    plan = [
+                        {"operation": "git_version", "filename": None},
+                        {"operation": "listeners", "filename": "ports.json"},
+                        {"operation": "complete", "filename": None, "message": "Reviewed the results."},
+                    ][{0: 0, 1: 1, 3: 2}[count]]
+                else:
+                    plan = {"operation": "listeners", "filename": "ports.json"}
+                content = json.dumps(plan)
                 body = json.dumps({"id": "local", "object": "chat.completion", "created": 0,
                                    "model": "fixture", "choices": [{"index": 0, "finish_reason": "stop",
                                    "message": {"role": "assistant", "content": content}}]}).encode()
@@ -73,17 +85,37 @@ class PlannerTests(unittest.TestCase):
                                          "--model", "fixture", request], input="n\n",
                                         cwd=folder, capture_output=True, encoding="utf-8",
                                         env=env, timeout=30)
+                self.assertFalse((Path(folder) / "ports.json").exists())
+                stepwise = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                           "--model", "fixture", "--stepwise",
+                                           "Show Git version and export listeners to ports.json."],
+                                          input="y\ny\ny\n", cwd=folder, capture_output=True,
+                                          encoding="utf-8", env=env, timeout=30)
+                declined = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                            "--model", "fixture", "--stepwise", "Show Git version."],
+                                           input="n\n", cwd=folder, capture_output=True,
+                                           encoding="utf-8", env=env, timeout=30)
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 1)
+            self.assertEqual(len(received), 5)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
             self.assertTrue(received[0]["response_format"]["json_schema"]["strict"])
             self.assertIn("Collect snapshot?", result.stdout)
-            self.assertFalse((Path(folder) / "ports.json").exists())
+            self.assertEqual(stepwise.returncode, 0, stepwise.stdout + stepwise.stderr)
+            self.assertEqual(declined.returncode, 1, declined.stdout + declined.stderr)
+            sent = [json.loads(r["messages"][-1]["content"])["observed"] for r in received[1:]]
+            self.assertEqual(sent[0], [])
+            self.assertEqual(sent[1][0]["exit_code"], 0)
+            self.assertIn("git version", sent[1][0]["stdout"])
+            self.assertEqual(sent[1][0]["verification"], "exit_zero")
+            self.assertEqual(sent[2][-1], {"operation": "export", "artifact": "ports.json",
+                                         "verification": "report_read_back_and_published"})
+            self.assertEqual(sent[3], [])
+            self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
 
     def test_non_execution_results_bypass_approval(self):
         for operation, phase in (("clarify", "clarification_required"), ("complete", "failed")):

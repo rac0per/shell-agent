@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from .state import State
-from .tasks import listeners, natural_task, run_command
+from .tasks import listeners, natural_task, report_filename_valid, run_command
 from .terminal import confirm, write
 
 
@@ -22,6 +22,7 @@ def main():
     task = commands.add_parser("task", help="Describe a supported local task")
     task.add_argument("request", help="Task in English or Chinese")
     task.add_argument("--stepwise", action="store_true", help="Plan from reviewed local step results")
+    task.add_argument("--expect-report", metavar="NAME.json", help="Require a verified listener report")
     task.add_argument("--model", help="Override the hosted planning model")
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json")
@@ -37,6 +38,9 @@ def main():
     if args.mode is None:
         parser.print_help()
         return 0
+    if args.mode == "task" and args.expect_report is not None:
+        if not args.stepwise or not report_filename_valid(args.expect_report):
+            task.error("--expect-report requires --stepwise and a local .json filename")
     state = State()
     try:
         if args.mode == "chat":
@@ -55,7 +59,8 @@ def main():
         if args.mode == "listeners":
             return listeners(run, args.export, confirm, print)
         if args.mode == "task":
-            return natural_task(run, args.request, args.model, confirm, print, write, stepwise=args.stepwise)
+            return natural_task(run, args.request, args.model, confirm, print, write,
+                                stepwise=args.stepwise, expected_report=args.expect_report)
         return run_command(run, args.command, confirm, print, write)
     except ValueError as error:
         print(error, file=sys.stderr)

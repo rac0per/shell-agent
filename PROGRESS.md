@@ -2,6 +2,11 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Report completion gate
+
+- `src/shell_agent/__main__.py` accepts `--stepwise --expect-report NAME.json`. `planner.py` includes the filename in the request, and `tasks.py` verifies a matching current-run export before accepting completion. `README.md` documents the option. Other completion criteria are pending.
+- `tests/test_planner.py` exercises success and missing evidence through the CLI. A report from an earlier run cannot satisfy the gate. All 21 tests passed. The initial source lookup used unsupported PowerShell brace expansion, so the lookup was rerun against the source directory.
+
 ## 2026-12-06 | Report evidence check
 
 - Added `has_verified_report` in `src/shell_agent/tasks.py` and five cases in `tests/test_planner.py`. It checks execution evidence for a matching verified export. CLI completion integration is pending. All 21 tests passed.

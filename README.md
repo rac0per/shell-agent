@@ -36,6 +36,8 @@ Subsequent planning calls receive the observed exit status, bounded output, and 
 
 Git operations require exit code 0. A version check also requires a Git version line. A successful status query may return no rows. A successful TCP snapshot may likewise contain no listeners. Export verifies the staged JSON against the snapshot before publishing the file. A failed check stops the task before requesting another step.
 
+For a task that must export a specific report, run `shell-agent task --stepwise --expect-report ports.json "Export the local TCP listener report to ports.json"`. Completion requires a verified export of that filename produced during this task.
+
 ## Interactive questions
 
 Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Supported direct Git version and status commands show their exact arguments and working directory before a single-use confirmation. Git status supports short, branch, porcelain v1 and untracked-file options. Other commands and pipelines remain preview-only. Each request or review consumes the previous preview.

@@ -52,7 +52,9 @@ class PlannerTests(unittest.TestCase):
                 if user.startswith("{"):
                     step = json.loads(user)
                     count = len(step["observed"])
-                    if step["request"] == "Check failure before export.":
+                    if step["request"] == "Require an export in this run." and count:
+                        plan = {"operation": "complete", "filename": None, "message": "Already exported."}
+                    elif step["request"] == "Check failure before export.":
                         plan = {
                             0: {"operation": "git_version", "filename": None},
                             1: {"operation": "git_status", "filename": None},
@@ -94,7 +96,7 @@ class PlannerTests(unittest.TestCase):
                                         env=env, timeout=30)
                 self.assertFalse((Path(folder) / "ports.json").exists())
                 stepwise = subprocess.run([sys.executable, "-m", "shell_agent", "task",
-                                           "--model", "fixture", "--stepwise",
+                                           "--model", "fixture", "--stepwise", "--expect-report", "ports.json",
                                            "Show Git version and export listeners to ports.json."],
                                           input="y\ny\ny\n", cwd=folder, capture_output=True,
                                           encoding="utf-8", env=env, timeout=30)
@@ -106,17 +108,28 @@ class PlannerTests(unittest.TestCase):
                                          "--model", "fixture", "--stepwise", "Check failure before export."],
                                         input="y\ny\ny\ny\n", cwd=folder, capture_output=True,
                                         encoding="utf-8", env=env, timeout=30)
+                missing = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                          "--model", "fixture", "--stepwise", "--expect-report", "ports.json",
+                                          "Require an export in this run."],
+                                         input="y\n", cwd=folder, capture_output=True,
+                                         encoding="utf-8", env=env, timeout=30)
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 7)
+            self.assertEqual(len(received), 9)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
             self.assertTrue(received[0]["response_format"]["json_schema"]["strict"])
             self.assertIn("Collect snapshot?", result.stdout)
             self.assertEqual(stepwise.returncode, 0, stepwise.stdout + stepwise.stderr)
+            self.assertIn("Verified report: ports.json", stepwise.stdout)
+            self.assertEqual(json.loads(received[1]["messages"][-1]["content"])["expected_report"],
+                             "ports.json")
+            self.assertEqual(missing.returncode, 2, missing.stdout + missing.stderr)
+            self.assertIn("Expected report was not verified: ports.json", missing.stdout)
+            self.assertNotIn("Planner summary:", missing.stdout)
             self.assertEqual(declined.returncode, 1, declined.stdout + declined.stderr)
             sent = [json.loads(r["messages"][-1]["content"])["observed"] for r in received[1:]]
             self.assertEqual(sent[0], [])

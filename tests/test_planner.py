@@ -55,6 +55,14 @@ class PlannerTests(unittest.TestCase):
                     if step["request"] in {"Require an export in this run.", "Check version output."} and count:
                         plan = {"operation": "complete", "filename": None,
                                 "message": step.get("expected_output", "Already exported.")}
+                    elif step["request"] == "Check listeners, then Git version if none.":
+                        if not count:
+                            plan = {"operation": "listeners", "filename": None,
+                                    "criteria": {"operations": ["listeners", "git_version"], "report": None}}
+                        elif step["observed"][0].get("listener_count") == 0:
+                            plan = {"operation": "git_version", "filename": None}
+                        else:
+                            plan = {"operation": "unsupported", "filename": None}
                     elif step["request"] == "Export a report to goal.json.":
                         plan = {
                             0: {"operation": "listeners", "filename": "goal.json",
@@ -163,11 +171,30 @@ class PlannerTests(unittest.TestCase):
                      "--stepwise", "Show Git version and status."],
                     input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
                 )
+                empty_snapshot_script = """
+import sys
+from unittest.mock import patch
+from shell_agent.__main__ import main
+
+sys.argv = ["shell-agent", "task", "--model", "fixture", "--stepwise",
+            "Check listeners, then Git version if none."]
+snapshot = {"observed_at": "2026-12-06T00:00:00+00:00", "partial": False, "listeners": []}
+with patch("shell_agent.tasks.snapshot", return_value=snapshot):
+    raise SystemExit(main())
+"""
+                empty_result = subprocess.run(
+                    [sys.executable, "-c", empty_snapshot_script], input="y\ny\n",
+                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+                )
+                empty_history = subprocess.run(
+                    [sys.executable, "-m", "shell_agent", "session", "history"],
+                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
+                )
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 18)
+            self.assertEqual(len(received), 20)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
@@ -226,8 +253,21 @@ class PlannerTests(unittest.TestCase):
             self.assertTrue((Path(folder) / "goal.json").is_file())
             self.assertEqual(premature.returncode, 2, premature.stdout + premature.stderr)
             self.assertIn("Completion criteria not met: git_status", premature.stdout)
-            final_request = json.loads(received[-1]["messages"][-1]["content"])
+            final_request = json.loads(received[-3]["messages"][-1]["content"])
             self.assertEqual(final_request["criteria"]["operations"], ["git_version", "git_status"])
+            self.assertEqual(empty_result.returncode, 0, empty_result.stdout + empty_result.stderr)
+            self.assertEqual(empty_result.stdout.count("[y/N]"), 2)
+            self.assertIn('"listeners": []', empty_result.stdout)
+            self.assertIn("git version", empty_result.stdout)
+            empty_observed = json.loads(received[-1]["messages"][-1]["content"])["observed"]
+            self.assertEqual(len(empty_observed), 1)
+            self.assertEqual(empty_observed[0]["listener_count"], 0)
+            self.assertEqual(empty_observed[0]["verification"], "snapshot_collected")
+            task, query, fallback = json.loads(empty_history.stdout)[-3:]
+            self.assertEqual(task["events"][-1]["event"], "task_completion_verified")
+            self.assertEqual(query["events"][-1]["event"], "collected")
+            self.assertEqual(json.loads(query["output"][0])["listeners"], [])
+            self.assertEqual(fallback["events"][-1]["event"], "exited")
 
 
     def test_stepwise_interruption_stops_before_dependent_export(self):

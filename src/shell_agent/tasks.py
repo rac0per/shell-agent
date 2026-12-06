@@ -91,6 +91,7 @@ def listeners(run, filename, confirm, show, *, observed=None):
     show(output)
     if observed is not None:
         observed.append({"operation": "listeners", "verification": "snapshot_collected",
+                         "listener_count": len(report["listeners"]),
                          "stdout": output[:4096], "output_truncated": len(output) > 4096})
     if not filename:
         return 0

@@ -29,7 +29,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] **2. Single-step command generation.** Generate and explain a command for the current Windows or Linux environment. Change the directory, file pattern and result count on a task without a predefined template and verify the revised proposal. Keep this milestone preview-only.
 - [x] **3. RAG.** Compare the same platform-specific questions and command requests with retrieval off and on. Check the answers against the source documents and record improvements and regressions.
 - [x] **4. Reviewed Git execution.** Route supported Git proposals through policy review and single-use approval. Verify the executed command and its effects in a temporary workspace. Verify that a declined proposal never starts.
-- [ ] **5. Multi-step CLI.** Plan from observed results and verify completion and failure paths through the CLI.
+- [x] **5. Multi-step CLI.** Plan from observed results and verify completion and failure paths through the CLI.
 - [ ] **6. Desktop app.** Verify equivalent task, session, and approval behavior through the desktop interface.
 
 ## 0. Repository and Baseline
@@ -83,8 +83,8 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify equivalent Chinese and English task requests produce the same proposed operation scope on a fixed fixture.
 - [x] Add a scripted backend that drives the real task entry point. Use it for CI and the no-GPU demo.
 - [x] Select one hosted provider and implement its adapter with schema validation (DeepSeek by default, with an explicit OpenAI option). Keep the provider and credentials out of execution policy.
-- [ ] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
-- [ ] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
+- [x] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
+- [x] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
 - [ ] Add local inference only after the hosted and scripted paths are stable. Evaluate it with the same suite while keeping the harness fixed.
 
 ## 5. CLI and Desktop App

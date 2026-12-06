@@ -1,9 +1,14 @@
 # Progress
 
-Current phase: multi-step CLI acceptance testing. [CHECKLIST.md](CHECKLIST.md) owns the task order and status.
+Current phase: multi-step CLI milestone complete. [CHECKLIST.md](CHECKLIST.md) owns the task order and status.
 
 - The CLI plans from observed step results. Explicit output and report checks verify completion. For supported open-ended goals, the CLI locks the first proposal's criteria and checks current-run evidence.
 - Reviewed execution supports selected Git commands and local listener reports. General PowerShell/Bash execution remains preview-only.
+
+## 2026-12-06 | Multi-step CLI acceptance
+
+- `src/shell_agent/tasks.py` sends the listener count with observed results. The process-level HTTP fixture in `tests/test_planner.py` returns an empty snapshot at the collector boundary, verifies the planner receives zero listeners, and checks that the next approved step completes the task. There is no extra prompt for the planning call.
+- All 23 tests passed on Windows, covering completion evidence and rejection, invalid proposals, execution failure, timeout and cancellation. The offline direct-command fixture blocks model imports and still passes approval. The updated suite has not yet run in Linux CI.
 
 ## 2026-12-06 | Inferred completion criteria
 

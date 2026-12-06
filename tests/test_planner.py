@@ -190,10 +190,13 @@ class PlannerTests(unittest.TestCase):
             self.assertFalse((Path(folder) / "must-not-exist.json").exists())
             self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
 
-    def test_stepwise_timeout_stops_before_dependent_export(self):
-        # Use a real sleeping child to exercise the production timeout and termination path.
-        script = """
+    def test_stepwise_interruption_stops_before_dependent_export(self):
+        # Run the production CLI and real child. Inject SIGINT at the wait boundary for portability.
+        script = r"""
+import signal
+import subprocess
 import sys
+from time import monotonic, sleep
 from pathlib import Path
 from unittest.mock import patch
 from shell_agent.__main__ import main
@@ -209,41 +212,57 @@ plans = [
 def fixture_proposal(command, cwd):
     if command == ["git", "status"]:
         return Proposal(Path(sys.executable),
-                        ("-c", "import time; print('child started', flush=True); time.sleep(60)"), cwd)
+                        ("-c", "from pathlib import Path; import time; "
+                         "print('partial output', flush=True); Path('child-ready').touch(); time.sleep(60)"),
+                        cwd)
     return propose(command, cwd)
 
-sys.argv = ["shell-agent", "task", "--model", "fixture", "--stepwise", "Check timeout before export."]
+mode = sys.argv[1]
+communicate = subprocess.Popen.communicate
+
+def fixture_communicate(process, *args, **kwargs):
+    if mode == "cancelled" and Path(process.args[0]) == Path(sys.executable) and kwargs.get("timeout"):
+        deadline = monotonic() + 5
+        while not Path("child-ready").exists():
+            if process.poll() is not None or monotonic() >= deadline:
+                raise AssertionError("Cancellation fixture did not become ready")
+            sleep(0.01)
+        signal.raise_signal(signal.SIGINT)
+    return communicate(process, *args, **kwargs)
+
+sys.argv = ["shell-agent", "task", "--model", "fixture", "--stepwise", "Check interruption before export."]
 with patch("shell_agent.planner.plan_task", side_effect=plans) as planner, patch(
     "shell_agent.tasks.propose", side_effect=fixture_proposal
-):
+), patch.object(subprocess.Popen, "communicate", fixture_communicate):
     code = main()
     if planner.call_count != 2:
         raise AssertionError(f"Unexpected number of planner calls: {planner.call_count}")
 raise SystemExit(code)
 """
-        with TemporaryDirectory() as folder:
-            env = dict(os.environ, LOCALAPPDATA=folder, HOME=folder, XDG_STATE_HOME=folder,
-                       PYTHONIOENCODING="utf-8")
-            result = subprocess.run([sys.executable, "-c", script], input="y\ny\ny\ny\n",
-                                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30)
-            self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
-            self.assertNotIn("Step 3", result.stdout)
-            self.assertFalse((Path(folder) / "must-not-exist.json").exists())
+        for phase, exit_code in (("timed_out", 124), ("cancelled", 130)):
+            with self.subTest(phase=phase), TemporaryDirectory() as folder:
+                env = dict(os.environ, LOCALAPPDATA=folder, HOME=folder, XDG_STATE_HOME=folder,
+                           PYTHONIOENCODING="utf-8")
+                result = subprocess.run([sys.executable, "-c", script, phase], input="y\ny\ny\ny\n",
+                                        cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30)
+                self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+                self.assertNotIn("Step 3", result.stdout)
+                self.assertFalse((Path(folder) / "must-not-exist.json").exists())
 
-            history = subprocess.run([sys.executable, "-m", "shell_agent", "session", "history"],
-                                     cwd=folder, capture_output=True, encoding="utf-8", env=env,
-                                     timeout=10, check=True)
-            parent, first, second = json.loads(history.stdout)
-            self.assertEqual(parent["phase"], "stopped")
-            self.assertEqual(parent["events"][-1]["event"], "step_stopped")
-            self.assertEqual(parent["events"][-1]["result"], 124)
-            self.assertEqual(first["phase"], "completed")
-            self.assertIn("git version", first["output"][0])
-            self.assertEqual(second["phase"], "timed_out")
-            self.assertEqual([event["event"] for event in second["events"]][-2:],
-                             ["termination_requested", "timed_out"])
-            self.assertIn("child started", second["output"][0])
-            self.assertNotEqual(second["events"][-1]["result"], 0)
+                history = subprocess.run([sys.executable, "-m", "shell_agent", "session", "history"],
+                                         cwd=folder, capture_output=True, encoding="utf-8", env=env,
+                                         timeout=10, check=True)
+                parent, first, second = json.loads(history.stdout)
+                self.assertEqual(parent["phase"], "stopped")
+                self.assertEqual(parent["events"][-1]["event"], "step_stopped")
+                self.assertEqual(parent["events"][-1]["result"], exit_code)
+                self.assertEqual(first["phase"], "completed")
+                self.assertIn("git version", first["output"][0])
+                self.assertEqual(second["phase"], phase)
+                self.assertEqual([event["event"] for event in second["events"]][-2:],
+                                 ["termination_requested", phase])
+                self.assertIn("partial output", second["output"][0])
+                self.assertNotEqual(second["events"][-1]["result"], 0)
 
     def test_non_execution_results_bypass_approval(self):
         for operation, phase in (("clarify", "clarification_required"), ("complete", "failed")):

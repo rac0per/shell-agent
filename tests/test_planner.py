@@ -55,6 +55,11 @@ class PlannerTests(unittest.TestCase):
                     if step["request"] in {"Require an export in this run.", "Check version output."} and count:
                         plan = {"operation": "complete", "filename": None,
                                 "message": step.get("expected_output", "Already exported.")}
+                    elif step["request"] == "Check invalid proposal after version.":
+                        plan = {
+                            0: {"operation": "git_version", "filename": None},
+                            1: {"operation": "git_version", "filename": "invalid.json"},
+                        }[count]
                     elif step["request"] == "Check failure before export.":
                         plan = {
                             0: {"operation": "git_version", "filename": None},
@@ -121,11 +126,21 @@ class PlannerTests(unittest.TestCase):
                          "--stepwise", "--expect-output", expected, "Check version output."],
                         input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
                     ))
+                invalid = subprocess.run(
+                    [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
+                     "--stepwise", "Check invalid proposal after version."],
+                    input="y\ny\n", cwd=folder, capture_output=True,
+                    encoding="utf-8", env=env, timeout=30,
+                )
+                history = subprocess.run(
+                    [sys.executable, "-m", "shell_agent", "session", "history"],
+                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
+                )
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 13)
+            self.assertEqual(len(received), 15)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
@@ -161,6 +176,17 @@ class PlannerTests(unittest.TestCase):
             self.assertNotIn("Step 3", failed.stdout)
             self.assertEqual(sent[4], [])
             self.assertEqual(sent[5][0]["operation"], "git_version")
+            self.assertEqual(invalid.returncode, 2, invalid.stdout + invalid.stderr)
+            self.assertIn("Planning failed (ValidationError)", invalid.stdout)
+            self.assertNotIn("Step 2", invalid.stdout)
+            self.assertEqual(sent[-2], [])
+            self.assertEqual(sent[-1][0]["verification"], "git_version_output")
+            parent, child = json.loads(history.stdout)[-2:]
+            self.assertEqual(parent["phase"], "failed")
+            self.assertEqual(parent["events"][-1]["event"], "planning_failed")
+            self.assertEqual(child["phase"], "completed")
+            self.assertIn("git version", child["output"][0])
+            self.assertFalse((Path(folder) / "invalid.json").exists())
             self.assertFalse((Path(folder) / "must-not-exist.json").exists())
             self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
 

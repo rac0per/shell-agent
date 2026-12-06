@@ -16,7 +16,10 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Require a verified current-run export for CLI tasks with an explicit expected report.
 - [x] Verify expected output against successful steps and test matching and missing text via the CLI.
 - [x] Identify the configured chat model and keep the session usable after an invalid model reply.
-- [ ] Verify completion from expected output or an observed artifact. Test success, missing output, invalid replies, timeout, rejection, and cancellation through the actual CLI process.
+- [x] Run the stepwise CLI with an invalid planner reply after a successful step. Verify it records planning failure, preserves the prior result, and starts no further step.
+- [ ] Run the stepwise CLI with a timed-out step. Verify the timeout exit code and audit event, preservation of earlier results, and no dependent launch.
+- [ ] Cancel an active step through the stepwise CLI. Verify that cancellation follows observed termination, prior results survive, and dependent steps do not launch.
+- [ ] Decide how to independently verify open-ended task goals when the user supplies neither an expected output nor a required report.
 
 ## Development milestones
 
@@ -25,8 +28,9 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] **1. CLI conversation.** Ask an open-ended question in English and Chinese and verify that a real model answers a follow-up using the preceding exchange in the same session.
 - [x] **2. Single-step command generation.** Generate and explain a command for the current Windows or Linux environment. Change the directory, file pattern and result count on a task without a predefined template and verify the revised proposal. Keep this milestone preview-only.
 - [x] **3. RAG.** Compare the same platform-specific questions and command requests with retrieval off and on. Check the answers against the source documents and record improvements and regressions.
-- [x] **4. Reviewed execution.** Route generated proposals through policy review and single-use approval. Verify the executed command and its effects in a temporary workspace. Verify that a declined proposal never starts.
-- [ ] **5. Multi-step tasks and desktop UI.** Use a previous step's observed output to plan the next step. Verify the same task, session and approval behavior through the CLI and desktop interface.
+- [x] **4. Reviewed Git execution.** Route supported Git proposals through policy review and single-use approval. Verify the executed command and its effects in a temporary workspace. Verify that a declined proposal never starts.
+- [ ] **5. Multi-step CLI.** Plan from observed results and verify completion and failure paths through the CLI.
+- [ ] **6. Desktop app.** Verify equivalent task, session, and approval behavior through the desktop interface.
 
 ## 0. Repository and Baseline
 
@@ -51,7 +55,8 @@ Work through these milestones in order. The numbered sections below track detail
 ## 2. Cross-Platform Execution
 
 - [ ] Define an execution specification containing the launch mode, explicit executable or interpreter, arguments or script, working directory, and targets when they can be enumerated.
-- [ ] Implement direct execution for supported programs using the exact resolved executable and argument list from the specification.
+- [x] Execute supported Git commands directly with the exact resolved executable and reviewed argument list.
+- [ ] Generalize direct execution beyond the current Git operations using the execution specification and documented policy.
 - [ ] Implement explicit shell execution for supported PowerShell, Bash, or Zsh operations as platform support is verified. Use the interpreter named in the approval record.
 - [ ] Decide and document handling for Windows batch files. Verify argument behavior through the supported Windows execution path.
 - [ ] Reject missing executables or interpreters with an actionable error. Do not silently switch interpreters or reinterpret the request.

@@ -1,5 +1,6 @@
 """Resolve and execute the supported Git operations without a shell."""
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,7 +12,7 @@ class Denied(ValueError):
 
 @dataclass(frozen=True)
 class Proposal:
-    executable: Path
+    executable: Path | str
     arguments: tuple[str, ...]
     cwd: Path
 
@@ -21,17 +22,20 @@ class Proposal:
 
 
 def propose(command, cwd):
-    if command[:2] == ["git", "clean"]:
+    if not command:
+        raise ValueError("Enter an executable and its arguments.")
+    requested = Proposal(command[0], tuple(command[1:]), cwd)
+    args = requested.arguments
+    if requested.executable == "git" and args[:1] == ("clean",):
         raise Denied("Denied: deleting untracked files is outside the approved operations.")
-    if command == ["git", "--version"]:
-        args = ("--version",)
-    elif command[:2] == ["git", "status"] and all(arg in {
+    if requested.executable == "git" and args[:1] == ("status",) and all(arg in {
         "--short", "-s", "--branch", "-b", "--porcelain", "--porcelain=v1",
         "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"
-    } for arg in command[2:]):
-        args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", *command[2:])
-    else:
-        raise ValueError("Unsupported command. Available commands: git --version, git status.")
+    } for arg in args[1:]):
+        args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", *args[1:])
+    elif requested.executable != "git" or args != ("--version",):
+        raise ValueError("Requested command: " + json.dumps(requested.details()) +
+                         "\nUnsupported by local execution policy. No process started.")
     name = "git.exe" if os.name == "nt" else "git"
     for directory in os.get_exec_path():
         path = Path(directory)

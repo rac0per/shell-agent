@@ -26,13 +26,19 @@ class CompletionCriteria(BaseModel):
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["git_version", "git_status", "listeners", "clarify", "complete", "unsupported"]
-    filename: str | None
+    operation: Literal["command", "git_version", "git_status", "listeners", "clarify", "complete", "unsupported"]
+    argv: list[str] | None = None
+    filename: str | None = None
     message: str | None = None
     criteria: CompletionCriteria | None = None
 
     @model_validator(mode="after")
     def validate_payload(self):
+        if self.operation == "command":
+            if not self.argv or not self.argv[0].strip() or any("\x00" in arg for arg in self.argv):
+                raise ValueError("A command requires an executable and valid arguments.")
+        elif self.argv is not None:
+            raise ValueError("Only command proposals accept argv.")
         if self.filename is not None and self.operation != "listeners":
             raise ValueError("Only listener proposals accept a filename.")
         if self.operation in {"clarify", "complete"}:
@@ -53,16 +59,19 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         raise ValueError("Set DEEPSEEK_API_KEY to use natural-language tasks.")
 
     instruction = (
-        "Select one supported local operation from the user's English or Chinese request. "
+        f"Plan a local operation for {'Windows' if os.name == 'nt' else 'Linux'} from the user's English or Chinese request. "
         "git_status inspects the repository. git_version shows the installed Git version. listeners lists all local TCP listeners "
         "and visible process names. For listeners, set filename only when the user explicitly "
         "names a JSON file in the current directory. Otherwise use null. If required details "
         "are missing for a supported request, use clarify and ask one question in message. "
-        "If any requested action falls outside the supported operations, return unsupported before proposing a step. "
+        "For other command requests, use operation command with argv containing the executable "
+        "and each literal argument separately. Use command for Git status with options; git_status is only "
+        "for plain git status. Only command accepts argv. For command, leave message and filename null. "
+        "For shell syntax, name the platform interpreter and pass the script as its argument. "
+        "Local policy determines whether the command can run. Return unsupported for tasks you cannot propose. "
         "For unsupported, set filename, message, and criteria to null. "
         "Complete is reserved for proposals based on observed step results. "
-        "Use null for unused fields. "
-        "Never generate a shell command."
+        "Use null for unused fields."
     )
     if observed is None:
         instruction += " No results are supplied here, so do not choose complete."
@@ -78,6 +87,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                 ' For the first executable proposal, include criteria covering the full request. '
                 'Example: {"operations":["git_version","git_status"],"report":null}. '
                 'Allowed operations are git_version, git_status, and listeners. '
+                'If these criteria cannot verify a command task, clarify and ask for expected output. '
                 'Set report to the requested local JSON filename when applicable. '
                 'If the requested result or filename is ambiguous, ask for clarification.'
             )
@@ -106,7 +116,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     if first_proposal:
         example["criteria"] = {"operations": ["git_version"], "report": None}
     messages[0]["content"] += (
-        " Return a JSON object with fields operation, filename, message and criteria. "
+        " Return a JSON object with fields operation, filename, message, criteria and optional argv. "
+        'Command example: {"operation":"command","argv":["git","status","--short"],"filename":null}. '
         "The criteria field must be a JSON object or null. "
         f"Executable example: {json.dumps(example)}. "
         'Unsupported example: {"operation":"unsupported","filename":null,"message":null,"criteria":null}.'
@@ -114,7 +125,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     with OpenAI(api_key=key, base_url=DEEPSEEK_BASE_URL, timeout=30, max_retries=0) as client:
         result = client.chat.completions.create(
             model=model, messages=messages, response_format={"type": "json_object"},
-            extra_body={"thinking": {"type": "disabled"}}, max_tokens=192,
+            extra_body={"thinking": {"type": "disabled"}}, max_tokens=1024,
         )
     content = result.choices[0].message.content if result.choices else None
     plan = TaskPlan.model_validate_json(content) if content else None

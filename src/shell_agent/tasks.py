@@ -229,5 +229,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return 2
     if plan.operation == "listeners":
         return listeners(run, plan.filename, confirm, show, observed=observed)
+    if plan.operation == "command":
+        return run_command(run, plan.argv, confirm, show, write, observed=observed)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed)

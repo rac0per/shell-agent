@@ -17,6 +17,27 @@ from shell_agent.tasks import has_verified_report, natural_task, run_command
 
 
 class PlannerTests(unittest.TestCase):
+    def test_generated_commands_share_direct_review(self):
+        with TemporaryDirectory() as folder:
+            for argv, answer, code, marker in (
+                (["git", "status", "--short"], "n\n", 1, "Cancelled."),
+                (["git", "--version"], "y\n", 0, "git version "),
+                (["example-tool", "two words", ""], "", 2, "Unsupported by local execution policy"),
+            ):
+                def reply(request):
+                    return {"operation": "command", "filename": None, "argv": argv}
+
+                with self.subTest(argv=argv), deepseek_http_fixture(reply) as (provider, requests):
+                    env = {**os.environ, **provider, "LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}
+                    for entry in (["task", "Perform the requested operation"], ["run", *argv]):
+                        result = subprocess.run([sys.executable, "-m", "shell_agent", *entry],
+                                                cwd=folder, env=env, input=answer, text=True,
+                                                capture_output=True, timeout=30)
+                        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                        self.assertIn(marker, result.stdout)
+                        self.assertIn(json.dumps(argv[-1]), result.stdout)
+                    self.assertEqual(len(requests), 1)
+
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "", "OPENAI_API_KEY": "unused"})
     @patch("shell_agent.planner.OpenAI")
     def test_requires_deepseek_configuration(self, client):
@@ -341,6 +362,9 @@ raise SystemExit(code)
 
     def test_rejects_incompatible_planner_payloads(self):
         for fields in (
+            dict(operation="command", filename=None, argv=[]),
+            dict(operation="command", filename=None, argv=["tool", "bad\x00argument"]),
+            dict(operation="git_version", filename=None, argv=["unexpected"]),
             dict(operation="clarify", filename=None, message=" "),
             dict(operation="complete", filename="report.json", message="Done"),
             dict(operation="git_status", filename=None, message="Done"),

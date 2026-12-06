@@ -28,9 +28,11 @@ shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-`shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
+`shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model can propose a command for the current OS or select a built-in operation. The local application validates the proposal and asks for approval when execution is supported. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
 
 ## Stepwise tasks
+
+For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
 
 Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.
 

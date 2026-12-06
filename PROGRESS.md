@@ -1,6 +1,13 @@
 # Progress
 
-Current phase: milestones 1–5 are complete within their verified scope. General command execution is next. [CHECKLIST.md](CHECKLIST.md#current-priority) owns the task order and acceptance criteria.
+Current phase: generated and directly entered commands share local review. Extending the execution policy beyond reviewed Git commands is next. [CHECKLIST.md](CHECKLIST.md#current-priority) owns the task order and acceptance criteria.
+
+## 2026-12-06 | Shared command proposals
+
+- `src/shell_agent/planner.py` accepts a command as an executable and literal argument list. `tasks.py` routes it through the same `execution.py` policy as direct CLI input. Unsupported commands display their requested specification and stop before approval.
+- `tests/test_planner.py` exercises both CLI entries and counts provider requests. Live DeepSeek proposed Python version inspection and a Git status query with both requested options on Windows. One initial Git reply failed schema validation. After clarifying the two Git proposal forms, the live CLI showed the expected arguments and honored the decline.
+
+- Windows regression run: 24 passed, one existing stepwise CLI subprocess exceeded its 30-second test deadline. The failing test passed on its own without a timeout change. The new shared-review test also passed separately.
 
 ## 2026-12-06 | Execution scope and roadmap review
 

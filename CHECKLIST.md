@@ -6,7 +6,7 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 Before milestone 6, extend reviewed execution through the CLI. Start with the first unchecked item.
 
-- [ ] Let the planner propose a platform-specific command beyond its fixed operation list. Normalize generated proposals and directly entered commands into the same execution specification. Direct input skips DeepSeek.
+- [x] Let the planner propose a platform-specific command beyond its fixed operation list. Normalize generated proposals and directly entered commands into the same execution specification. Direct input skips DeepSeek.
 - [ ] Route the specification through local policy, exact preview, single-use approval and execution. Support executable arguments and explicit shell scripts on verified platforms. Stop before launch when required restrictions cannot be enforced.
 - [ ] Verify unrelated tasks on Windows and Linux with different tools, arguments and working directories. A new task within a supported execution mode and policy must work without a task-specific handler. Verify that a decline launches nothing and an edit requires fresh approval.
 

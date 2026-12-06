@@ -68,7 +68,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [ ] Implement explicit shell execution for supported PowerShell, Bash, or Zsh operations as platform support is verified. Use the interpreter named in the approval record.
 - [ ] Decide and document handling for Windows batch files. Verify argument behavior through the supported Windows execution path.
 - [ ] Reject missing executables or interpreters with an actionable error. Do not silently switch interpreters or reinterpret the request.
-- [ ] Launch noninteractive steps with closed stdin and an explicit working directory. Exclude provider credentials from the child environment. Test with a dummy credential and a program that reads stdin.
+- [x] Launch noninteractive steps with closed stdin and an explicit working directory. Exclude provider credentials from the child environment. Test with a dummy credential and a program that reads stdin.
 - [ ] Return exit code, stdout, stderr, elapsed time, and a distinct timeout or cancellation status. Bound captured output and test non-ASCII output without losing the return status.
 - [ ] Implement cancellation and timeout behavior for spawned processes. Verify what happens to child processes on each platform and document the supported behavior.
 - [ ] Run the same argument-echo fixture on Windows and Linux. Check spaces, Unicode, quotes, empty arguments, working directories, and nonzero exits.
@@ -77,7 +77,7 @@ Work through these milestones in order. The numbered sections below track detail
 ## 3. Policy, Approval, and Audit
 
 - [ ] Replace whole-string blacklists and first-token allowlists with structured decisions based on operation, mode, target, and workspace. Return stable reasons for allowed, approval-required, denied, and unsupported actions.
-- [ ] Bind a single-use approval to the run, step, and reviewed proposal revision. Consume it once before launch. Test a double click, a stale approval after editing, and approval from another session. Each case must launch at most one process, with stale and cross-session approvals launching zero.
+- [x] Bind a single-use approval to the run, step, and reviewed proposal revision. Consume it once before launch. Test a double click, a stale approval after editing, and approval from another session. Each case must launch at most one process, with stale and cross-session approvals launching zero.
 - [ ] Build previews from the execution specification and supported inspection operations. A preview must never evaluate model-generated shell text or modify the target.
 - [ ] Show the program or interpreter, arguments or script, working directory, output destination, and expected changes before approval.
 - [ ] For operations with enumerable write targets, preview the target list and conflicts. Execute against the approved targets and require new approval when the effective specification or target set changes.

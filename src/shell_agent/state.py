@@ -148,8 +148,8 @@ class Run:
                 if row is None or row[0] != approved_spec:
                     raise ValueError("The proposal differs from the pending approval.")
             changed = db.execute(f"""UPDATE runs SET phase=?,live=?,context=COALESCE(?,context),pending=?
-                WHERE id=? AND controller=? AND live=1 AND phase IN ({marks})""",
-                (phase, int(not done), context, pending, self.id, self.controller, *allowed))
+                WHERE id=? AND controller=? AND session=? AND live=1 AND phase IN ({marks})""",
+                (phase, int(not done), context, pending, self.id, self.controller, self.session, *allowed))
             if changed.rowcount != 1:
                 raise ValueError("This controller cannot change the run in its current state.")
             db.execute("INSERT INTO events(run_id,event,operation,result,details) VALUES(?,?,?,?,?)",
@@ -158,8 +158,9 @@ class Run:
                 db.execute("INSERT INTO outputs VALUES(?,?)", (self.id, output))
 
     def review(self, operation, details):
-        spec = json.dumps({"operation": operation, **details}, sort_keys=True)
-        self.transition("planning collected", "approval", "approval_requested", operation, pending=spec)
+        spec = json.dumps({**details, "operation": operation, "run_id": self.id,
+                           "session_id": self.session, "revision": uuid4().hex}, sort_keys=True)
+        self.transition("planning collected approval", "approval", "approval_requested", operation, pending=spec)
         return spec
 
     def decide(self, spec, approved):

@@ -2,6 +2,12 @@
 
 Current phase: generated and directly entered commands share local review. Extending the execution policy beyond reviewed Git commands is next. [CHECKLIST.md](CHECKLIST.md#current-priority) owns the task order and acceptance criteria.
 
+## 2026-12-06 | Review identity
+
+- `src/shell_agent/state.py` binds each review to its originating run, session and a fresh revision. Re-review replaces the pending approval atomically, including when an edit restores the original arguments.
+- `tests/test_state.py` covers identical proposals in separate sessions, edited and reverted proposals, duplicate decisions, and the number of recorded launches. Previously identical serialized commands from different reviews were interchangeable.
+- All 28 tests passed on Windows. A real child received exact Unicode, quoted and empty arguments, the reviewed working directory and EOF on stdin. It returned exit code 7 and could not see the dummy provider key. Linux verification remains pending.
+
 ## 2026-12-06 | Shared command proposals
 
 - `src/shell_agent/planner.py` accepts a command as an executable and literal argument list. `tasks.py` routes it through the same `execution.py` policy as direct CLI input. Unsupported commands display their requested specification and stop before approval.

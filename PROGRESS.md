@@ -5,6 +5,11 @@ Current phase: multi-step CLI milestone complete. [CHECKLIST.md](CHECKLIST.md) o
 - The CLI plans from observed step results. Explicit output and report checks verify completion. For supported open-ended goals, the CLI locks the first proposal's criteria and checks current-run evidence.
 - Reviewed execution supports selected Git commands and local listener reports. General PowerShell/Bash execution remains preview-only.
 
+## 2026-12-06 | DeepSeek-only natural-language commands
+
+- `src/shell_agent/planner.py` and `chat.py` share the DeepSeek endpoint and default model. `task` no longer falls back to fixed phrases or another provider. `--model` accepts DeepSeek names.
+- `CHECKLIST.md`, `AGENTS.md`, `README.md`, and the project docs now require a live DeepSeek release demo. `tests/deepseek_fixture.py` keeps the CLI tests on loopback with a fake key. Live calls through all three natural-language entry points passed. All 24 tests passed on Windows. During test migration, reindentation broke an embedded CLI script; restoring its source layout fixed compilation.
+
 ## 2026-12-06 | Unsupported task reporting
 
 - `src/shell_agent/planner.py` supplies an explicit unsupported response example. `tasks.py` separates schema errors from unsupported requests and lists the supported operations. `tests/test_planner.py` covers the two outcomes.

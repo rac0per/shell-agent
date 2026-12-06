@@ -24,7 +24,7 @@ def main():
     task.add_argument("--stepwise", action="store_true", help="Plan from reviewed local step results")
     task.add_argument("--expect-output", metavar="TEXT", help="Require text in verified step output")
     task.add_argument("--expect-report", metavar="NAME.json", help="Require a verified listener report")
-    task.add_argument("--model", help="Override the hosted planning model")
+    task.add_argument("--model", help="Override the DeepSeek planning model")
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json")
     sessions = commands.add_parser("session", help="Manage sessions and inspect run history")

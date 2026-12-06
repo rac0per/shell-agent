@@ -8,12 +8,10 @@ import sys
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 
+from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL
 from .retrieval import retrieve, semantic_index
 from .tasks import run_command
 from .terminal import confirm, write
-
-
-CHAT_MODEL = "deepseek-flash"
 
 
 class ChatReply(BaseModel):
@@ -24,7 +22,7 @@ class ChatReply(BaseModel):
 
 def reply(client, messages):
     response = client.chat.completions.create(
-        model=CHAT_MODEL, messages=messages, response_format={"type": "json_object"},
+        model=DEEPSEEK_MODEL, messages=messages, response_format={"type": "json_object"},
         extra_body={"thinking": {"type": "disabled"}})
     content = response.choices[0].message.content if response.choices else None
     if not content:
@@ -48,7 +46,7 @@ def chat(state, *, rag=True, hybrid=False):
     pending_command = None
     print(f"Session {run.session} | /run reviews the latest preview | /exit finishes.", flush=True)
     try:
-        with OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0) as client:
+        with OpenAI(api_key=key, base_url=DEEPSEEK_BASE_URL, timeout=30, max_retries=0) as client:
             while True:
                 question = input("You> ").strip()
                 if question == "/exit":
@@ -56,7 +54,7 @@ def chat(state, *, rag=True, hybrid=False):
                 if not question:
                     continue
                 if question == "/model":
-                    print(f"Configured model: {CHAT_MODEL} (DeepSeek)", flush=True)
+                    print(f"Configured model: {DEEPSEEK_MODEL} (DeepSeek)", flush=True)
                     continue
                 if question == "/run":
                     if pending_command is None:
@@ -72,7 +70,7 @@ def chat(state, *, rag=True, hybrid=False):
                 system = platform.system()
                 shell = "Windows PowerShell" if system == "Windows" else "Linux Bash"
                 instruction = (
-                    f"You are Shell Agent, configured to use DeepSeek {CHAT_MODEL}. "
+                    f"You are Shell Agent, configured to use DeepSeek {DEEPSEEK_MODEL}. "
                     "Use that identity even if earlier conversation claims a different model. "
                     f"The current shell is {shell}. Answer in the user's language. Return JSON "
                     'matching this example: {"command":null,"explanation":"Answer"}. No extra fields. '

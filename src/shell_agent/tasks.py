@@ -1,6 +1,5 @@
 """Run local tasks with a caller-supplied review and output interface."""
 import json
-import os
 from pathlib import Path
 import subprocess
 
@@ -139,11 +138,6 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     from pydantic import ValidationError
     from .planner import plan_task
 
-    if stepwise and model is None and not os.getenv("DEEPSEEK_API_KEY"):
-        run.transition("planning", "failed", "planning_failed", done=True)
-        show("Stepwise planning requires DEEPSEEK_API_KEY or an explicit hosted --model.")
-        return 2
-
     observed = [] if stepwise else None
     infer_criteria = stepwise and expected_report is None and expected_output is None
     criteria = None
@@ -157,7 +151,11 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             show("The model returned an invalid task plan. No command was started for this plan.")
             show(SUPPORTED_TASKS)
             return 2
-        except (OpenAIError, ValueError) as error:
+        except ValueError as error:
+            run.transition("planning", "failed", "planning_failed", done=True)
+            show(str(error))
+            return 2
+        except OpenAIError as error:
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
             return 2

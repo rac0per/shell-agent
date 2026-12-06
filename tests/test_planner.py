@@ -1,29 +1,30 @@
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-import threading
 import unittest
 from unittest.mock import Mock, patch
 
 import httpx
 from openai import OpenAI
 
+from deepseek_fixture import deepseek_http_fixture
+
 from shell_agent.planner import TaskPlan, plan_task
 from shell_agent.tasks import has_verified_report, natural_task, run_command
 
 
 class PlannerTests(unittest.TestCase):
-    @patch.dict(os.environ, {"DEEPSEEK_API_KEY": ""})
-    def test_offline_requests_keep_the_same_scope(self):
-        for text in ("看看哪些程序在监听端口，把结果存成 Report.json",
-                     "list local TCP listeners and save to Report.json"):
-            plan = plan_task(text, None)
-            self.assertEqual((plan.operation, plan.filename), ("listeners", "Report.json"))
-        self.assertEqual(plan_task("upload the report", None).operation, "unsupported")
+    @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "", "OPENAI_API_KEY": "unused"})
+    @patch("shell_agent.planner.OpenAI")
+    def test_requires_deepseek_configuration(self, client):
+        with self.assertRaisesRegex(ValueError, "Set DEEPSEEK_API_KEY"):
+            plan_task("Show Git version", None)
+        with self.assertRaisesRegex(ValueError, "must name a DeepSeek model"):
+            plan_task("Show Git version", "gpt-example")
+        client.assert_not_called()
 
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture"})
     def test_deepseek_default(self):
@@ -39,166 +40,146 @@ class PlannerTests(unittest.TestCase):
             return OpenAI(**kwargs, http_client=httpx.Client(transport=httpx.MockTransport(reply)))
 
         with patch("shell_agent.planner.OpenAI", side_effect=client):
-            plan = plan_task("List listening ports and save to ports.json", None)
-        self.assertEqual((plan.operation, plan.filename), ("listeners", "ports.json"))
+            for request in ("List listening ports and save to ports.json",
+                            "看看哪些程序在监听端口，把结果存成 ports.json"):
+                plan = plan_task(request, None)
+                self.assertEqual((plan.operation, plan.filename), ("listeners", "ports.json"))
 
     def test_hosted_plan_uses_local_approval(self):
-        received = []
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                received.append(request)
-                user = request["messages"][-1]["content"]
-                if user.startswith("{"):
-                    step = json.loads(user)
-                    count = len(step["observed"])
-                    if step["request"] in {"Require an export in this run.", "Check version output."} and count:
-                        plan = {"operation": "complete", "filename": None,
-                                "message": step.get("expected_output", "Already exported.")}
-                    elif step["request"] == "Check listeners, then Git version if none.":
-                        if not count:
-                            plan = {"operation": "listeners", "filename": None,
-                                    "criteria": {"operations": ["listeners", "git_version"], "report": None}}
-                        elif step["observed"][0].get("listener_count") == 0:
-                            plan = {"operation": "git_version", "filename": None}
-                        else:
-                            plan = {"operation": "unsupported", "filename": None}
-                    elif step["request"] == "Export a report to goal.json.":
-                        plan = {
-                            0: {"operation": "listeners", "filename": "goal.json",
-                                "criteria": {"operations": [], "report": "goal.json"}},
-                            2: {"operation": "complete", "filename": None, "message": "Report published."},
-                        }[count]
-                    elif step["request"] == "Show Git version and status.":
-                        plan = {
-                            0: {"operation": "git_version", "filename": None,
-                                "criteria": {"operations": ["git_version", "git_status"], "report": None}},
-                            1: {"operation": "complete", "filename": None, "message": "Done.",
-                                "criteria": {"operations": ["git_version"], "report": None}},
-                        }[count]
-                    elif step["request"] == "Check invalid proposal after version.":
-                        plan = {
-                            0: {"operation": "git_version", "filename": None},
-                            1: {"operation": "git_version", "filename": "invalid.json"},
-                        }[count]
-                    elif step["request"] == "Check failure before export.":
-                        plan = {
-                            0: {"operation": "git_version", "filename": None},
-                            1: {"operation": "git_status", "filename": None},
-                            2: {"operation": "listeners", "filename": "must-not-exist.json"},
-                        }[count]
+        def plan_for(request):
+            user = request["messages"][-1]["content"]
+            if user.startswith("{"):
+                step = json.loads(user)
+                count = len(step["observed"])
+                if step["request"] in {"Require an export in this run.", "Check version output."} and count:
+                    plan = {"operation": "complete", "filename": None,
+                            "message": step.get("expected_output", "Already exported.")}
+                elif step["request"] == "Check listeners, then Git version if none.":
+                    if not count:
+                        plan = {"operation": "listeners", "filename": None,
+                                "criteria": {"operations": ["listeners", "git_version"], "report": None}}
+                    elif step["observed"][0].get("listener_count") == 0:
+                        plan = {"operation": "git_version", "filename": None}
                     else:
-                        plan = {
-                            0: {"operation": "git_version", "filename": None},
-                            1: {"operation": "listeners", "filename": "ports.json"},
-                            3: {"operation": "complete", "filename": None, "message": "Reviewed the results."},
-                        }[count]
-                    if count == 0 and step["request"] in {
-                        "Show Git version.", "Check failure before export.", "Check invalid proposal after version."
-                    }:
-                        plan["criteria"] = {"operations": ["git_version", "git_status"], "report": None}
+                        plan = {"operation": "unsupported", "filename": None}
+                elif step["request"] == "Export a report to goal.json.":
+                    plan = {
+                        0: {"operation": "listeners", "filename": "goal.json",
+                            "criteria": {"operations": [], "report": "goal.json"}},
+                        2: {"operation": "complete", "filename": None, "message": "Report published."},
+                    }[count]
+                elif step["request"] == "Show Git version and status.":
+                    plan = {
+                        0: {"operation": "git_version", "filename": None,
+                            "criteria": {"operations": ["git_version", "git_status"], "report": None}},
+                        1: {"operation": "complete", "filename": None, "message": "Done.",
+                            "criteria": {"operations": ["git_version"], "report": None}},
+                    }[count]
+                elif step["request"] == "Check invalid proposal after version.":
+                    plan = {
+                        0: {"operation": "git_version", "filename": None},
+                        1: {"operation": "git_version", "filename": "invalid.json"},
+                    }[count]
+                elif step["request"] == "Check failure before export.":
+                    plan = {
+                        0: {"operation": "git_version", "filename": None},
+                        1: {"operation": "git_status", "filename": None},
+                        2: {"operation": "listeners", "filename": "must-not-exist.json"},
+                    }[count]
                 else:
-                    plan = {"operation": "listeners", "filename": "ports.json"}
-                content = json.dumps(plan)
-                body = json.dumps({"id": "local", "object": "chat.completion", "created": 0,
-                                   "model": "fixture", "choices": [{"index": 0, "finish_reason": "stop",
-                                   "message": {"role": "assistant", "content": content}}]}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                    plan = {
+                        0: {"operation": "git_version", "filename": None},
+                        1: {"operation": "listeners", "filename": "ports.json"},
+                        3: {"operation": "complete", "filename": None, "message": "Reviewed the results."},
+                    }[count]
+                if count == 0 and step["request"] in {
+                    "Show Git version.", "Check failure before export.", "Check invalid proposal after version."
+                }:
+                    plan["criteria"] = {"operations": ["git_version", "git_status"], "report": None}
+            else:
+                plan = {"operation": "listeners", "filename": "ports.json"}
+            return plan
 
-            def log_message(self, *_args):
-                pass
-
-        with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as folder:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            env = dict(os.environ, OPENAI_API_KEY="fixture", NO_PROXY="127.0.0.1",
-                       OPENAI_BASE_URL=f"http://127.0.0.1:{server.server_port}/v1",
-                       LOCALAPPDATA=folder, HOME=folder, XDG_STATE_HOME=folder,
-                       PYTHONIOENCODING="utf-8")
+        with TemporaryDirectory() as folder, deepseek_http_fixture(plan_for) as (provider, received):
+            env = dict(os.environ, LOCALAPPDATA=folder, HOME=folder, XDG_STATE_HOME=folder,
+                       PYTHONIOENCODING="utf-8", **provider)
             request = "列一下 TCP 监听情况，导出到 ports.json"
-            try:
-                result = subprocess.run([sys.executable, "-m", "shell_agent", "task",
-                                         "--model", "fixture", request], input="n\n",
-                                        cwd=folder, capture_output=True, encoding="utf-8",
-                                        env=env, timeout=30)
-                self.assertFalse((Path(folder) / "ports.json").exists())
-                stepwise = subprocess.run([sys.executable, "-m", "shell_agent", "task",
-                                           "--model", "fixture", "--stepwise", "--expect-report", "ports.json",
-                                           "Show Git version and export listeners to ports.json."],
-                                          input="y\ny\ny\n", cwd=folder, capture_output=True,
-                                          encoding="utf-8", env=env, timeout=30)
-                declined = subprocess.run([sys.executable, "-m", "shell_agent", "task",
-                                            "--model", "fixture", "--stepwise", "Show Git version."],
-                                           input="n\n", cwd=folder, capture_output=True,
-                                           encoding="utf-8", env=env, timeout=30)
-                failed = subprocess.run([sys.executable, "-m", "shell_agent", "task",
-                                         "--model", "fixture", "--stepwise", "Check failure before export."],
-                                        input="y\ny\ny\ny\n", cwd=folder, capture_output=True,
-                                        encoding="utf-8", env=env, timeout=30)
-                missing = subprocess.run([sys.executable, "-m", "shell_agent", "task",
-                                          "--model", "fixture", "--stepwise", "--expect-report", "ports.json",
-                                          "Require an export in this run."],
-                                         input="y\n", cwd=folder, capture_output=True,
-                                         encoding="utf-8", env=env, timeout=30)
-                output_results = []
-                for expected in ("git version", "output-only-in-the-model-summary"):
-                    output_results.append(subprocess.run(
-                        [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
-                         "--stepwise", "--expect-output", expected, "Check version output."],
-                        input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
-                    ))
-                invalid = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
-                     "--stepwise", "Check invalid proposal after version."],
-                    input="y\ny\n", cwd=folder, capture_output=True,
-                    encoding="utf-8", env=env, timeout=30,
-                )
-                history = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "session", "history"],
-                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
-                )
-                inferred = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
-                     "--stepwise", "Export a report to goal.json."],
-                    input="y\ny\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
-                )
-                premature = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
-                     "--stepwise", "Show Git version and status."],
+            result = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                     request], input="n\n",
+                                    cwd=folder, capture_output=True, encoding="utf-8",
+                                    env=env, timeout=30)
+            self.assertFalse((Path(folder) / "ports.json").exists())
+            stepwise = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                       "--stepwise", "--expect-report", "ports.json",
+                                       "Show Git version and export listeners to ports.json."],
+                                      input="y\ny\ny\n", cwd=folder, capture_output=True,
+                                      encoding="utf-8", env=env, timeout=30)
+            declined = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                        "--stepwise", "Show Git version."],
+                                       input="n\n", cwd=folder, capture_output=True,
+                                       encoding="utf-8", env=env, timeout=30)
+            failed = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                     "--stepwise", "Check failure before export."],
+                                    input="y\ny\ny\ny\n", cwd=folder, capture_output=True,
+                                    encoding="utf-8", env=env, timeout=30)
+            missing = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                      "--stepwise", "--expect-report", "ports.json",
+                                      "Require an export in this run."],
+                                     input="y\n", cwd=folder, capture_output=True,
+                                     encoding="utf-8", env=env, timeout=30)
+            output_results = []
+            for expected in ("git version", "output-only-in-the-model-summary"):
+                output_results.append(subprocess.run(
+                    [sys.executable, "-m", "shell_agent", "task",
+                     "--stepwise", "--expect-output", expected, "Check version output."],
                     input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
-                )
-                empty_snapshot_script = """
+                ))
+            invalid = subprocess.run(
+                [sys.executable, "-m", "shell_agent", "task",
+                 "--stepwise", "Check invalid proposal after version."],
+                input="y\ny\n", cwd=folder, capture_output=True,
+                encoding="utf-8", env=env, timeout=30,
+            )
+            history = subprocess.run(
+                [sys.executable, "-m", "shell_agent", "session", "history"],
+                cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
+            )
+            inferred = subprocess.run(
+                [sys.executable, "-m", "shell_agent", "task",
+                 "--stepwise", "Export a report to goal.json."],
+                input="y\ny\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+            )
+            premature = subprocess.run(
+                [sys.executable, "-m", "shell_agent", "task",
+                 "--stepwise", "Show Git version and status."],
+                input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+            )
+            empty_snapshot_script = """
 import sys
 from unittest.mock import patch
 from shell_agent.__main__ import main
 
-sys.argv = ["shell-agent", "task", "--model", "fixture", "--stepwise",
+sys.argv = ["shell-agent", "task", "--stepwise",
             "Check listeners, then Git version if none."]
 snapshot = {"observed_at": "2026-12-06T00:00:00+00:00", "partial": False, "listeners": []}
 with patch("shell_agent.tasks.snapshot", return_value=snapshot):
     raise SystemExit(main())
 """
-                empty_result = subprocess.run(
-                    [sys.executable, "-c", empty_snapshot_script], input="y\ny\n",
-                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
-                )
-                empty_history = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "session", "history"],
-                    cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
-                )
-            finally:
-                server.shutdown()
-                thread.join()
+            empty_result = subprocess.run(
+                [sys.executable, "-c", empty_snapshot_script], input="y\ny\n",
+                cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+            )
+            empty_history = subprocess.run(
+                [sys.executable, "-m", "shell_agent", "session", "history"],
+                cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
+            )
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertEqual(len(received), 20)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
-            self.assertTrue(received[0]["response_format"]["json_schema"]["strict"])
+            self.assertEqual(received[0]["response_format"], {"type": "json_object"})
+            self.assertTrue(all(record["model"] == "deepseek-flash" for record in received))
             self.assertIn("Collect snapshot?", result.stdout)
             self.assertEqual(stepwise.returncode, 0, stepwise.stdout + stepwise.stderr)
             self.assertIn("Verified report: ports.json", stepwise.stdout)
@@ -311,7 +292,7 @@ def fixture_communicate(process, *args, **kwargs):
         signal.raise_signal(signal.SIGINT)
     return communicate(process, *args, **kwargs)
 
-sys.argv = ["shell-agent", "task", "--model", "fixture", "--stepwise", "Check interruption before export."]
+sys.argv = ["shell-agent", "task", "--stepwise", "Check interruption before export."]
 with patch("shell_agent.planner.plan_task", side_effect=plans) as planner, patch(
     "shell_agent.tasks.propose", side_effect=fixture_proposal
 ), patch.object(subprocess.Popen, "communicate", fixture_communicate):

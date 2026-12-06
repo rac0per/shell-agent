@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The CLI supports two directly approved commands (`git --version` and `git status`), local TCP listener inspection and JSON export. English and Chinese task requests can use the offline demo or DeepSeek for free-form planning. General shell execution, OS sandboxing, and the desktop app are planned.
+The CLI supports two directly approved commands (`git --version` and `git status`), local TCP listener inspection and JSON export. DeepSeek handles English and Chinese natural-language requests. General shell execution, OS sandboxing, and the desktop app are planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -12,7 +12,7 @@ See the [project overview](docs/project-overview.md) and [implementation checkli
 
 ## Quick Start
 
-Requires Python 3.10 or later.
+Requires Python 3.10 or later. Set `DEEPSEEK_API_KEY` in the environment before using natural-language commands.
 
 ```sh
 python -m pip install -e .
@@ -28,9 +28,11 @@ shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-The offline demo accepts fixed English and Chinese phrases. For free-form requests, set `DEEPSEEK_API_KEY` in the environment and run `shell-agent task "your request"`. The default hosted model is `deepseek-flash` in non-thinking mode. With no key or model override the offline demo is used. Explicit OpenAI model overrides still use `OPENAI_API_KEY`. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files. ## Stepwise tasks
+`shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model receives the request and selects a supported operation. The local application validates the proposal and asks for approval. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
 
-Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a hosted model configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.
+## Stepwise tasks
+
+Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.
 
 Subsequent planning calls receive the observed exit status, bounded output, and any verified report filename from this task. The CLI labels the model's final text as a planner summary. Git checks and local TCP listener reports are the supported operations.
 
@@ -52,7 +54,7 @@ Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use 
 
 ## Sessions and history
 
-`session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel. The offline phrases `repeat` and `再查一次` repeat the last successful operation in the displayed session with a fresh review.
+`session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel.
 
 `session history` shows steps, pending approvals and local output for the selected session. SQLite stores this private history in the user state directory. `session clear` removes output, proposal details and planner context, retaining operation names, decisions, timestamps and return codes. `session delete ID` also removes the session from the list. Both actions require its runs to finish. Earlier versions' JSONL logs remain on disk.
 

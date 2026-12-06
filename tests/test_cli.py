@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,8 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
+
+from deepseek_fixture import deepseek_http_fixture
 
 
 
@@ -25,6 +28,13 @@ class CliTests(unittest.TestCase):
                               capture_output=True, encoding="utf-8", cwd=cwd or self.workspace,
                               env=self.env, timeout=30)
 
+    def mock_planner(self, plan_for):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        env, requests = stack.enter_context(deepseek_http_fixture(plan_for))
+        self.env.update(env)
+        return requests
+
     def history(self):
         return json.loads(self.cli("session", "history").stdout)
 
@@ -42,6 +52,7 @@ class CliTests(unittest.TestCase):
         self.fail(f"No run reached {phase}")
 
     def test_labeled_process_fixtures(self):
+        self.mock_planner(lambda _: {"operation": "git_version", "filename": None})
         fixtures = json.loads(Path(__file__).with_name("cli_cases.json").read_text(encoding="utf-8"))
         for case in fixtures:
             with self.subTest(case=case["id"]):
@@ -51,6 +62,15 @@ class CliTests(unittest.TestCase):
                 run = self.history()[-1]
                 self.assertEqual(run["phase"], case["phase"])
                 self.assertEqual([e["event"] for e in run["events"]], case["events"])
+
+    def test_natural_language_requires_deepseek_key(self):
+        commands = (("chat",), ("task", "show git version"), ("task", "--stepwise", "show git version"))
+        for command in commands:
+            with self.subTest(command=command):
+                result = self.cli(*command, answer="y\n")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Set DEEPSEEK_API_KEY", result.stdout + result.stderr)
+                self.assertNotIn("Run once?", result.stdout)
 
     def test_offline_status_in_repository(self):
         subprocess.run(["git", "init", "-q"], cwd=self.workspace, check=True)
@@ -67,6 +87,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.history()[-1]["events"][-1]["operation"], "git_status")
 
     def test_switch_while_pending_and_clear(self):
+        def plan_for(request):
+            system = request["messages"][0]["content"]
+            operation = "git_version" if "last successful operation was git_version" in system else "unsupported"
+            return {"operation": operation, "filename": None}
+
+        self.mock_planner(plan_for)
         a = self.session("new", "A")
         proc = subprocess.Popen([sys.executable, "-m", "shell_agent", "run", "git", "--version"],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -100,6 +126,7 @@ class CliTests(unittest.TestCase):
         self.session("use", b)
 
     def test_middle_deletion_routes_next_task(self):
+        requests = self.mock_planner(lambda _: {"operation": "git_version", "filename": None})
         middle = self.session("new", "Middle")
         last = self.session("new", "Last")
         self.session("use", middle)
@@ -109,6 +136,9 @@ class CliTests(unittest.TestCase):
         result = self.cli("task", "查看 Git 版本", answer="y\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(last, result.stdout)
+        system = requests[0]["messages"][0]["content"]
+        self.assertIn(f"Current session ID: {last}.", system)
+        self.assertNotIn(middle, system)
         self.assertEqual(self.history()[-1]["events"][-1]["operation"], "git_version")
 
     def test_crash_after_intent_preserves_steps_without_replay(self):

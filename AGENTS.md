@@ -9,7 +9,7 @@ Group related changes into a coherent, verified milestone before committing. Use
 ## Project map
 
 - V2 targets Windows and Linux and runs on Python 3.10+. The CLI enters through `src/shell_agent/__main__.py`. Run `python -m unittest discover -s tests -q` from the project environment.
-- `chat.py` handles hosted conversation and previews. `state.py` stores session state in SQLite. `tasks.py` and `execution.py` govern reviewed execution.
+- `chat.py` handles conversation and previews. All natural-language entry points use DeepSeek and require `DEEPSEEK_API_KEY`. Automated tests use scripted responses. `state.py` stores session state in SQLite. `tasks.py` and `execution.py` govern reviewed execution.
 - `retrieval.py` reads the bundled `references.json`. Keyword retrieval is the default. The hybrid extra builds a local embedding index from the same corpus. V2 runs independently of the V1 archive.
 - `README.md` covers installation and usage. `docs/project-overview.md` records the product scope and architecture.
 

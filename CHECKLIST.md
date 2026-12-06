@@ -83,8 +83,8 @@ Work through these milestones in order. The numbered sections below track detail
 ## 4. Model Integration and Stepwise Execution
 
 - [x] Verify equivalent Chinese and English task requests produce the same proposed operation scope on a fixed fixture.
-- [x] Add a scripted backend that drives the real task entry point. Use it for CI and the no-GPU demo.
-- [x] Select one hosted provider and implement its adapter with schema validation (DeepSeek by default, with an explicit OpenAI option). Keep the provider and credentials out of execution policy.
+- [x] Use scripted DeepSeek responses in CI to drive the real task entry point without provider credentials.
+- [x] Use DeepSeek with schema validation for natural-language planning. Keep the provider and credentials out of execution policy.
 - [x] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [x] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
 - [ ] Add local inference only after the hosted and scripted paths are stable. Evaluate it with the same suite while keeping the harness fixed.
@@ -92,7 +92,7 @@ Work through these milestones in order. The numbered sections below track detail
 ## 5. CLI and Desktop App
 
 - [ ] Expose explicit session and task controls in the CLI and show the active session, workspace, and target platform.
-- [ ] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Keep the normal CLI flow usable without a GPU or API key.
+- [ ] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
 - [ ] Select a desktop toolkit after checking packaging and native process integration on Windows and Linux.
 - [ ] Build the initial desktop view with a session list, task timeline, and approval panel, backed by the same engine as the CLI.
 - [ ] Verify that editing a proposal resets approval and that switching away from a running task does not move its output to another session.
@@ -114,6 +114,6 @@ Work through these milestones in order. The numbered sections below track detail
 
 - [ ] Publish instructions for installing and running the CLI and desktop app on each supported platform.
 - [ ] Verify the release on clean Windows and Linux environments. Document unsupported shells or enforcement capabilities per platform.
-- [ ] Provide a scripted demo that reproduces the reference workflow without a GPU or API key. Use a real-model run separately to demonstrate natural-language behavior.
+- [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.
 - [ ] Keep task metrics tied to a named version and commit. Use only verified platform support and measured improvements in resume claims.

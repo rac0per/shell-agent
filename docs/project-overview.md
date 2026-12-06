@@ -24,7 +24,7 @@ The numbered checklist sections group requirements by subject. Use the milestone
 
 ## Current State
 
-- V2 development is on `main`. The CLI offers an approved Git version check, scripted or hosted planning for bilingual requests, and local TCP listener inspection with separately approved JSON export. General shell execution, OS isolation, retrieval, and the desktop app remain planned.
+- V2 development is on `main`. The CLI supports approved Git checks, DeepSeek planning for bilingual requests, reference retrieval, and local TCP listener inspection with separately approved JSON export. General shell execution, OS isolation, and the desktop app remain planned.
 - The `v1-archive` branch preserves the V1 code, thesis, documentation, and 46 commits through `bb35a7c`. The original checkout also has an ignored local archive at `archive/v1/`, including its local edits.
 - New project content uses English. When useful V1 code moves into V2, migrate the relevant tests with it and adapt both to the new interfaces.
 - The [implementation checklist](../CHECKLIST.md) tracks work that is complete, acceptance criteria, and decisions that are still open.
@@ -61,7 +61,7 @@ flowchart LR
 | --- | --- |
 | Desktop app and CLI | Display the active session, task timeline, pending approvals, and execution results. Both use the same task and execution logic. |
 | Session and task state | Give each session and run a stable ID. Keep the plan, current step, approved scope, and execution results attached to the originating session even when the user switches views. |
-| Planner and model adapter | Take the user's objective and actual prior results, then produce a structured proposal. Start with a hosted API and a scripted backend for reproducible tests and demos. Add local inference as an optional offline mode. |
+| Planner and model adapter | Take the user's objective and actual prior results, then produce a structured proposal. Use the DeepSeek API for natural-language requests and scripted responses for reproducible automated tests. Add local inference as an optional offline mode. |
 | Policy and approvals | Decide whether the proposed action is allowed within policy, requires additional scope approval, is denied, or is unsupported. Policy eligibility and the user's approval are separate checks. |
 | Executor | Launch the approved specification, apply platform-specific restrictions, and return exit status, output, elapsed time, and cancellation or timeout status. |
 | Retrieval | Supply relevant procedures, platform capabilities, parameter details, and verification steps. A document match grants no execution permissions. |
@@ -87,4 +87,4 @@ For the reference demo, the agent proposes a platform-appropriate read-only oper
 
 Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. Verify each release on both Windows and Linux.
 
-DeepSeek Flash is the default hosted planner when a DeepSeek key is configured. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.
+DeepSeek Flash is the default model. Natural-language requests require a DeepSeek key. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.

@@ -90,6 +90,14 @@ def natural_task(run, request, model, confirm, show, write):
         run.transition("planning", "failed", "planning_failed", done=True)
         show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
         return 2
+    if plan.operation == "clarify":
+        run.transition("planning", "clarification_required", "clarification_required", done=True)
+        show(plan.message)
+        return 2
+    if plan.operation == "complete":
+        run.transition("planning", "failed", "unverified_completion", done=True)
+        show("Cannot verify task completion without observed step results.")
+        return 2
     if plan.operation == "unsupported":
         run.transition("planning", "unsupported", "unsupported", done=True)
         show("Supported tasks: show Git version, inspect Git status or list local TCP listeners.")

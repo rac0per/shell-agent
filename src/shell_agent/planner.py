@@ -5,13 +5,25 @@ import re
 from typing import Literal
 
 from openai import OpenAI
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["git_version", "git_status", "listeners", "unsupported"]
+    operation: Literal["git_version", "git_status", "listeners", "clarify", "complete", "unsupported"]
     filename: str | None
+    message: str | None = None
+
+    @model_validator(mode="after")
+    def validate_payload(self):
+        if self.filename is not None and self.operation != "listeners":
+            raise ValueError("Only listener proposals accept a filename.")
+        if self.operation in {"clarify", "complete"}:
+            if not self.message or not self.message.strip():
+                raise ValueError("Clarification and completion require a message.")
+        elif self.message is not None:
+            raise ValueError("Only clarification and completion accept a message.")
+        return self
 
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None) -> TaskPlan:
@@ -39,7 +51,10 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None) -
         "git_status inspects the repository. git_version shows the installed Git version. listeners lists all local TCP listeners "
         "and visible process names. For listeners, set filename only when the user explicitly "
         "names a JSON file in the current directory. Otherwise use null. If required details "
-        "are missing or any part of the request is unsupported, return unsupported and null. "
+        "are missing for a supported request, use clarify and ask one question in message. "
+        "Use unsupported for requests outside the supported operations. "
+        "Complete is reserved for proposals based on observed step results. "
+        "No results are supplied here, so do not choose complete. Use null for unused fields. "
         "Never generate a shell command."
     )
     if session:
@@ -52,8 +67,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None) -
         if not key:
             raise ValueError("Set DEEPSEEK_API_KEY to use DeepSeek.")
         messages[0]["content"] += (
-            ' Return a JSON object with exactly two fields, operation and filename. '
-            'Example: {"operation":"git_version","filename":null}.'
+            ' Return a JSON object with fields operation, filename and message. '
+            'Example: {"operation":"git_version","filename":null,"message":null}.'
         )
         with OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0) as client:
             result = client.chat.completions.create(
@@ -66,6 +81,6 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None) -
         with OpenAI(timeout=30, max_retries=0) as client:
             result = client.chat.completions.parse(model=model, response_format=TaskPlan, messages=messages)
         plan = result.choices[0].message.parsed if result.choices else None
-    if plan is None or (plan.filename is not None and plan.operation != "listeners"):
+    if plan is None:
         raise ValueError("The model did not return a usable task.")
     return plan

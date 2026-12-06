@@ -2,6 +2,11 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Planner response contract
+
+- `src/shell_agent/planner.py` validates operation, filename and message together. `src/shell_agent/tasks.py` displays clarification without approval and rejects proposed completion without observed evidence. `tests/test_planner.py` covers both cases and invalid payloads. All 19 tests passed.
+- Windows used GBK when reading a UTF-8 source file during the edit. Running the edit script in Python UTF-8 mode resolved it.
+
 ## 2026-12-05 | Project memory
 
 - Added root `CHECKLIST.md` and `PROGRESS.md`, updated `AGENTS.md`, and redirected links in `README.md`, `docs/project-overview.md`, and `docs/pre-implementation-review.md`. The root checklist owns task status. No runtime changes or implementation errors.

@@ -7,12 +7,13 @@ import sys
 from tempfile import TemporaryDirectory
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from openai import OpenAI
 
-from shell_agent.planner import plan_task
+from shell_agent.planner import TaskPlan, plan_task
+from shell_agent.tasks import natural_task
 
 
 class PlannerTests(unittest.TestCase):
@@ -83,3 +84,23 @@ class PlannerTests(unittest.TestCase):
             self.assertTrue(received[0]["response_format"]["json_schema"]["strict"])
             self.assertIn("Collect snapshot?", result.stdout)
             self.assertFalse((Path(folder) / "ports.json").exists())
+
+    def test_non_execution_results_bypass_approval(self):
+        for operation, phase in (("clarify", "clarification_required"), ("complete", "failed")):
+            with self.subTest(operation=operation):
+                plan = TaskPlan(operation=operation, filename=None, message="Check the result.")
+                run, confirm, show, write = (Mock() for _ in range(4))
+                with patch("shell_agent.planner.plan_task", return_value=plan):
+                    self.assertEqual(natural_task(run, "request", None, confirm, show, write), 2)
+                self.assertEqual(run.transition.call_args.args[1], phase)
+                confirm.assert_not_called()
+                write.assert_not_called()
+
+    def test_rejects_incompatible_planner_payloads(self):
+        for fields in (
+            dict(operation="clarify", filename=None, message=" "),
+            dict(operation="complete", filename="report.json", message="Done"),
+            dict(operation="git_status", filename=None, message="Done"),
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                TaskPlan(**fields)

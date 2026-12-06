@@ -19,7 +19,7 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Run the stepwise CLI with an invalid planner reply after a successful step. Verify it records planning failure, preserves the prior result, and starts no further step.
 - [x] Run the stepwise CLI with a timed-out step. Verify the timeout exit code and audit event, preservation of earlier results, and no dependent launch.
 - [x] Cancel an active step through the stepwise CLI. Verify that cancellation follows observed termination, prior results survive, and dependent steps do not launch.
-- [ ] Decide how to independently verify open-ended task goals when the user supplies neither an expected output nor a required report.
+- [x] Freeze model-proposed operation and report criteria before the first step and verify them against current-run evidence. Reject premature completion and attempts to weaken the criteria.
 
 ## Development milestones
 

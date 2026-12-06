@@ -40,6 +40,8 @@ For a task that must export a specific report, run `shell-agent task --stepwise 
 
 Use `shell-agent task --stepwise --expect-output "git version" "Show the Git version"` to require a case-sensitive text match in the bounded output of a successful step. If you also specify an expected report, both checks must pass.
 
+Without either flag, the first executable proposal must state which supported operation results or report filename would complete the task. The CLI shows those criteria before execution and completes the task as soon as the results from the current run satisfy them. Later planner responses cannot replace those criteria.
+
 ## Interactive questions
 
 Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Supported direct Git version and status commands show their exact arguments and working directory before a single-use confirmation. Git status supports short, branch, porcelain v1 and untracked-file options. Other commands and pipelines remain preview-only. Each request or review consumes the previous preview.

@@ -55,6 +55,19 @@ class PlannerTests(unittest.TestCase):
                     if step["request"] in {"Require an export in this run.", "Check version output."} and count:
                         plan = {"operation": "complete", "filename": None,
                                 "message": step.get("expected_output", "Already exported.")}
+                    elif step["request"] == "Export a report to goal.json.":
+                        plan = {
+                            0: {"operation": "listeners", "filename": "goal.json",
+                                "criteria": {"operations": [], "report": "goal.json"}},
+                            2: {"operation": "complete", "filename": None, "message": "Report published."},
+                        }[count]
+                    elif step["request"] == "Show Git version and status.":
+                        plan = {
+                            0: {"operation": "git_version", "filename": None,
+                                "criteria": {"operations": ["git_version", "git_status"], "report": None}},
+                            1: {"operation": "complete", "filename": None, "message": "Done.",
+                                "criteria": {"operations": ["git_version"], "report": None}},
+                        }[count]
                     elif step["request"] == "Check invalid proposal after version.":
                         plan = {
                             0: {"operation": "git_version", "filename": None},
@@ -72,6 +85,10 @@ class PlannerTests(unittest.TestCase):
                             1: {"operation": "listeners", "filename": "ports.json"},
                             3: {"operation": "complete", "filename": None, "message": "Reviewed the results."},
                         }[count]
+                    if count == 0 and step["request"] in {
+                        "Show Git version.", "Check failure before export.", "Check invalid proposal after version."
+                    }:
+                        plan["criteria"] = {"operations": ["git_version", "git_status"], "report": None}
                 else:
                     plan = {"operation": "listeners", "filename": "ports.json"}
                 content = json.dumps(plan)
@@ -136,11 +153,21 @@ class PlannerTests(unittest.TestCase):
                     [sys.executable, "-m", "shell_agent", "session", "history"],
                     cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30, check=True,
                 )
+                inferred = subprocess.run(
+                    [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
+                     "--stepwise", "Export a report to goal.json."],
+                    input="y\ny\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+                )
+                premature = subprocess.run(
+                    [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
+                     "--stepwise", "Show Git version and status."],
+                    input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+                )
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 15)
+            self.assertEqual(len(received), 18)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
@@ -179,8 +206,13 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual(invalid.returncode, 2, invalid.stdout + invalid.stderr)
             self.assertIn("Planning failed (ValidationError)", invalid.stdout)
             self.assertNotIn("Step 2", invalid.stdout)
-            self.assertEqual(sent[-2], [])
-            self.assertEqual(sent[-1][0]["verification"], "git_version_output")
+            invalid_requests = [
+                message["observed"] for record in received[1:]
+                if (message := json.loads(record["messages"][-1]["content"]))["request"]
+                == "Check invalid proposal after version."
+            ]
+            self.assertEqual(invalid_requests[0], [])
+            self.assertEqual(invalid_requests[1][0]["verification"], "git_version_output")
             parent, child = json.loads(history.stdout)[-2:]
             self.assertEqual(parent["phase"], "failed")
             self.assertEqual(parent["events"][-1]["event"], "planning_failed")
@@ -189,6 +221,14 @@ class PlannerTests(unittest.TestCase):
             self.assertFalse((Path(folder) / "invalid.json").exists())
             self.assertFalse((Path(folder) / "must-not-exist.json").exists())
             self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
+            self.assertEqual(inferred.returncode, 0, inferred.stdout + inferred.stderr)
+            self.assertIn("Verified task completion criteria.", inferred.stdout)
+            self.assertTrue((Path(folder) / "goal.json").is_file())
+            self.assertEqual(premature.returncode, 2, premature.stdout + premature.stderr)
+            self.assertIn("Completion criteria not met: git_status", premature.stdout)
+            final_request = json.loads(received[-1]["messages"][-1]["content"])
+            self.assertEqual(final_request["criteria"]["operations"], ["git_version", "git_status"])
+
 
     def test_stepwise_interruption_stops_before_dependent_export(self):
         # Run the production CLI and real child. Inject SIGINT at the wait boundary for portability.
@@ -201,10 +241,11 @@ from pathlib import Path
 from unittest.mock import patch
 from shell_agent.__main__ import main
 from shell_agent.execution import Proposal, propose
-from shell_agent.planner import TaskPlan
+from shell_agent.planner import CompletionCriteria, TaskPlan
 
 plans = [
-    TaskPlan(operation="git_version", filename=None),
+    TaskPlan(operation="git_version", filename=None,
+             criteria=CompletionCriteria(operations=["git_version", "git_status"], report=None)),
     TaskPlan(operation="git_status", filename=None),
     TaskPlan(operation="listeners", filename="must-not-exist.json"),
 ]

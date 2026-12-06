@@ -2,8 +2,13 @@
 
 Current phase: multi-step CLI acceptance testing. [CHECKLIST.md](CHECKLIST.md) owns the task order and status.
 
-- The CLI plans from observed step results. Explicit output and report checks can verify completion. Open-ended goals still rely on the planner's proposed summary.
+- The CLI plans from observed step results. Explicit output and report checks verify completion. For supported open-ended goals, the CLI locks the first proposal's criteria and checks current-run evidence.
 - Reviewed execution supports selected Git commands and local listener reports. General PowerShell/Bash execution remains preview-only.
+
+## 2026-12-06 | Inferred completion criteria
+
+- `src/shell_agent/planner.py` defines structured operation and report criteria. `tasks.py` freezes and displays them before execution, then verifies current-run evidence. `README.md` documents this flow. Criteria are limited to supported local operations and report exports.
+- DeepSeek initially returned criteria as text. A full JSON response example fixed the live two-operation check. `tests/test_planner.py` covers report completion and rejects an attempt to drop a required operation. All 23 tests passed.
 
 ## 2026-12-06 | Stepwise cancellation acceptance
 

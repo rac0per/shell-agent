@@ -9,11 +9,24 @@ from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, model_validator
 
 
+class CompletionCriteria(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operations: list[Literal["git_version", "git_status", "listeners"]]
+    report: str | None
+
+    @model_validator(mode="after")
+    def require_evidence(self):
+        if not self.operations and self.report is None:
+            raise ValueError("Completion criteria must name at least one required result.")
+        return self
+
+
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["git_version", "git_status", "listeners", "clarify", "complete", "unsupported"]
     filename: str | None
     message: str | None = None
+    criteria: CompletionCriteria | None = None
 
     @model_validator(mode="after")
     def validate_payload(self):
@@ -28,7 +41,7 @@ class TaskPlan(BaseModel):
 
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
-              expected_output=None) -> TaskPlan:
+              expected_output=None, criteria=None) -> TaskPlan:
     if model is None and os.environ.get("DEEPSEEK_API_KEY"):
         model = "deepseek-flash"
     if model is None:
@@ -69,6 +82,17 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
             "Do not repeat finished work. Propose complete only when the results cover the request, "
             "and summarize the observed evidence."
         )
+    if observed is not None and expected_report is None and expected_output is None:
+        if criteria is None:
+            instruction += (
+                ' For the first executable proposal, include criteria covering the full request. '
+                'Example: {"operations":["git_version","git_status"],"report":null}. '
+                'Allowed operations are git_version, git_status, and listeners. '
+                'Set report to the requested local JSON filename when applicable. '
+                'If the requested result or filename is ambiguous, ask for clarification.'
+            )
+        else:
+            instruction += " Use the fixed criteria in the request to decide when to propose completion."
     if session:
         instruction += f" Current session ID: {session}."
     if previous:
@@ -84,14 +108,21 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
             evidence["expected_report"] = expected_report
         if expected_output is not None:
             evidence["expected_output"] = expected_output
+        if criteria is not None:
+            evidence["criteria"] = criteria.model_dump()
         messages[-1]["content"] = json.dumps(evidence, ensure_ascii=False)
     if model.startswith("deepseek-"):
         key = os.environ.get("DEEPSEEK_API_KEY")
         if not key:
             raise ValueError("Set DEEPSEEK_API_KEY to use DeepSeek.")
+        first_proposal = observed is not None and criteria is None and expected_report is None and expected_output is None
+        example = {"operation": "git_version", "filename": None, "message": None, "criteria": None}
+        if first_proposal:
+            example["criteria"] = {"operations": ["git_version"], "report": None}
         messages[0]["content"] += (
-            ' Return a JSON object with fields operation, filename and message. '
-            'Example: {"operation":"git_version","filename":null,"message":null}.'
+            " Return a JSON object with fields operation, filename, message and criteria. "
+            "The criteria field must be a JSON object or null. "
+            f"Example response: {json.dumps(example)}."
         )
         with OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0) as client:
             result = client.chat.completions.create(

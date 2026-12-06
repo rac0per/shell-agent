@@ -121,6 +121,14 @@ def has_verified_report(observed, filename: str) -> bool:
     )
 
 
+def missing_results(criteria, observed):
+    operations = {result["operation"] for result in observed}
+    missing = sorted(set(criteria.operations) - operations)
+    if criteria.report is not None and not has_verified_report(observed, criteria.report):
+        missing.append(criteria.report)
+    return missing
+
+
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None):
     from openai import OpenAIError
@@ -132,17 +140,28 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         return 2
 
     observed = [] if stepwise else None
+    infer_criteria = stepwise and expected_report is None and expected_output is None
+    criteria = None
     for index in range(5):
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
-                             observed=observed, expected_report=expected_report, expected_output=expected_output)
+                             observed=observed, expected_report=expected_report, expected_output=expected_output,
+                             criteria=criteria)
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
             return 2
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
-                              expected_report=expected_report, expected_output=expected_output)
+                              expected_report=expected_report, expected_output=expected_output,
+                              criteria=criteria)
+        if infer_criteria and criteria is None:
+            criteria = plan.criteria
+            if criteria is None or (criteria.report is not None and not report_filename_valid(criteria.report)):
+                run.transition("planning", "failed", "missing_completion_criteria", done=True)
+                show("The planner did not provide verifiable completion criteria. Clarify the desired result.")
+                return 2
+            show("Completion criteria: " + criteria.model_dump_json())
         if index == 4:
             break
         step = run.state.start(run.workspace, session_id=run.session)
@@ -151,13 +170,17 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
+        if criteria is not None and not missing_results(criteria, observed):
+            run.transition("planning", "completed", "task_completion_verified", done=True)
+            show("Verified task completion criteria.")
+            return 0
     run.transition("planning", "stopped", "step_limit", done=True)
     show("Stopped after reaching the four-step limit.")
     return 2
 
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               expected_report=None, expected_output=None):
+               expected_report=None, expected_output=None, criteria=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -178,6 +201,10 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             show("Expected text was not found in verified step output.")
             return 2
         event = "completion_proposed"
+        if criteria is not None:
+            run.transition("planning", "failed", "unverified_completion", done=True)
+            show("Completion criteria not met: " + ", ".join(missing_results(criteria, observed)))
+            return 2
         if expected_output is not None:
             event = "output_completion_verified"
             show("Verified expected output.")

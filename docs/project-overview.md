@@ -18,9 +18,10 @@ A later end-to-end demonstration covers local listening-port and process investi
 2. Generate single-step command proposals for Windows and Linux. Show the command and its explanation without executing it. Verify that changing a directory, file pattern or count changes the generated proposal on tasks without predefined templates.
 3. Add retrieval to the same question and proposal flow. Compare answers with and without retrieval on the same platform-specific questions.
 4. Connect generated proposals to policy review, exact approval and controlled execution. Use a temporary workspace to compare the approved command and its observed effects.
-5. Build multi-step execution and the desktop interface on the verified single-step flow.
+5. Build multi-step CLI execution on the verified single-step flow.
+6. Verify the shared execution specification and reviewed workspace file creation in the CLI, then reuse the engine in the desktop interface.
 
-The numbered checklist sections group requirements by subject. Use the milestones above to select the next development task.
+The [current priority](../CHECKLIST.md#current-priority) lists the next acceptance checks. The numbered checklist sections group requirements by subject.
 
 ## Current State
 
@@ -61,7 +62,7 @@ flowchart LR
 | --- | --- |
 | Desktop app and CLI | Display the active session, task timeline, pending approvals, and execution results. Both use the same task and execution logic. |
 | Session and task state | Give each session and run a stable ID. Keep the plan, current step, approved scope, and execution results attached to the originating session even when the user switches views. |
-| Planner and model adapter | Take the user's objective and actual prior results, then produce a structured proposal. Use the DeepSeek API for natural-language requests and scripted responses for reproducible automated tests. Add local inference as an optional offline mode. |
+| Planner and model adapter | Take the user's objective and actual prior results, then produce a structured proposal. Use the DeepSeek API for natural-language requests and scripted responses for reproducible automated tests. |
 | Policy and approvals | Decide whether the proposed action is allowed within policy, requires additional scope approval, is denied, or is unsupported. Policy eligibility and the user's approval are separate checks. |
 | Executor | Launch the approved specification, apply platform-specific restrictions, and return exit status, output, elapsed time, and cancellation or timeout status. |
 | Retrieval | Supply relevant procedures, platform capabilities, parameter details, and verification steps. A document match grants no execution permissions. |

@@ -4,7 +4,13 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-Start with the first unchecked item. Update this section when the implementation order changes.
+Before milestone 6, extend reviewed execution through the CLI. Start with the first unchecked item.
+
+- [ ] Use the existing Git `Proposal` as the first execution specification. For `git status`, verify that preview, recorded approval and process launch agree on the executable, argument list and working directory. Keep the launch mode explicit.
+- [ ] Add a reviewed workspace operation that creates one directory. Show the resolved target before approval and verify that a decline, an existing target or a path outside the workspace leaves the filesystem unchanged.
+- [ ] In a temporary workspace, use the stepwise CLI to create `129/` and then `1.txt` through `20.txt` inside it. Preview every file target, preserve existing files, and verify the resulting names before reporting completion.
+
+## Verified CLI and retrieval work
 
 - [x] Establish the keyword baseline and compare retrieval off, keyword and V2 hybrid on the same eight turns.
 - [x] Package hybrid retrieval and the reference corpus in V2, and verify the wheel and regression suite.
@@ -87,7 +93,6 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Use DeepSeek with schema validation for natural-language planning. Keep the provider and credentials out of execution policy.
 - [x] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [x] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
-- [ ] Add local inference only after the hosted and scripted paths are stable. Evaluate it with the same suite while keeping the harness fixed.
 
 ## 5. CLI and Desktop App
 

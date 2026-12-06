@@ -2,6 +2,10 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Report evidence check
+
+- Added `has_verified_report` in `src/shell_agent/tasks.py` and five cases in `tests/test_planner.py`. It checks execution evidence for a matching verified export. CLI completion integration is pending. All 21 tests passed.
+
 ## 2026-12-06 | Operation verification
 
 - `src/shell_agent/tasks.py` distinguishes empty successful status from missing version output. Listener collection and staged JSON export retain their existing checks. `README.md` documents the criteria. Overall goal verification is pending.

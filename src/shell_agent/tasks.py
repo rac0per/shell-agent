@@ -108,6 +108,15 @@ def listeners(run, filename, confirm, show, *, observed=None):
     return 0
 
 
+def has_verified_report(observed, filename: str) -> bool:
+    return any(
+        result["operation"] == "export"
+        and result.get("artifact") == filename
+        and result.get("verification") == "report_read_back_and_published"
+        for result in observed
+    )
+
+
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False):
     from openai import OpenAIError
     from .planner import plan_task

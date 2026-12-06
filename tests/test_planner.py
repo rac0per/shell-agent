@@ -13,7 +13,7 @@ import httpx
 from openai import OpenAI
 
 from shell_agent.planner import TaskPlan, plan_task
-from shell_agent.tasks import natural_task, run_command
+from shell_agent.tasks import has_verified_report, natural_task, run_command
 
 
 class PlannerTests(unittest.TestCase):
@@ -177,3 +177,20 @@ class PlannerTests(unittest.TestCase):
                     self.assertEqual(observed[0]["stdout"], "")
                 else:
                     self.assertEqual(observed, [])
+
+    def test_has_verified_report_requires_matching_verified_export(self):
+        export = {
+            "operation": "export",
+            "artifact": "ports.json",
+            "verification": "report_read_back_and_published",
+        }
+        cases = [
+            ("empty", [], False),
+            ("collection only", [{"operation": "listeners", "verification": "snapshot_collected"}], False),
+            ("wrong filename", [dict(export, artifact="other.json")], False),
+            ("unverified", [dict(export, verification="failed")], False),
+            ("verified", [export], True),
+        ]
+        for label, observed, expected in cases:
+            with self.subTest(label=label):
+                self.assertEqual(has_verified_report(observed, "ports.json"), expected)

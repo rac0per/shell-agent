@@ -121,7 +121,8 @@ def has_verified_report(observed, filename: str) -> bool:
     )
 
 
-def natural_task(run, request, model, confirm, show, write, *, stepwise=False, expected_report=None):
+def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
+                 expected_report=None, expected_output=None):
     from openai import OpenAIError
     from .planner import plan_task
 
@@ -134,14 +135,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False, e
     for index in range(5):
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
-                             observed=observed, expected_report=expected_report)
+                             observed=observed, expected_report=expected_report, expected_output=expected_output)
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
             return 2
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
-                              expected_report=expected_report)
+                              expected_report=expected_report, expected_output=expected_output)
         if index == 4:
             break
         step = run.state.start(run.workspace, session_id=run.session)
@@ -155,28 +156,37 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False, e
     return 2
 
 
-def apply_plan(run, plan, confirm, show, write, *, observed=None, expected_report=None):
+def apply_plan(run, plan, confirm, show, write, *, observed=None,
+               expected_report=None, expected_output=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
         return 2
     if plan.operation == "complete":
+        if not observed:
+            run.transition("planning", "failed", "unverified_completion", done=True)
+            show("Cannot verify task completion without observed step results.")
+            return 2
+        if expected_report is not None and not has_verified_report(observed, expected_report):
+            run.transition("planning", "failed", "unverified_completion", done=True)
+            show(f"Expected report was not verified: {expected_report}")
+            return 2
+        if expected_output is not None and not any(
+            expected_output in result.get("stdout", "") for result in observed
+        ):
+            run.transition("planning", "failed", "unverified_completion", done=True)
+            show("Expected text was not found in verified step output.")
+            return 2
+        event = "completion_proposed"
+        if expected_output is not None:
+            event = "output_completion_verified"
+            show("Verified expected output.")
         if expected_report is not None:
-            if not has_verified_report(observed, expected_report):
-                run.transition("planning", "failed", "unverified_completion", done=True)
-                show(f"Expected report was not verified: {expected_report}")
-                return 2
-            run.transition("planning", "completed", "report_completion_verified", done=True)
+            event = "report_completion_verified"
             show(f"Verified report: {expected_report}")
-            show(f"Planner summary: {plan.message}")
-            return 0
-        if observed:
-            run.transition("planning", "completed", "completion_proposed", done=True)
-            show(f"Planner summary: {plan.message}")
-            return 0
-        run.transition("planning", "failed", "unverified_completion", done=True)
-        show("Cannot verify task completion without observed step results.")
-        return 2
+        run.transition("planning", "completed", event, done=True)
+        show(f"Planner summary: {plan.message}")
+        return 0
     if plan.operation == "unsupported":
         run.transition("planning", "unsupported", "unsupported", done=True)
         show("Supported tasks: show Git version, inspect Git status or list local TCP listeners.")

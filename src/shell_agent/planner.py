@@ -27,7 +27,8 @@ class TaskPlan(BaseModel):
         return self
 
 
-def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None) -> TaskPlan:
+def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
+              expected_output=None) -> TaskPlan:
     if model is None and os.environ.get("DEEPSEEK_API_KEY"):
         model = "deepseek-flash"
     if model is None:
@@ -74,11 +75,15 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         instruction += f" For a follow-up, the last successful operation was {previous}."
     if expected_report is not None:
         instruction += " Treat expected_report as a requested listener report filename."
+    if expected_output is not None:
+        instruction += " Treat expected_output as text the user requires in observed output."
     messages = [{"role": "system", "content": instruction}, {"role": "user", "content": request}]
     if observed is not None:
         evidence = {"request": request, "observed": observed}
         if expected_report is not None:
             evidence["expected_report"] = expected_report
+        if expected_output is not None:
+            evidence["expected_output"] = expected_output
         messages[-1]["content"] = json.dumps(evidence, ensure_ascii=False)
     if model.startswith("deepseek-"):
         key = os.environ.get("DEEPSEEK_API_KEY")

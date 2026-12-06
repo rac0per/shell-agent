@@ -2,6 +2,11 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Output completion gate
+
+- `src/shell_agent/__main__.py`, `planner.py`, and `tasks.py` support `--stepwise --expect-output TEXT`. The check uses bounded observed output from successful steps. If a report is also required, both checks must pass.
+- Updated `README.md` and `tests/test_planner.py`. The CLI fixture verifies a real match and rejects text appearing only in the planner summary. All 21 tests passed. Completion-path timeout and cancellation coverage remains open.
+
 ## 2026-12-06 | Report completion gate
 
 - `src/shell_agent/__main__.py` accepts `--stepwise --expect-report NAME.json`. `planner.py` includes the filename in the request, and `tasks.py` verifies a matching current-run export before accepting completion. `README.md` documents the option. Other completion criteria are pending.

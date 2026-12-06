@@ -52,8 +52,9 @@ class PlannerTests(unittest.TestCase):
                 if user.startswith("{"):
                     step = json.loads(user)
                     count = len(step["observed"])
-                    if step["request"] == "Require an export in this run." and count:
-                        plan = {"operation": "complete", "filename": None, "message": "Already exported."}
+                    if step["request"] in {"Require an export in this run.", "Check version output."} and count:
+                        plan = {"operation": "complete", "filename": None,
+                                "message": step.get("expected_output", "Already exported.")}
                     elif step["request"] == "Check failure before export.":
                         plan = {
                             0: {"operation": "git_version", "filename": None},
@@ -113,11 +114,18 @@ class PlannerTests(unittest.TestCase):
                                           "Require an export in this run."],
                                          input="y\n", cwd=folder, capture_output=True,
                                          encoding="utf-8", env=env, timeout=30)
+                output_results = []
+                for expected in ("git version", "output-only-in-the-model-summary"):
+                    output_results.append(subprocess.run(
+                        [sys.executable, "-m", "shell_agent", "task", "--model", "fixture",
+                         "--stepwise", "--expect-output", expected, "Check version output."],
+                        input="y\n", cwd=folder, capture_output=True, encoding="utf-8", env=env, timeout=30,
+                    ))
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 9)
+            self.assertEqual(len(received), 13)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
@@ -130,6 +138,14 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual(missing.returncode, 2, missing.stdout + missing.stderr)
             self.assertIn("Expected report was not verified: ports.json", missing.stdout)
             self.assertNotIn("Planner summary:", missing.stdout)
+            matched, unmatched = output_results
+            self.assertEqual(matched.returncode, 0, matched.stdout + matched.stderr)
+            self.assertIn("Verified expected output.", matched.stdout)
+            self.assertEqual(unmatched.returncode, 2, unmatched.stdout + unmatched.stderr)
+            self.assertIn("Expected text was not found in verified step output.", unmatched.stdout)
+            self.assertNotIn("Planner summary:", unmatched.stdout)
+            self.assertEqual(json.loads(received[9]["messages"][-1]["content"])["expected_output"],
+                             "git version")
             self.assertEqual(declined.returncode, 1, declined.stdout + declined.stderr)
             sent = [json.loads(r["messages"][-1]["content"])["observed"] for r in received[1:]]
             self.assertEqual(sent[0], [])

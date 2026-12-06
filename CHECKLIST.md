@@ -14,6 +14,7 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Give each supported operation a result verifier. Use zero exit status by default and document any tool-specific no-match status. A valid empty query result completes the query. An unexpected exit, malformed proposal, or failed verification stops dependent steps and preserves prior results. Test a failed second step followed by a proposed write.
 - [x] Verify that recorded export evidence matches the requested report filename.
 - [x] Require a verified current-run export for CLI tasks with an explicit expected report.
+- [x] Verify expected output against successful steps and test matching and missing text via the CLI.
 - [ ] Verify completion from expected output or an observed artifact. Test success, missing output, invalid replies, timeout, rejection, and cancellation through the actual CLI process.
 
 ## Development milestones

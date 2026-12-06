@@ -15,6 +15,7 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Verify that recorded export evidence matches the requested report filename.
 - [x] Require a verified current-run export for CLI tasks with an explicit expected report.
 - [x] Verify expected output against successful steps and test matching and missing text via the CLI.
+- [x] Identify the configured chat model and keep the session usable after an invalid model reply.
 - [ ] Verify completion from expected output or an observed artifact. Test success, missing output, invalid replies, timeout, rejection, and cancellation through the actual CLI process.
 
 ## Development milestones

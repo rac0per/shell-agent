@@ -2,6 +2,11 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Chat reply recovery
+
+- `src/shell_agent/chat.py` uses a shared DeepSeek model name in requests and the prompt. The local `/model` command reports the configured model. Invalid replies are discarded without closing the session or restoring a stale command preview.
+- Updated `README.md` and `tests/test_chat_preview.py`. A live DeepSeek replay of the Chinese prompts passed, as did 22 tests. The original rejected reply was unavailable, so the precise validation failure could not be determined.
+
 ## 2026-12-06 | Output completion gate
 
 - `src/shell_agent/__main__.py`, `planner.py`, and `tasks.py` support `--stepwise --expect-output TEXT`. The check uses bounded observed output from successful steps. If a report is also required, both checks must pass.

@@ -60,3 +60,35 @@ class ChatPreviewTests(unittest.TestCase):
                 self.assertEqual(create.call_count, 2)
             finally:
                 state.db.close()
+
+    @patch("shell_agent.chat.os.getenv", return_value="fixture")
+    @patch("shell_agent.chat.OpenAI")
+    def test_chat_recovers_from_malformed_reply_and_displays_configured_model(self, client, _getenv):
+        with TemporaryDirectory() as folder:
+            state = State(Path(folder))
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            contents = [
+                '{"command":"git --version","explanation":"Preview."}',
+                '{"command":"git --version","explanation":"Invalid","unexpected":true}',
+                '{"command":null,"explanation":"DeepSeek Flash."}',
+            ]
+            create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(
+                message=SimpleNamespace(content=content))]) for content in contents]
+            try:
+                with patch("builtins.input", side_effect=[
+                    "Version", "?", "/run", "/model", "Which model?", "/exit",
+                ]), patch("builtins.print") as output:
+                    self.assertEqual(chat(state), 0)
+                printed = [call.args[0] for call in output.call_args_list if call.args]
+                self.assertTrue(any("invalid reply" in line for line in printed))
+                self.assertIn("No pending command preview.", printed)
+                self.assertIn("Configured model: deepseek-flash (DeepSeek)", printed)
+                self.assertIn("DeepSeek Flash.", printed)
+                self.assertEqual(create.call_count, 3)
+                self.assertEqual(create.call_args.kwargs["model"], "deepseek-flash")
+                messages = create.call_args.kwargs["messages"]
+                self.assertIn("DeepSeek deepseek-flash", messages[0]["content"])
+                self.assertNotIn("?", [message["content"] for message in messages])
+                self.assertEqual(len(state.history(state.active()["id"])), 1)
+            finally:
+                state.db.close()

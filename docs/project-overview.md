@@ -19,7 +19,7 @@ A later end-to-end demonstration covers local listening-port and process investi
 3. Add retrieval to the same question and proposal flow. Compare answers with and without retrieval on the same platform-specific questions.
 4. Connect generated proposals to policy review, exact approval and controlled execution. Use a temporary workspace to compare the approved command and its observed effects.
 5. Build multi-step CLI execution on the verified single-step flow.
-6. Verify the shared execution specification and reviewed workspace file creation in the CLI, then reuse the engine in the desktop interface.
+6. Connect generated and directly entered commands to a shared, policy-reviewed execution path. Verify it across unrelated tasks on Windows and Linux, then reuse it in the desktop interface.
 
 The [current priority](../CHECKLIST.md#current-priority) lists the next acceptance checks. The numbered checklist sections group requirements by subject.
 

@@ -6,9 +6,9 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 Before milestone 6, extend reviewed execution through the CLI. Start with the first unchecked item.
 
-- [ ] Use the existing Git `Proposal` as the first execution specification. For `git status`, verify that preview, recorded approval and process launch agree on the executable, argument list and working directory. Keep the launch mode explicit.
-- [ ] Add a reviewed workspace operation that creates one directory. Show the resolved target before approval and verify that a decline, an existing target or a path outside the workspace leaves the filesystem unchanged.
-- [ ] In a temporary workspace, use the stepwise CLI to create `129/` and then `1.txt` through `20.txt` inside it. Preview every file target, preserve existing files, and verify the resulting names before reporting completion.
+- [ ] Let the planner propose a platform-specific command beyond its fixed operation list. Normalize generated proposals and directly entered commands into the same execution specification. Direct input skips DeepSeek.
+- [ ] Route the specification through local policy, exact preview, single-use approval and execution. Support executable arguments and explicit shell scripts on verified platforms. Stop before launch when required restrictions cannot be enforced.
+- [ ] Verify unrelated tasks on Windows and Linux with different tools, arguments and working directories. A new task within a supported execution mode and policy must work without a task-specific handler. Verify that a decline launches nothing and an edit requires fresh approval.
 
 ## Verified CLI and retrieval work
 

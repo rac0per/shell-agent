@@ -1,11 +1,11 @@
 # Progress
 
-Current phase: milestones 1–5 are complete. The next work is reviewed execution for workspace file creation. [CHECKLIST.md](CHECKLIST.md#current-priority) owns the task order and acceptance criteria.
+Current phase: milestones 1–5 are complete within their verified scope. General command execution is next. [CHECKLIST.md](CHECKLIST.md#current-priority) owns the task order and acceptance criteria.
 
 ## 2026-12-06 | Execution scope and roadmap review
 
-- Updated `CHECKLIST.md` and `docs/project-overview.md` to put the Git execution specification and two workspace file-creation checks before desktop integration. Removed the old local-inference item to match the DeepSeek-only decision.
-- `src/shell_agent/execution.py` already binds supported Git commands to a resolved executable, arguments and working directory. Directory creation and numbered file creation are still pending. The first file workflow targets a temporary workspace. Resolving the user's desktop is outside that acceptance case.
+- Corrected `CHECKLIST.md` and `docs/project-overview.md` after a sample request was mistaken for a feature requirement. The next milestone connects generated and directly entered commands to the same reviewed execution path. Acceptance spans unrelated tasks without adding a handler per task.
+- `src/shell_agent/execution.py` already binds reviewed Git commands to an executable, arguments and working directory. General command execution remains pending.
 
 ## 2026-12-06 | DeepSeek integration
 

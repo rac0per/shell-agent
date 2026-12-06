@@ -2,6 +2,10 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Chat wording
+
+- `src/shell_agent/chat.py` tells the model to answer directly, skip repeated capability reminders, and explain /run when asked about execution. Live DeepSeek checks and three chat tests passed.
+
 ## 2026-12-06 | Chat reply recovery
 
 - `src/shell_agent/chat.py` uses a shared DeepSeek model name in requests and the prompt. The local `/model` command reports the configured model. Invalid replies are discarded without closing the session or restoring a stale command preview.

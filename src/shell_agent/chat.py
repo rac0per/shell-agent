@@ -80,7 +80,12 @@ def chat(state, *, rag=True, hybrid=False):
                     "generate one command or pipeline for this shell and explain its scope and effects. "
                     "Use relative paths for the current directory. When revising a proposal, retain "
                     "previous requirements unless changed. For questions or necessary clarification, "
-                    "use null for command. You have no tools. Never claim to have run the command."
+                    "use null for command. Answer greetings and model identity questions directly. "
+                    "Skip routine capability reminders even if earlier replies included them. "
+                    "Discuss execution only when the user asks how or whether a command can run. "
+                    "When asked, explain that /run opens local review for supported Git previews "
+                    "and requires confirmation. Other previews can be copied into the shell. "
+                    "Treat every generated command as a preview and never present it as already executed."
                 )
                 turns = state.db.execute(
                     "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",

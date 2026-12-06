@@ -11,7 +11,8 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Establish the root memory files and update project links.
 - [x] Define a small planner interface for a structured proposal, clarification request, or proposed completion.
 - [x] Pass actual prior exit codes, bounded output, artifacts, and verification results into subsequent planning steps.
-- [ ] Give each supported operation a result verifier. Use zero exit status by default and document any tool-specific no-match status. A valid empty query result completes the query. An unexpected exit, malformed proposal, or failed verification stops dependent steps and preserves prior results. Test a failed second step followed by a proposed write.
+- [x] Give each supported operation a result verifier. Use zero exit status by default and document any tool-specific no-match status. A valid empty query result completes the query. An unexpected exit, malformed proposal, or failed verification stops dependent steps and preserves prior results. Test a failed second step followed by a proposed write.
+- [ ] Verify completion from expected output or an observed artifact. Test success, missing output, invalid replies, timeout, rejection, and cancellation through the actual CLI process.
 
 ## Development milestones
 
@@ -75,7 +76,6 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Select one hosted provider and implement its adapter with schema validation (DeepSeek by default, with an explicit OpenAI option). Keep the provider and credentials out of execution policy.
 - [ ] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [ ] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
-- [ ] Verify completion from expected output or an observed artifact. Test success, missing output, invalid replies, timeout, rejection, and cancellation through the actual CLI process.
 - [ ] Add local inference only after the hosted and scripted paths are stable. Evaluate it with the same suite while keeping the harness fixed.
 
 ## 5. CLI and Desktop App

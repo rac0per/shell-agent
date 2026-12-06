@@ -36,20 +36,34 @@ def run_command(run, command, confirm, show, write, *, observed=None):
         run.transition("running", "failed", "launch_failed", op, done=True)
         show(str(error))
         return 1
-    phase = ("failed" if result.returncode else "completed") if event == "exited" else event
-    run.transition("running" if event == "exited" else "cancelling", phase, event, op,
+    verification = None
+    status = result.returncode
+    audit_event = event
+    phase = event
+    if event == "exited":
+        phase = "failed"
+        if status == 0:
+            if op == "git_version" and not result.stdout.strip().startswith(b"git version "):
+                status = 1
+                audit_event = "verification_failed"
+            else:
+                phase = "completed"
+                verification = "git_version_output" if op == "git_version" else "exit_zero"
+    run.transition("running" if event == "exited" else "cancelling", phase, audit_event, op,
                    result=result.returncode, done=True,
                    output=(result.stdout + result.stderr).decode(errors="replace"),
                    context=op if phase == "completed" else None)
     if phase == "completed" and observed is not None:
         observed.append({
-            "operation": op, "exit_code": result.returncode, "verification": "exit_zero",
+            "operation": op, "exit_code": result.returncode, "verification": verification,
             "stdout": result.stdout[:4096].decode(errors="replace"),
             "stderr": result.stderr[:4096].decode(errors="replace"),
             "output_truncated": max(len(result.stdout), len(result.stderr)) > 4096,
         })
     write(result.stdout, result.stderr)
-    return {"cancelled": 130, "timed_out": 124}.get(event, result.returncode)
+    if audit_event == "verification_failed":
+        show("Git exited successfully but did not report a version.")
+    return {"cancelled": 130, "timed_out": 124}.get(event, status)
 
 
 def listeners(run, filename, confirm, show, *, observed=None):

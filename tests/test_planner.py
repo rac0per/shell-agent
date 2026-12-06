@@ -13,7 +13,7 @@ import httpx
 from openai import OpenAI
 
 from shell_agent.planner import TaskPlan, plan_task
-from shell_agent.tasks import natural_task
+from shell_agent.tasks import natural_task, run_command
 
 
 class PlannerTests(unittest.TestCase):
@@ -52,11 +52,18 @@ class PlannerTests(unittest.TestCase):
                 if user.startswith("{"):
                     step = json.loads(user)
                     count = len(step["observed"])
-                    plan = [
-                        {"operation": "git_version", "filename": None},
-                        {"operation": "listeners", "filename": "ports.json"},
-                        {"operation": "complete", "filename": None, "message": "Reviewed the results."},
-                    ][{0: 0, 1: 1, 3: 2}[count]]
+                    if step["request"] == "Check failure before export.":
+                        plan = {
+                            0: {"operation": "git_version", "filename": None},
+                            1: {"operation": "git_status", "filename": None},
+                            2: {"operation": "listeners", "filename": "must-not-exist.json"},
+                        }[count]
+                    else:
+                        plan = {
+                            0: {"operation": "git_version", "filename": None},
+                            1: {"operation": "listeners", "filename": "ports.json"},
+                            3: {"operation": "complete", "filename": None, "message": "Reviewed the results."},
+                        }[count]
                 else:
                     plan = {"operation": "listeners", "filename": "ports.json"}
                 content = json.dumps(plan)
@@ -95,11 +102,15 @@ class PlannerTests(unittest.TestCase):
                                             "--model", "fixture", "--stepwise", "Show Git version."],
                                            input="n\n", cwd=folder, capture_output=True,
                                            encoding="utf-8", env=env, timeout=30)
+                failed = subprocess.run([sys.executable, "-m", "shell_agent", "task",
+                                         "--model", "fixture", "--stepwise", "Check failure before export."],
+                                        input="y\ny\ny\ny\n", cwd=folder, capture_output=True,
+                                        encoding="utf-8", env=env, timeout=30)
             finally:
                 server.shutdown()
                 thread.join()
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(len(received), 5)
+            self.assertEqual(len(received), 7)
             session_id = result.stdout.split()[1]
             self.assertIn(session_id, received[0]["messages"][0]["content"])
             self.assertEqual(received[0]["messages"][-1]["content"], request)
@@ -111,10 +122,17 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual(sent[0], [])
             self.assertEqual(sent[1][0]["exit_code"], 0)
             self.assertIn("git version", sent[1][0]["stdout"])
-            self.assertEqual(sent[1][0]["verification"], "exit_zero")
+            self.assertEqual(sent[1][0]["verification"], "git_version_output")
             self.assertEqual(sent[2][-1], {"operation": "export", "artifact": "ports.json",
                                          "verification": "report_read_back_and_published"})
             self.assertEqual(sent[3], [])
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("git version", failed.stdout)
+            self.assertIn("not a git repository", failed.stderr)
+            self.assertNotIn("Step 3", failed.stdout)
+            self.assertEqual(sent[4], [])
+            self.assertEqual(sent[5][0]["operation"], "git_version")
+            self.assertFalse((Path(folder) / "must-not-exist.json").exists())
             self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
 
     def test_non_execution_results_bypass_approval(self):
@@ -136,3 +154,26 @@ class PlannerTests(unittest.TestCase):
         ):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 TaskPlan(**fields)
+
+
+    def test_zero_exit_can_verify_empty_status_but_not_empty_version(self):
+        for command, status, event in (
+            (["git", "status"], 0, "exited"),
+            (["git", "--version"], 1, "verification_failed"),
+        ):
+            with self.subTest(command=command):
+                run = Mock()
+                observed = []
+                result = subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
+                proposal = Mock()
+                proposal.details.return_value = {}
+                with patch("shell_agent.tasks.propose", return_value=proposal), patch(
+                    "shell_agent.tasks.execute", return_value=(result, "exited")
+                ):
+                    code = run_command(run, command, lambda _: True, Mock(), Mock(), observed=observed)
+                self.assertEqual(code, status)
+                self.assertEqual(run.transition.call_args.args[2], event)
+                if status == 0:
+                    self.assertEqual(observed[0]["stdout"], "")
+                else:
+                    self.assertEqual(observed, [])

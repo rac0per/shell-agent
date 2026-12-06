@@ -2,6 +2,11 @@
 
 Current phase: planning multi-step tasks. See [CHECKLIST.md](CHECKLIST.md) for task status and priority.
 
+## 2026-12-06 | Operation verification
+
+- `src/shell_agent/tasks.py` distinguishes empty successful status from missing version output. Listener collection and staged JSON export retain their existing checks. `README.md` documents the criteria. Overall goal verification is pending.
+- `tests/test_planner.py` checks that a real Git status failure on step two prevents the next proposed export. The empty-output unit fixture initially returned a nonserializable mock. Supplying a concrete details dictionary fixed it. All 20 tests passed.
+
 ## 2026-12-06 | Stepwise feedback
 
 - `src/shell_agent/__main__.py` adds `task --stepwise`. `src/shell_agent/tasks.py` and `planner.py` pass bounded outputs, actual exit codes and verified report filenames between hosted calls. Each action still requires review. A failed or declined step stops the task. Overall goal verification is pending.

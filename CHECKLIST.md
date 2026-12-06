@@ -17,7 +17,7 @@ Start with the first unchecked item. Update this section when the implementation
 - [x] Verify expected output against successful steps and test matching and missing text via the CLI.
 - [x] Identify the configured chat model and keep the session usable after an invalid model reply.
 - [x] Run the stepwise CLI with an invalid planner reply after a successful step. Verify it records planning failure, preserves the prior result, and starts no further step.
-- [ ] Run the stepwise CLI with a timed-out step. Verify the timeout exit code and audit event, preservation of earlier results, and no dependent launch.
+- [x] Run the stepwise CLI with a timed-out step. Verify the timeout exit code and audit event, preservation of earlier results, and no dependent launch.
 - [ ] Cancel an active step through the stepwise CLI. Verify that cancellation follows observed termination, prior results survive, and dependent steps do not launch.
 - [ ] Decide how to independently verify open-ended task goals when the user supplies neither an expected output nor a required report.
 

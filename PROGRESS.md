@@ -5,6 +5,10 @@ Current phase: multi-step CLI acceptance testing. [CHECKLIST.md](CHECKLIST.md) o
 - The CLI plans from observed step results. Explicit output and report checks can verify completion. Open-ended goals still rely on the planner's proposed summary.
 - Reviewed execution supports selected Git commands and local listener reports. General PowerShell/Bash execution remains preview-only.
 
+## 2026-12-06 | Stepwise timeout acceptance
+
+- `tests/test_planner.py` drives the CLI with a scripted planner and a real sleeping child. The runtime timeout terminates the child, returns 124, records the timeout, preserves the first step, and stops before requesting another plan. All 23 tests passed on Windows.
+
 ## 2026-12-06 | CLI acceptance and checklist review
 
 - `tests/test_planner.py` sends a schema-invalid reply after a real Git version check. The CLI records planning failure and preserves the completed step in session history. All 22 tests passed.

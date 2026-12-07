@@ -1,6 +1,7 @@
 """Session selection, run ownership, and durable execution history."""
 from contextlib import contextmanager
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,20 @@ import sqlite3
 from uuid import uuid4
 
 import psutil
+
+
+def approval_digest(spec):
+    return hashlib.sha256(spec.encode("utf-8")).hexdigest()
+
+
+def audit_spec(spec):
+    # Free-form argv and scripts may contain credentials in any position.
+    record = {key: spec[key] for key in ("operation", "run_id", "revision", "policy",
+              "mode", "reason", "executable") if key in spec}
+    if "arguments" in spec:
+        record["argument_count"] = len(spec["arguments"])
+    record["digest"] = approval_digest(json.dumps(spec, sort_keys=True))
+    return record
 
 
 def state_folder():
@@ -37,6 +52,7 @@ class State:
                 operation TEXT, result INTEGER, details TEXT, time TEXT DEFAULT CURRENT_TIMESTAMP);
             CREATE TABLE IF NOT EXISTS chat_turns(session TEXT, question TEXT, answer TEXT);
             CREATE INDEX IF NOT EXISTS chat_session ON chat_turns(session);
+            CREATE TABLE IF NOT EXISTS step_numbers(run_id TEXT PRIMARY KEY, task_id TEXT, step INTEGER);
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
         """)
         with self.transaction():
@@ -106,21 +122,35 @@ class State:
                     self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (ids[min(index, len(ids) - 1)],))
             return self.active()["id"]
 
-    def start(self, workspace, *, session_id=None):
+    def start(self, workspace, *, session_id=None, task_id=None, step=1):
         with self.transaction():
             sid = session_id or self.active()["id"]
             run = Run(self, uuid4().hex, uuid4().hex, sid, workspace.resolve())
             self.db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,'planning',1,NULL,NULL)",
                             (run.id, run.session, str(run.workspace), run.controller,
                              os.getpid(), psutil.Process().create_time()))
+            self.db.execute("INSERT INTO step_numbers VALUES(?,?,?)", (run.id, task_id or run.id, step))
             return run
 
     def history(self, sid):
-        rows = self.db.execute("SELECT id,workspace,phase,pending FROM runs WHERE session=? ORDER BY rowid", (sid,))
-        return [dict(row, pending=json.loads(row['pending']) if row['pending'] else None, events=[dict(e) for e in self.db.execute(
-            "SELECT event,operation,result,details,time FROM events WHERE run_id=? ORDER BY seq", (row["id"],))],
-            output=[o[0] for o in self.db.execute(
-                "SELECT content FROM outputs WHERE run_id=? ORDER BY rowid", (row["id"],))]) for row in rows]
+        rows = self.db.execute("""SELECT r.id,workspace,phase,pending,
+            COALESCE(n.task_id,r.id) AS task_id,COALESCE(n.step,1) AS step
+            FROM runs r LEFT JOIN step_numbers n ON n.run_id=r.id WHERE session=? ORDER BY r.rowid""", (sid,))
+        history = []
+        for row in rows:
+            pending = json.loads(row["pending"]) if row["pending"] else None
+            if pending and "digest" not in pending:
+                pending = audit_spec(pending)
+            events = []
+            for event in self.db.execute("SELECT event,operation,result,details,time FROM events WHERE run_id=? ORDER BY seq", (row["id"],)):
+                item = dict(event)
+                if item["details"]:
+                    data = json.loads(item["details"])
+                    if "digest" not in data and any(key in data for key in ("revision", "arguments", "destination", "script")):
+                        item["details"] = json.dumps(audit_spec(data))
+                events.append(item)
+            history.append(dict(row, pending=pending, events=events, output=[]))
+        return history
 
 
 @dataclass(frozen=True)
@@ -138,14 +168,14 @@ class Run:
         return row[0] if row else None
 
     def transition(self, before, phase, event, operation=None, *, done=False, result=None,
-                   output=None, context=None, pending=None, approved_spec=None):
+                   context=None, pending=None, approved_spec=None, details=None):
         with self.state.transaction():
             db = self.state.db
             allowed = tuple(before.split())
             marks = ",".join("?" for _ in allowed)
             if approved_spec is not None:
                 row = db.execute("SELECT pending FROM runs WHERE id=?", (self.id,)).fetchone()
-                if row is None or row[0] != approved_spec:
+                if row is None or not row[0] or json.loads(row[0]).get("digest") != approval_digest(approved_spec):
                     raise ValueError("The proposal differs from the pending approval.")
             changed = db.execute(f"""UPDATE runs SET phase=?,live=?,context=COALESCE(?,context),pending=?
                 WHERE id=? AND controller=? AND session=? AND live=1 AND phase IN ({marks})""",
@@ -153,20 +183,24 @@ class Run:
             if changed.rowcount != 1:
                 raise ValueError("This controller cannot change the run in its current state.")
             db.execute("INSERT INTO events(run_id,event,operation,result,details) VALUES(?,?,?,?,?)",
-                       (self.id, event, operation, result, approved_spec))
-            if output is not None:
-                db.execute("INSERT INTO outputs VALUES(?,?)", (self.id, output))
+                       (self.id, event, operation, result, json.dumps(details) if details else None))
 
     def review(self, operation, details):
         spec = json.dumps({**details, "operation": operation, "run_id": self.id,
                            "session_id": self.session, "revision": uuid4().hex}, sort_keys=True)
-        self.transition("planning collected approval", "approval", "approval_requested", operation, pending=spec)
+        record = audit_spec(json.loads(spec))
+        self.transition("planning collected approval", "approval", "approval_requested", operation,
+                        pending=json.dumps(record), details=record)
         return spec
 
     def decide(self, spec, approved):
         operation = json.loads(spec)["operation"]
+        details = audit_spec(json.loads(spec))
         if approved:
-            self.transition("approval", "running", "launch_requested", operation, approved_spec=spec)
+            details["decision"] = "allowed"
+            self.transition("approval", "running", "launch_requested", operation, approved_spec=spec, details=details)
         else:
-            self.transition("approval", "declined", "declined", operation, done=True, approved_spec=spec)
+            phase = "cancelled" if approved is None else "declined"
+            details["decision"] = phase
+            self.transition("approval", phase, phase, operation, done=True, approved_spec=spec, details=details)
         return approved

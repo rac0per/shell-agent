@@ -1,6 +1,12 @@
 # Progress
 
-Current phase: cross-platform execution is verified. The next work is execution-history privacy, shared review decisions, and cross-platform policy acceptance before desktop integration. [CHECKLIST.md](CHECKLIST.md) owns the task order.
+Current phase: Section 3 policy, approval and audit acceptance is complete. Desktop integration remains in Section 5.
+
+## 2026-12-07 | Execution audit and target checks
+
+- `src/shell_agent/state.py` persists revision-bound approval digests, redacted decision metadata and task/step identity. Exact command arguments and process output remain available for live review and verification. Existing raw SQLite data is hidden in history and retained until the user clears that session.
+- `execution.py`, `tasks.py` and `terminal.py` distinguish unsupported, invalid, denied, declined and pre-launch cancellation. Built-in and command reviews display their effects and destinations. `listeners.py` pins the approved directory during publication. Windows holds directory handles; Linux uses an open directory descriptor.
+- `tests/test_audit.py`: 0 false denials among 3 supported fixtures on each platform (Git version, Git status, host computation). Declined and stale approvals did not launch; mandatory isolation produced no outside write or loopback connection. Target replacement and collision preserved the outside fixture. Dummy credentials were absent from new pending, approved and declined SQLite records. Final full regression: Windows 39/39 and Debian 12 (UID 65534) 39/39. The listener CLI test now selects the snapshot JSON separately from the new approval preview. These checks cover fail-closed behavior. Host mode runs with account permissions.
 
 ## 2026-12-07 | Next milestone plan
 

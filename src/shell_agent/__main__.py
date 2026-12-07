@@ -45,9 +45,6 @@ def main():
     if args.mode is None:
         parser.print_help()
         return 0
-    if args.mode in {"run", "task"} and args.require_isolation:
-        print("Required file or network isolation is unavailable. No process started.", file=sys.stderr)
-        return 2
     if args.mode == "task" and args.expect_report is not None:
         if not args.stepwise or not report_filename_valid(args.expect_report):
             task.error("--expect-report requires --stepwise and a local .json filename")
@@ -69,6 +66,10 @@ def main():
             return 0
         run = state.start(Path.cwd())
         print(f"Session {run.session} | Run {run.id} | Workspace {run.workspace}", flush=True)
+        if args.mode in {"run", "task"} and args.require_isolation:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            print("Required file or network isolation is unavailable. No process started.", file=sys.stderr)
+            return 2
         if args.mode == "listeners":
             return listeners(run, args.export, confirm, print)
         if args.mode == "task":

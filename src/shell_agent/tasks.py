@@ -1,18 +1,20 @@
 """Run local tasks with a caller-supplied review and output interface."""
 import json
+import os
 from pathlib import Path
 import subprocess
 
 import psutil
 
-from .execution import OUTPUT_LIMIT, Denied, execute, propose
-from .listeners import export_report, snapshot
+from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
+from .listeners import export_report, pinned_workspace, snapshot
 
 
 SUPPORTED_TASKS = "Executable tasks: Git version, Git status, and local TCP listeners with optional JSON export."
 
 
-def review(run, operation, details, prompt, confirm):
+def review(run, operation, details, prompt, confirm, show):
+    show(json.dumps(details, indent=2))
     spec = run.review(operation, details)
     return run.decide(spec, confirm(prompt))
 
@@ -25,18 +27,18 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         op = "git_status"
     try:
         proposal = propose(command, run.workspace, host=host)
-    except (ValueError, FileNotFoundError) as error:
-        event = "denied" if isinstance(error, Denied) else "unsupported"
-        run.transition("planning", event, event, done=True)
+    except (PolicyError, FileNotFoundError) as error:
+        event = error.decision if isinstance(error, PolicyError) else "unsupported"
+        reason = error.reason if isinstance(error, PolicyError) else "executable_missing"
+        run.transition("planning", event, event, op, done=True, details={"reason": reason})
         show(str(error))
         return 2
-    show(json.dumps(proposal.details(), indent=2))
     if host:
         show("Host access: this command can read and change files and use the network as your account.")
     else:
         show("Expected effect: " + ("inspect repository status." if op == "git_status"
                                     else "display the installed Git version."))
-    if not review(run, op, proposal.details(), "Run once? [y/N] ", confirm):
+    if not review(run, op, proposal.details(), "Run once? [y/N] ", confirm, show):
         show("Cancelled.")
         return 1
     try:
@@ -60,7 +62,6 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
                 verification = "git_version_output" if op == "git_version" else "exit_zero"
     run.transition("running" if event == "exited" else "cancelling", phase, audit_event, op,
                    result=result.returncode, done=True,
-                   output=(result.stdout + result.stderr).decode(errors="replace"),
                    context=op if phase == "completed" else None)
     if phase == "completed" and observed is not None:
         observed.append({
@@ -81,6 +82,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
 
 def report_filename_valid(filename):
     return (Path(filename).name == filename and Path(filename).suffix.lower() == ".json"
+            and not (os.name == "nt" and (os.path.isreserved(filename) if hasattr(os.path, "isreserved")
+                                         else Path(filename).is_reserved()))
             and not any(c in filename for c in "/\\:\x00"))
 
 
@@ -89,8 +92,11 @@ def listeners(run, filename, confirm, show, *, observed=None):
         run.transition("planning", "invalid", "invalid", done=True)
         show("Choose a new .json filename in the current directory.")
         return 2
-    show("Inspect local IPv4 and IPv6 TCP listeners and visible process names.")
-    if not review(run, "listeners", {}, "Collect snapshot? [y/N] ", confirm):
+    show("Inspect local IPv4 and IPv6 TCP listeners and visible process names. Output: terminal. No files changed.")
+    inspection = {"decision": "approval_required", "reason": "local_listener_inspection",
+                  "mode": "builtin", "cwd": str(run.workspace), "output": "terminal",
+                  "effects": "inspect local listener metadata", "targets": []}
+    if not review(run, "listeners", inspection, "Collect snapshot? [y/N] ", confirm, show):
         return 1
     try:
         report = snapshot()
@@ -100,7 +106,7 @@ def listeners(run, filename, confirm, show, *, observed=None):
         return 1
     output = json.dumps(report, indent=2)
     run.transition("running", "collected" if filename else "completed", "collected",
-                   "listeners", done=not filename, output=output, context="listeners")
+                   "listeners", done=not filename, context="listeners")
     show(output)
     if observed is not None:
         observed.append({"operation": "listeners", "verification": "snapshot_collected",
@@ -110,10 +116,28 @@ def listeners(run, filename, confirm, show, *, observed=None):
         return 0
     destination = run.workspace / filename
     show("Create a new report at " + json.dumps(str(destination)))
-    if not review(run, "export", {"destination": str(destination)}, "Export this snapshot? [y/N] ", confirm):
+    if os.path.lexists(destination):
+        run.transition("collected", "denied", "denied", "export", done=True, details={"reason": "target_exists"})
+        show("Destination already exists. Choose a new filename.")
         return 1
     try:
-        export_report(report, destination)
+        directory = run.workspace.stat()
+    except OSError as error:
+        run.transition("collected", "failed", "workspace_unavailable", "export", done=True)
+        show(str(error))
+        return 1
+    export = {"decision": "approval_required", "reason": "new_workspace_report", "mode": "builtin",
+              "cwd": str(run.workspace), "effects": "create one new file", "destination": str(destination),
+              "targets": [str(destination)], "directory_id": [directory.st_dev, directory.st_ino]}
+    if not review(run, "export", export, "Export this snapshot? [y/N] ", confirm, show):
+        return 1
+    try:
+        with pinned_workspace(run.workspace, directory) as pinned:
+            export_report(report, pinned / filename)
+    except FileExistsError:
+        run.transition("running", "failed", "target_conflict", "export", done=True)
+        show("Destination appeared after review. Choose a new filename and review again.")
+        return 1
     except (OSError, ValueError) as error:
         run.transition("running", "failed", "failed", "export", done=True)
         show(str(error))
@@ -158,7 +182,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria)
         except ValidationError:
-            run.transition("planning", "failed", "planning_failed", done=True)
+            run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")
             show(SUPPORTED_TASKS)
             return 2
@@ -187,7 +211,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             show("Completion criteria: " + criteria.model_dump_json())
         if index == 4:
             break
-        step = run.state.start(run.workspace, session_id=run.session)
+        step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host)
         if code != 0:

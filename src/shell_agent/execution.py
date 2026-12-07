@@ -10,8 +10,16 @@ from time import monotonic, sleep
 import psutil
 
 
-class Denied(ValueError):
-    pass
+class PolicyError(ValueError):
+    def __init__(self, reason, message, decision="unsupported"):
+        super().__init__(message)
+        self.reason = reason
+        self.decision = decision
+
+
+class Denied(PolicyError):
+    def __init__(self, message, reason="restricted_operation"):
+        super().__init__(reason, message, "denied")
 
 
 @dataclass(frozen=True)
@@ -24,7 +32,10 @@ class Proposal:
     targets: tuple[str, ...] | None = ()
 
     def details(self):
-        return {"executable": str(self.executable), "arguments": self.arguments,
+        return {"decision": "approval_required", "reason": self.policy + "_command",
+                "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
+                "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
+                "executable": str(self.executable), "arguments": self.arguments,
                 "cwd": str(self.cwd), "mode": self.mode, "policy": self.policy,
                 "targets": self.targets}
 
@@ -32,7 +43,7 @@ class Proposal:
 def resolve_program(name, cwd):
     path = Path(name)
     if os.name == "nt" and path.suffix.lower() in {".cmd", ".bat"}:
-        raise Denied("Windows batch files are unsupported. Choose a native executable or PowerShell script.")
+        raise PolicyError("batch_unsupported", "Windows batch files are unsupported. Choose a native executable or PowerShell script.")
     if os.name == "nt" and not path.suffix:
         path = path.with_suffix(".exe")
     if path.is_absolute() or os.path.dirname(name):
@@ -44,20 +55,20 @@ def resolve_program(name, cwd):
         if candidate.is_file() and os.access(candidate, os.X_OK):
             resolved = candidate.resolve()
             if os.name == "nt" and resolved.suffix.lower() != ".exe":
-                raise Denied("Expected a native Windows .exe file.")
+                raise PolicyError("executable_format", "Expected a native Windows .exe file.")
             return candidate.absolute()
     raise FileNotFoundError(f"Executable {name!r} was not found. Check its path or installation.")
 
 
 def propose(command, cwd, *, host=False):
     if not command or not command[0]:
-        raise ValueError("Enter an executable and its arguments.")
+        raise PolicyError("empty_command", "Enter an executable and its arguments.", "invalid")
     name, args = command[0], tuple(command[1:])
     if host:
         program = resolve_program(name, cwd)
         shell = program.stem.lower()
         if shell == "cmd":
-            raise Denied("CMD and Windows batch execution are unsupported.")
+            raise PolicyError("batch_unsupported", "CMD and Windows batch execution are unsupported.")
         mode = "shell" if shell in {"bash", "zsh", "powershell", "pwsh", "sh", "dash"} else "direct"
         return Proposal(program, args, cwd, "host", mode, None)
     requested = Proposal(name, args, cwd)
@@ -69,7 +80,9 @@ def propose(command, cwd, *, host=False):
     } for arg in args[1:]):
         args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", *args[1:])
     elif name != "git" or args != ("--version",):
-        raise ValueError("Requested command: " + json.dumps(requested.details()) +
+        preview = {**requested.details(), "decision": "unsupported", "reason": "outside_restricted_scope",
+                   "effects": "none; command will not start"}
+        raise PolicyError("outside_restricted_scope", "Requested command: " + json.dumps(preview) +
                          "\nUnsupported by local execution policy. No process started.")
     return Proposal(resolve_program("git", cwd), args, cwd)
 

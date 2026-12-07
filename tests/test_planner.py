@@ -30,6 +30,7 @@ class PlannerTests(unittest.TestCase):
 
                 with self.subTest(argv=argv), deepseek_http_fixture(reply) as (provider, requests):
                     env = {**os.environ, **provider, "LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}
+                    previews = []
                     for entry in (["task", "Perform the requested operation"], ["run", *argv]):
                         result = subprocess.run([sys.executable, "-m", "shell_agent", *entry],
                                                 cwd=folder, env=env, input=answer, text=True,
@@ -37,6 +38,9 @@ class PlannerTests(unittest.TestCase):
                         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                         self.assertIn(marker, result.stdout)
                         self.assertIn(json.dumps(argv[-1]), result.stdout)
+                        preview, _ = json.JSONDecoder().raw_decode(result.stdout[result.stdout.index("{"):])
+                        previews.append(preview)
+                    self.assertEqual(previews[0], previews[1])
                     self.assertEqual(len(requests), 1)
 
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "", "OPENAI_API_KEY": "unused"})
@@ -247,7 +251,7 @@ with patch("shell_agent.tasks.snapshot", return_value=snapshot):
             self.assertEqual(parent["phase"], "failed")
             self.assertEqual(parent["events"][-1]["event"], "planning_failed")
             self.assertEqual(child["phase"], "completed")
-            self.assertIn("git version", child["output"][0])
+            self.assertEqual(child["output"], [])
             self.assertFalse((Path(folder) / "invalid.json").exists())
             self.assertFalse((Path(folder) / "must-not-exist.json").exists())
             self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
@@ -269,7 +273,7 @@ with patch("shell_agent.tasks.snapshot", return_value=snapshot):
             task, query, fallback = json.loads(empty_history.stdout)[-3:]
             self.assertEqual(task["events"][-1]["event"], "task_completion_verified")
             self.assertEqual(query["events"][-1]["event"], "collected")
-            self.assertEqual(json.loads(query["output"][0])["listeners"], [])
+            self.assertEqual(query["output"], [])
             self.assertEqual(fallback["events"][-1]["event"], "exited")
 
 
@@ -336,11 +340,11 @@ raise SystemExit(code)
                 self.assertEqual(parent["events"][-1]["event"], "step_stopped")
                 self.assertEqual(parent["events"][-1]["result"], exit_code)
                 self.assertEqual(first["phase"], "completed")
-                self.assertIn("git version", first["output"][0])
+                self.assertEqual(first["output"], [])
                 self.assertEqual(second["phase"], phase)
                 self.assertEqual([event["event"] for event in second["events"]][-2:],
                                  ["termination_requested", phase])
-                self.assertIn("partial output", second["output"][0])
+                self.assertEqual(second["output"], [])
                 self.assertNotEqual(second["events"][-1]["result"], 0)
 
     def test_non_execution_results_bypass_approval(self):

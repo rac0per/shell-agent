@@ -1,5 +1,6 @@
 """Inspect local TCP listeners and publish a verified snapshot."""
 
+from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone
 import json
 import os
@@ -33,6 +34,33 @@ def snapshot() -> dict:
                      "pid": pid, "process": name})
     rows.sort(key=lambda row: (row["family"], row["address"], row["port"], row["pid"] or 0))
     return {"observed_at": observed, "partial": partial, "listeners": rows}
+
+
+@contextmanager
+def pinned_workspace(folder, reviewed_stat):
+    """Keep publication in the directory whose identity was reviewed."""
+    with ExitStack() as stack:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            create = kernel.CreateFileW
+            create.restype = wintypes.HANDLE
+            create.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                               wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+            for parent in (*reversed(folder.parents), folder):
+                handle = create(str(parent), 0x80, 3, None, 3, 0x02000000, None)
+                if handle == ctypes.c_void_p(-1).value:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                stack.callback(kernel.CloseHandle, wintypes.HANDLE(handle))
+            pinned = folder
+        else:
+            fd = os.open(folder, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+            stack.callback(os.close, fd)
+            pinned = Path("/proc/self/fd") / str(fd)
+        if folder.resolve() != folder or not os.path.samestat(pinned.stat(), reviewed_stat):
+            raise ValueError("Workspace changed after review. Request a new approval.")
+        yield pinned
 
 
 def export_report(report: dict, destination: Path) -> None:

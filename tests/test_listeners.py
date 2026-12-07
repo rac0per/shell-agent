@@ -38,7 +38,7 @@ class ListenerTests(unittest.TestCase):
         report = json.loads(self.destination.read_text(encoding="utf-8"))
         self.assertTrue(any(row["address"] == "127.0.0.1" and row["port"] == port
                             for row in report["listeners"]))
-        shown = json.loads(result.stdout[result.stdout.index("{"):result.stdout.index("\nCreate a new report")])
+        shown = json.loads(result.stdout[result.stdout.index('{\n  "observed_at"'):result.stdout.index("\nCreate a new report")])
         self.assertEqual(report, shown)
         self.assertFalse(list(self.folder.glob(".shell-agent-*")))
 

@@ -71,10 +71,10 @@
     "answer": "",
     "code": 1,
     "visible": "Cancelled",
-    "phase": "declined",
+    "phase": "cancelled",
     "events": [
       "approval_requested",
-      "declined"
+      "cancelled"
     ]
   },
   {

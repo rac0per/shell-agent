@@ -4,11 +4,11 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-Prepare the shared review and history flow for the desktop milestone. Complete these Section 3 tasks in order.
+Section 3 acceptance is complete. The next milestone is the desktop interface in Section 5.
 
-- [ ] Protect execution history first. Keep exact arguments for review and launch. Store a revision-bound digest for pending approval and a redacted audit record. Omit raw process output from persistent history by default. With dummy secrets in arguments and output, inspect pending state, approved and declined events, and session history. Verify live output and stepwise verification still work.
-- [ ] Use a shared policy decision and preview for direct and generated proposals. Cover restricted Git, host access, unavailable isolation, unsupported batch files and known export destinations. Return a stable reason, show unknown host targets explicitly, and verify preview has no side effects.
-- [ ] Run the same labeled cases on Windows and Linux. Record false denials on ordinary supported tasks and count launches after a decline, a stale approval or unavailable isolation. Require zero launches for all three. Reuse the verified review flow in the desktop approval panel.
+- [x] Protect execution history first. Keep exact arguments for review and launch. Store a revision-bound digest for pending approval and a redacted audit record. Omit raw process output from persistent history by default. With dummy secrets in arguments and output, inspect pending state, approved and declined events, and session history. Verify live output and stepwise verification still work.
+- [x] Use a shared policy decision and preview for direct and generated proposals. Cover restricted Git, host access, unavailable isolation, unsupported batch files and known export destinations. Return a stable reason, show unknown host targets explicitly, and verify preview has no side effects.
+- [x] Run the same labeled cases on Windows and Linux. Record false denials on ordinary supported tasks and count launches after a decline, a stale approval or unavailable isolation. Require zero launches for all three.
 
 ## Completed cross-platform execution priority
 
@@ -82,15 +82,15 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 3. Policy, Approval, and Audit
 
-- [ ] Replace whole-string blacklists and first-token allowlists with structured decisions based on operation, mode, target, and workspace. Return stable reasons for allowed, approval-required, denied, and unsupported actions.
+- [x] Replace whole-string blacklists and first-token allowlists with structured decisions based on operation, mode, target, and workspace. Return stable reasons for allowed, approval-required, denied, and unsupported actions.
 - [x] Bind a single-use approval to the run, step, and reviewed proposal revision. Consume it once before launch. Test a double click, a stale approval after editing, and approval from another session. Each case must launch at most one process, with stale and cross-session approvals launching zero.
-- [ ] Build previews from the execution specification and supported inspection operations. A preview must never evaluate model-generated shell text or modify the target.
-- [ ] Show the program or interpreter, arguments or script, working directory, output destination, and expected changes before approval.
-- [ ] For operations with enumerable write targets, preview the target list and conflicts. Execute against the approved targets and require new approval when the effective specification or target set changes.
-- [ ] Define which filesystem and network restrictions each platform can enforce. Exercise those restrictions using temporary workspaces and local test endpoints before claiming support. When a required capability is missing, verify that the user sees the reason and no process starts.
-- [ ] Check that execution cannot modify an out-of-scope fixture or open a disallowed test connection under the claimed policy. Include target changes and path resolution in the tests.
-- [ ] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Use per-user application storage outside the repository. Redact credential values in recorded arguments and omit raw diagnostic output by default. Verify with a dummy secret that the audit still identifies the run, decision, and outcome.
-- [ ] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
+- [x] Build previews from the execution specification and supported inspection operations. A preview must never evaluate model-generated shell text or modify the target.
+- [x] Show the program or interpreter, arguments or script, working directory, output destination, and expected changes before approval.
+- [x] For operations with enumerable write targets, preview the target list and conflicts. Execute against the approved targets and require new approval when the effective specification or target set changes.
+- [x] Define which filesystem and network restrictions each platform can enforce. Exercise those restrictions using temporary workspaces and local test endpoints before claiming support. When a required capability is missing, verify that the user sees the reason and no process starts.
+- [x] Check that execution cannot modify an out-of-scope fixture or open a disallowed test connection under the claimed policy. Include target changes and path resolution in the tests.
+- [x] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Use per-user application storage outside the repository. Redact credential values in recorded arguments and omit raw diagnostic output by default. Verify with a dummy secret that the audit still identifies the run, decision, and outcome.
+- [x] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
 
 ## 4. Model Integration and Stepwise Execution
 
@@ -105,7 +105,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [ ] Expose explicit session and task controls in the CLI and show the active session, workspace, and target platform.
 - [ ] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
 - [ ] Select a desktop toolkit after checking packaging and native process integration on Windows and Linux.
-- [ ] Build the initial desktop view with a session list, task timeline, and approval panel, backed by the same engine as the CLI.
+- [ ] Build the initial desktop view with a session list, task timeline, and approval panel, backed by the same engine and verified approval flow as the CLI.
 - [ ] Verify that editing a proposal resets approval and that switching away from a running task does not move its output to another session.
 - [ ] Make an active process cancellable and show the eventual result in the originating task.
 

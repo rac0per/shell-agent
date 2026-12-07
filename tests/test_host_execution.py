@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import psutil
 
 from deepseek_fixture import deepseek_http_fixture
-from shell_agent.execution import Denied, OUTPUT_LIMIT, execute, propose
+from shell_agent.execution import PolicyError, OUTPUT_LIMIT, execute, propose
 from shell_agent.planner import TaskPlan
 from shell_agent.tasks import natural_task
 
@@ -78,7 +78,7 @@ class HostExecutionTests(unittest.TestCase):
             if os.name == "nt":
                 script = folder / "invalid.cmd"
                 script.write_text("@echo unexpected")
-                with self.assertRaisesRegex(Denied, "batch"):
+                with self.assertRaisesRegex(PolicyError, "batch"):
                     propose([str(script)], folder, host=True)
             run, confirm = Mock(), Mock()
             plan = TaskPlan(operation="command", argv=["tool"], requires_isolation=True)

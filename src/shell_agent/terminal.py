@@ -5,7 +5,7 @@ def confirm(prompt):
     try:
         return input(prompt).strip().casefold() in {"y", "yes"}
     except (EOFError, KeyboardInterrupt):
-        return False
+        return None
 
 
 def write(stdout, stderr):

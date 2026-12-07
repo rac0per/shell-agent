@@ -4,11 +4,11 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-Before milestone 6, extend reviewed execution through the CLI. Start with the first unchecked item.
+The pre-desktop execution priority is complete for Windows PowerShell and Linux Bash. Host execution requires explicit user opt-in.
 
 - [x] Let the planner propose a platform-specific command beyond its fixed operation list. Normalize generated proposals and directly entered commands into the same execution specification. Direct input skips DeepSeek.
-- [ ] Route the specification through local policy, exact preview, single-use approval and execution. Support executable arguments and explicit shell scripts on verified platforms. Stop before launch when required restrictions cannot be enforced.
-- [ ] Verify unrelated tasks on Windows and Linux with different tools, arguments and working directories. A new task within a supported execution mode and policy must work without a task-specific handler. Verify that a decline launches nothing and an edit requires fresh approval.
+- [x] Route the specification through local policy, exact preview, single-use approval and execution. Support executable arguments and explicit shell scripts on verified platforms. Stop before launch when required restrictions cannot be enforced.
+- [x] Verify unrelated tasks on Windows and Linux with different tools, arguments and working directories. A new task within a supported execution mode and policy must work without a task-specific handler. Verify that a decline launches nothing and an edit requires fresh approval.
 
 ## Verified CLI and retrieval work
 
@@ -62,17 +62,17 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 2. Cross-Platform Execution
 
-- [ ] Define an execution specification containing the launch mode, explicit executable or interpreter, arguments or script, working directory, and targets when they can be enumerated.
+- [x] Define an execution specification containing the launch mode, explicit executable or interpreter, arguments or script, working directory, and targets when they can be enumerated.
 - [x] Execute supported Git commands directly with the exact resolved executable and reviewed argument list.
-- [ ] Generalize direct execution beyond the current Git operations using the execution specification and documented policy.
-- [ ] Implement explicit shell execution for supported PowerShell, Bash, or Zsh operations as platform support is verified. Use the interpreter named in the approval record.
-- [ ] Decide and document handling for Windows batch files. Verify argument behavior through the supported Windows execution path.
-- [ ] Reject missing executables or interpreters with an actionable error. Do not silently switch interpreters or reinterpret the request.
+- [x] Generalize direct execution beyond the current Git operations using the execution specification and documented policy.
+- [x] Implement explicit shell execution for supported PowerShell, Bash, or Zsh operations as platform support is verified. Use the interpreter named in the approval record.
+- [x] Decide and document handling for Windows batch files. Verify argument behavior through the supported Windows execution path.
+- [x] Reject missing executables or interpreters with an actionable error. Do not silently switch interpreters or reinterpret the request.
 - [x] Launch noninteractive steps with closed stdin and an explicit working directory. Exclude provider credentials from the child environment. Test with a dummy credential and a program that reads stdin.
-- [ ] Return exit code, stdout, stderr, elapsed time, and a distinct timeout or cancellation status. Bound captured output and test non-ASCII output without losing the return status.
-- [ ] Implement cancellation and timeout behavior for spawned processes. Verify what happens to child processes on each platform and document the supported behavior.
-- [ ] Run the same argument-echo fixture on Windows and Linux. Check spaces, Unicode, quotes, empty arguments, working directories, and nonzero exits.
-- [ ] Verify one read-only Git operation on both platforms and at least one explicit shell operation for each supported shell.
+- [x] Return exit code, stdout, stderr, elapsed time, and a distinct timeout or cancellation status. Bound captured output and test non-ASCII output without losing the return status.
+- [x] Implement cancellation and timeout behavior for spawned processes. Verify what happens to child processes on each platform and document the supported behavior.
+- [x] Run the same argument-echo fixture on Windows and Linux. Check spaces, Unicode, quotes, empty arguments, working directories, and nonzero exits.
+- [x] Verify one read-only Git operation on both platforms and at least one explicit shell operation for each supported shell.
 
 ## 3. Policy, Approval, and Audit
 

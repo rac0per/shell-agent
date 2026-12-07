@@ -20,6 +20,12 @@ def main():
     direct = commands.add_parser("run", help="Review a directly entered command")
     direct.add_argument("command", nargs=argparse.REMAINDER)
     task = commands.add_parser("task", help="Describe a supported local task")
+    for entry in (direct, task):
+        permissions = entry.add_mutually_exclusive_group()
+        permissions.add_argument("--require-isolation", action="store_true",
+                                 help="Require enforced file and network restrictions")
+        permissions.add_argument("--host", action="store_true",
+                                 help="Review commands with current-account file and network access")
     task.add_argument("request", help="Task in English or Chinese")
     task.add_argument("--stepwise", action="store_true", help="Plan from reviewed local step results")
     task.add_argument("--expect-output", metavar="TEXT", help="Require text in verified step output")
@@ -39,6 +45,9 @@ def main():
     if args.mode is None:
         parser.print_help()
         return 0
+    if args.mode in {"run", "task"} and args.require_isolation:
+        print("Required file or network isolation is unavailable. No process started.", file=sys.stderr)
+        return 2
     if args.mode == "task" and args.expect_report is not None:
         if not args.stepwise or not report_filename_valid(args.expect_report):
             task.error("--expect-report requires --stepwise and a local .json filename")
@@ -65,8 +74,8 @@ def main():
         if args.mode == "task":
             return natural_task(run, args.request, args.model, confirm, print, write,
                                 stepwise=args.stepwise, expected_report=args.expect_report,
-                                expected_output=args.expect_output)
-        return run_command(run, args.command, confirm, print, write)
+                                expected_output=args.expect_output, host=args.host)
+        return run_command(run, args.command, confirm, print, write, host=args.host)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2

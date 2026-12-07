@@ -13,6 +13,8 @@ Group related changes into a coherent, verified milestone before committing. Use
 - `retrieval.py` reads the bundled `references.json`. Keyword retrieval is the default. The hybrid extra builds a local embedding index from the same corpus. V2 runs independently of the V1 archive.
 - `README.md` covers installation and usage. `docs/project-overview.md` records the product scope and architecture.
 
+Host execution requires an explicit user-selected CLI mode and a separate confirmation for every command. The planner cannot grant host privileges. A request that requires unavailable OS isolation stops before execution.
+
 ## Project memory protocol
 
 1. At the start of every response or execution for this project, read root `CHECKLIST.md` and `PROGRESS.md` in full before analysis, edits or other commands. Use the first unchecked checklist item as the highest pending priority, subject to the user's current request.

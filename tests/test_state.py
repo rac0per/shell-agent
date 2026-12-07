@@ -78,19 +78,17 @@ class StateTests(unittest.TestCase):
 
     def test_cancellation_pending_until_process_termination(self):
         proposal = Proposal(Path(sys.executable), ("-c", "import time; time.sleep(30)"), self.root)
-        communicate = subprocess.Popen.communicate
+        from shell_agent.execution import terminate
         observed = []
 
-        def interrupt(process, *args, **kwargs):
-            if kwargs.get("timeout"):
-                raise KeyboardInterrupt
+        def observe_termination(process):
             observed.append(self.store.history(self.run.session)[0]["phase"])
-            result = communicate(process, *args, **kwargs)
+            terminate(process)
             self.assertIsNotNone(process.returncode)
-            return result
 
         with patch("shell_agent.tasks.propose", return_value=proposal), \
-             patch.object(subprocess.Popen, "communicate", interrupt):
+             patch("shell_agent.execution.drain", side_effect=KeyboardInterrupt), \
+             patch("shell_agent.execution.terminate", observe_termination):
             code = run_command(self.run, ["git", "--version"], lambda _: True,
                                lambda _: None, lambda *_: None)
         self.assertEqual(code, 130)

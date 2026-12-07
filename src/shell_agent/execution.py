@@ -1,9 +1,13 @@
-"""Resolve and execute the supported Git operations without a shell."""
+"""Review commands for restricted or explicitly selected host execution."""
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
+from time import monotonic, sleep
+
+import psutil
 
 
 class Denied(ValueError):
@@ -15,57 +19,167 @@ class Proposal:
     executable: Path | str
     arguments: tuple[str, ...]
     cwd: Path
+    policy: str = "restricted"
+    mode: str = "direct"
+    targets: tuple[str, ...] | None = ()
 
     def details(self):
         return {"executable": str(self.executable), "arguments": self.arguments,
-                "cwd": str(self.cwd), "mode": "direct"}
+                "cwd": str(self.cwd), "mode": self.mode, "policy": self.policy,
+                "targets": self.targets}
 
 
-def propose(command, cwd):
-    if not command:
+def resolve_program(name, cwd):
+    path = Path(name)
+    if os.name == "nt" and path.suffix.lower() in {".cmd", ".bat"}:
+        raise Denied("Windows batch files are unsupported. Choose a native executable or PowerShell script.")
+    if os.name == "nt" and not path.suffix:
+        path = path.with_suffix(".exe")
+    if path.is_absolute() or os.path.dirname(name):
+        candidates = [cwd / path]
+    else:
+        candidates = (Path(d) / path for d in os.get_exec_path()
+                      if Path(d).is_absolute() and Path(d).resolve() != cwd)
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            resolved = candidate.resolve()
+            if os.name == "nt" and resolved.suffix.lower() != ".exe":
+                raise Denied("Expected a native Windows .exe file.")
+            return candidate.absolute()
+    raise FileNotFoundError(f"Executable {name!r} was not found. Check its path or installation.")
+
+
+def propose(command, cwd, *, host=False):
+    if not command or not command[0]:
         raise ValueError("Enter an executable and its arguments.")
-    requested = Proposal(command[0], tuple(command[1:]), cwd)
-    args = requested.arguments
-    if requested.executable == "git" and args[:1] == ("clean",):
+    name, args = command[0], tuple(command[1:])
+    if host:
+        program = resolve_program(name, cwd)
+        shell = program.stem.lower()
+        if shell == "cmd":
+            raise Denied("CMD and Windows batch execution are unsupported.")
+        mode = "shell" if shell in {"bash", "zsh", "powershell", "pwsh", "sh", "dash"} else "direct"
+        return Proposal(program, args, cwd, "host", mode, None)
+    requested = Proposal(name, args, cwd)
+    if name == "git" and args[:1] == ("clean",):
         raise Denied("Denied: deleting untracked files is outside the approved operations.")
-    if requested.executable == "git" and args[:1] == ("status",) and all(arg in {
+    if name == "git" and args[:1] == ("status",) and all(arg in {
         "--short", "-s", "--branch", "-b", "--porcelain", "--porcelain=v1",
         "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"
     } for arg in args[1:]):
         args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", *args[1:])
-    elif requested.executable != "git" or args != ("--version",):
+    elif name != "git" or args != ("--version",):
         raise ValueError("Requested command: " + json.dumps(requested.details()) +
                          "\nUnsupported by local execution policy. No process started.")
-    name = "git.exe" if os.name == "nt" else "git"
-    for directory in os.get_exec_path():
-        path = Path(directory)
-        if not path.is_absolute() or path.resolve() == cwd:
-            continue
-        candidate = path / name
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return Proposal(candidate.resolve(), args, cwd)
-    raise FileNotFoundError("Git was not found in an absolute PATH directory.")
+    return Proposal(resolve_program("git", cwd), args, cwd)
+
+
+OUTPUT_LIMIT = 65536
+TIMEOUT = 10
+
+
+@dataclass
+class ProcessResult:
+    returncode: int
+    stdout: bytes
+    stderr: bytes
+    elapsed: float
+    truncated: bool
+
+
+def available(stream):
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+        size = wintypes.DWORD()
+        ok = ctypes.windll.kernel32.PeekNamedPipe(
+            wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())), None, 0, None, ctypes.byref(size), None)
+        if not ok:
+            error = ctypes.windll.kernel32.GetLastError()
+            if error in (109, 232):
+                return 0
+            raise ctypes.WinError(error)
+        return size.value
+    import array
+    import fcntl
+    import termios
+    size = array.array("i", [0])
+    fcntl.ioctl(stream.fileno(), termios.FIONREAD, size, True)
+    return size[0]
+
+
+def drain(stream, buffer):
+    size = min(available(stream), 65536)
+    if not size:
+        return False
+    data = os.read(stream.fileno(), size)
+    remaining = OUTPUT_LIMIT - len(buffer)
+    buffer.extend(data[:remaining])
+    return len(data) > remaining
+
+
+def terminate(process):
+    if os.name != "nt":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    else:
+        children = []
+        try:
+            parent = psutil.Process(process.pid)
+            children = parent.children(recursive=True)
+            parent.kill()
+        except psutil.NoSuchProcess:
+            pass
+        for child in children:
+            try:
+                child.kill()
+            except psutil.NoSuchProcess:
+                pass
+        psutil.wait_procs(children, timeout=2)
+    process.wait()
 
 
 def execute(proposal, run):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="",
-               GIT_TERMINAL_PROMPT="0")
-    if "status" in proposal.arguments:
+    if proposal.policy == "host":
+        env["PATH"] = os.environ.get("PATH", os.defpath)
+    else:
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="",
+                   GIT_TERMINAL_PROMPT="0")
+    if proposal.policy == "restricted" and "status" in proposal.arguments:
         config = subprocess.run([proposal.executable, "config", "--get-regexp", r"^filter\..*\.(clean|process)$"],
                                 cwd=proposal.cwd, env=env, stdin=subprocess.DEVNULL,
-                                capture_output=True, timeout=10)
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         if config.returncode != 1:
             raise Denied("Cannot inspect status with external Git filters or unreadable configuration.")
+    started = monotonic()
+    stdout, stderr = bytearray(), bytearray()
+    truncated = False
+    event = "exited"
     with subprocess.Popen([proposal.executable, *proposal.arguments], cwd=proposal.cwd, env=env,
+                          start_new_session=os.name != "nt", bufsize=0,
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         try:
-            stdout, stderr = process.communicate(timeout=10)
+            while process.poll() is None:
+                truncated |= drain(process.stdout, stdout)
+                truncated |= drain(process.stderr, stderr)
+                if monotonic() - started >= TIMEOUT:
+                    raise subprocess.TimeoutExpired(process.args, TIMEOUT)
+                sleep(0.005)
         except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
             run.transition("running", "cancelling", "termination_requested")
-            process.kill()
-            stdout, stderr = process.communicate()
-            timed_out = isinstance(error, subprocess.TimeoutExpired)
-            phase = "timed_out" if timed_out else "cancelled"
-            return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr), phase
-        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr), "exited"
+            terminate(process)
+            event = "timed_out" if isinstance(error, subprocess.TimeoutExpired) else "cancelled"
+        # Read only bytes queued at exit. A descendant may still own the pipe.
+        for stream, buffer in ((process.stdout, stdout), (process.stderr, stderr)):
+            queued = available(stream)
+            while queued:
+                data = os.read(stream.fileno(), min(queued, 65536))
+                remaining = OUTPUT_LIMIT - len(buffer)
+                buffer.extend(data[:remaining])
+                truncated |= len(data) > remaining
+                queued -= len(data)
+    return ProcessResult(process.returncode, bytes(stdout), bytes(stderr), monotonic() - started, truncated), event

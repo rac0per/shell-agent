@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The CLI supports two directly approved commands (`git --version` and `git status`), local TCP listener inspection and JSON export. DeepSeek handles English and Chinese natural-language requests. General shell execution, OS sandboxing, and the desktop app are planned.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. OS sandboxing and the desktop app remain planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -30,13 +30,36 @@ shell-agent listeners --export report.json
 
 `shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model can propose a command for the current OS or select a built-in operation. The local application validates the proposal and asks for approval when execution is supported. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
 
+## Running other programs
+
+Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode. Use `--require-isolation` when file or network restrictions are mandatory. Both platforms currently stop before planning or launch in that mode.
+
+```sh
+shell-agent run --host python --version
+shell-agent task --host "Show the installed Python version"
+```
+
+For shell syntax, name the interpreter and pass the script as one argument. These examples use the quoting rules of the respective calling terminal.
+
+```powershell
+shell-agent run --host powershell -NoProfile -NonInteractive -Command 'Get-Date -Format yyyy-MM-dd'
+```
+
+```bash
+shell-agent run --host bash -c 'printf "%s\n" "$((6 * 7))"'
+```
+
+The verified shells are Windows PowerShell on Windows and Bash on Linux. The CLI never substitutes an interpreter. Windows native launches require an executable ending in `.exe`. Direct `.cmd`, `.bat` and CMD interpreter proposals are rejected. These entry-point rules do not confine a host process. The target list is unknown for arbitrary programs and scripts. A listener report export shows its exact destination separately.
+
+The executor closes stdin, retains up to 64 KiB each of stdout and stderr, reports truncation, exit code and elapsed time, and excludes provider credentials from the child environment. On timeout (10 seconds) or cancellation, Linux signals the launched process group. Windows terminates the parent and descendants found at cancellation time. Detached processes, descendants of already-exited parents, and processes created during the Windows enumeration race are outside the termination guarantee. Normal completion does not wait for background jobs.
+
 ## Stepwise tasks
 
 For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
 
 Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.
 
-Subsequent planning calls receive the observed exit status, bounded output, and any verified report filename from this task. The CLI labels the model's final text as a planner summary. Git checks and local TCP listener reports are the supported operations.
+Subsequent planning calls receive the observed exit status, bounded output, and any verified report filename from this task. The CLI labels the model's final text as a planner summary. The default policy covers Git checks and local TCP listener reports. For a general host command with a known result, combine `--host --stepwise` with `--expect-output`.
 
 Git operations require exit code 0. A version check also requires a Git version line. A successful status query may return no rows. A successful TCP snapshot may likewise contain no listeners. Export verifies the staged JSON against the snapshot before publishing the file. A failed check stops the task before requesting another step.
 

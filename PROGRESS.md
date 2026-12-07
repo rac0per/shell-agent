@@ -1,6 +1,12 @@
 # Progress
 
-Current phase: generated and directly entered commands share local review. Extending the execution policy beyond reviewed Git commands is next. [CHECKLIST.md](CHECKLIST.md#current-priority) owns the task order and acceptance criteria.
+Current phase: the pre-desktop execution priority and Section 2 are implemented. [CHECKLIST.md](CHECKLIST.md) owns the remaining acceptance criteria.
+
+## 2026-12-07 | Cross-platform reviewed execution
+
+- `src/shell_agent/__main__.py`, `planner.py`, `tasks.py` and `execution.py` implement explicit per-invocation host access, exact argument review and bounded process results. Requests requiring unavailable isolation stop before command launch. Windows batch entry points are unsupported.
+- `tests/test_host_execution.py` exercises native programs, independent shell scripts, decline, literal arguments, timeout with a child, output truncation and planner permissions. The subprocess fixtures in `tests/test_planner.py` and `tests/test_state.py` now inject cancellation at the output-read boundary. An intermediate run loaded the old fixture signature; the updated fixture forwards the policy keyword.
+- Windows PowerShell 5.1 and Debian 12 Bash 5.2 completed the shell workflow. Live DeepSeek on Windows proposed Python version inspection; approval was restricted to the expected executable and exact arguments. The process returned Python 3.13.15 and exit code 0. Final full suite: 34/34 on Windows and 34/34 on Debian 12 as UID 65534 in Docker.
 
 ## 2026-12-06 | Review identity
 

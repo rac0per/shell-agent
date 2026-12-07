@@ -28,6 +28,7 @@ class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["command", "git_version", "git_status", "listeners", "clarify", "complete", "unsupported"]
     argv: list[str] | None = None
+    requires_isolation: bool = False
     filename: str | None = None
     message: str | None = None
     criteria: CompletionCriteria | None = None
@@ -68,6 +69,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "and each literal argument separately. Use command for Git status with options; git_status is only "
         "for plain git status. Only command accepts argv. For command, leave message and filename null. "
         "For shell syntax, name the platform interpreter and pass the script as its argument. "
+        "Set requires_isolation to true when the request requires enforced file or network restrictions. "
         "Local policy determines whether the command can run. Return unsupported for tasks you cannot propose. "
         "For unsupported, set filename, message, and criteria to null. "
         "Complete is reserved for proposals based on observed step results. "

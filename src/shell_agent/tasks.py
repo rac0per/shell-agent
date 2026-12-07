@@ -5,7 +5,7 @@ import subprocess
 
 import psutil
 
-from .execution import Denied, execute, propose
+from .execution import OUTPUT_LIMIT, Denied, execute, propose
 from .listeners import export_report, snapshot
 
 
@@ -17,18 +17,25 @@ def review(run, operation, details, prompt, confirm):
     return run.decide(spec, confirm(prompt))
 
 
-def run_command(run, command, confirm, show, write, *, observed=None):
-    op = "git_status" if command[:2] == ["git", "status"] else "git_version"
+def run_command(run, command, confirm, show, write, *, observed=None, host=False):
+    op = "command"
+    if command == ["git", "--version"]:
+        op = "git_version"
+    elif command[:2] == ["git", "status"]:
+        op = "git_status"
     try:
-        proposal = propose(command, run.workspace)
+        proposal = propose(command, run.workspace, host=host)
     except (ValueError, FileNotFoundError) as error:
         event = "denied" if isinstance(error, Denied) else "unsupported"
         run.transition("planning", event, event, done=True)
         show(str(error))
         return 2
     show(json.dumps(proposal.details(), indent=2))
-    show("Expected effect: " + ("inspect repository status." if op == "git_status"
-                                else "display the installed Git version."))
+    if host:
+        show("Host access: this command can read and change files and use the network as your account.")
+    else:
+        show("Expected effect: " + ("inspect repository status." if op == "git_status"
+                                    else "display the installed Git version."))
     if not review(run, op, proposal.details(), "Run once? [y/N] ", confirm):
         show("Cancelled.")
         return 1
@@ -60,9 +67,13 @@ def run_command(run, command, confirm, show, write, *, observed=None):
             "operation": op, "exit_code": result.returncode, "verification": verification,
             "stdout": result.stdout[:4096].decode(errors="replace"),
             "stderr": result.stderr[:4096].decode(errors="replace"),
-            "output_truncated": max(len(result.stdout), len(result.stderr)) > 4096,
+            "elapsed_seconds": result.elapsed,
+            "output_truncated": result.truncated or max(len(result.stdout), len(result.stderr)) > 4096,
         })
     write(result.stdout, result.stderr)
+    show(f"Exit {result.returncode} | {event} | {result.elapsed:.3f}s")
+    if result.truncated:
+        show(f"Output truncated to {OUTPUT_LIMIT} bytes per stream.")
     if audit_event == "verification_failed":
         show("Git exited successfully but did not report a version.")
     return {"cancelled": 130, "timed_out": 124}.get(event, status)
@@ -133,7 +144,7 @@ def missing_results(criteria, observed):
 
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
-                 expected_report=None, expected_output=None):
+                 expected_report=None, expected_output=None, host=False):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -159,10 +170,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
             return 2
+        if plan.requires_isolation:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("Required file or network isolation is unavailable. No process started.")
+            return 2
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
-                              criteria=criteria)
+                              criteria=criteria, host=host)
         if infer_criteria and criteria is None:
             criteria = plan.criteria
             if criteria is None or (criteria.report is not None and not report_filename_valid(criteria.report)):
@@ -174,7 +189,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             break
         step = run.state.start(run.workspace, session_id=run.session)
         show(f"Step {index + 1} | Run {step.id}")
-        code = apply_plan(step, plan, confirm, show, write, observed=observed)
+        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host)
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
@@ -188,7 +203,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
 
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               expected_report=None, expected_output=None, criteria=None):
+               expected_report=None, expected_output=None, criteria=None, host=False):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -230,6 +245,6 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
     if plan.operation == "listeners":
         return listeners(run, plan.filename, confirm, show, observed=observed)
     if plan.operation == "command":
-        return run_command(run, plan.argv, confirm, show, write, observed=observed)
+        return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed)

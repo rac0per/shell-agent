@@ -13,6 +13,7 @@ from openai import OpenAI
 from deepseek_fixture import deepseek_http_fixture
 
 from shell_agent.planner import TaskPlan, plan_task
+from shell_agent.execution import ProcessResult
 from shell_agent.tasks import has_verified_report, natural_task, run_command
 
 
@@ -292,31 +293,26 @@ plans = [
     TaskPlan(operation="listeners", filename="must-not-exist.json"),
 ]
 
-def fixture_proposal(command, cwd):
+def fixture_proposal(command, cwd, *, host=False):
     if command == ["git", "status"]:
         return Proposal(Path(sys.executable),
                         ("-c", "from pathlib import Path; import time; "
                          "print('partial output', flush=True); Path('child-ready').touch(); time.sleep(60)"),
                         cwd)
-    return propose(command, cwd)
+    return propose(command, cwd, host=host)
 
 mode = sys.argv[1]
-communicate = subprocess.Popen.communicate
+from shell_agent.execution import drain
 
-def fixture_communicate(process, *args, **kwargs):
-    if mode == "cancelled" and Path(process.args[0]) == Path(sys.executable) and kwargs.get("timeout"):
-        deadline = monotonic() + 5
-        while not Path("child-ready").exists():
-            if process.poll() is not None or monotonic() >= deadline:
-                raise AssertionError("Cancellation fixture did not become ready")
-            sleep(0.01)
+def fixture_drain(stream, buffer):
+    if mode == "cancelled" and Path("child-ready").exists():
         signal.raise_signal(signal.SIGINT)
-    return communicate(process, *args, **kwargs)
+    return drain(stream, buffer)
 
 sys.argv = ["shell-agent", "task", "--stepwise", "Check interruption before export."]
 with patch("shell_agent.planner.plan_task", side_effect=plans) as planner, patch(
     "shell_agent.tasks.propose", side_effect=fixture_proposal
-), patch.object(subprocess.Popen, "communicate", fixture_communicate):
+), patch("shell_agent.execution.drain", fixture_drain):
     code = main()
     if planner.call_count != 2:
         raise AssertionError(f"Unexpected number of planner calls: {planner.call_count}")
@@ -381,7 +377,7 @@ raise SystemExit(code)
             with self.subTest(command=command):
                 run = Mock()
                 observed = []
-                result = subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
+                result = ProcessResult(0, b"", b"", 0.01, False)
                 proposal = Mock()
                 proposal.details.return_value = {}
                 with patch("shell_agent.tasks.propose", return_value=proposal), patch(

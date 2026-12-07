@@ -25,7 +25,7 @@ The [current priority](../CHECKLIST.md#current-priority) lists the next acceptan
 
 ## Current State
 
-- V2 development is on `main`. The CLI supports approved Git checks, DeepSeek planning for bilingual requests, reference retrieval, and local TCP listener inspection with separately approved JSON export. General shell execution, OS isolation, and the desktop app remain planned.
+- V2 development is on `main`. The CLI supports approved Git checks, DeepSeek planning for bilingual requests, reference retrieval, and local TCP listener inspection with separately approved JSON export. Explicit host-mode execution supports installed programs and named interpreters on Windows and Linux. OS isolation and the desktop app remain planned.
 - The `v1-archive` branch preserves the V1 code, thesis, documentation, and 46 commits through `bb35a7c`. The original checkout also has an ignored local archive at `archive/v1/`, including its local edits.
 - New project content uses English. When useful V1 code moves into V2, migrate the relevant tests with it and adapt both to the new interfaces.
 - The [implementation checklist](../CHECKLIST.md) tracks work that is complete, acceptance criteria, and decisions that are still open.

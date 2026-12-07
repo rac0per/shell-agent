@@ -1,6 +1,10 @@
 # Progress
 
-Current phase: the pre-desktop execution priority and Section 2 are implemented. [CHECKLIST.md](CHECKLIST.md) owns the remaining acceptance criteria.
+Current phase: cross-platform execution is verified. The next work is execution-history privacy, shared review decisions, and cross-platform policy acceptance before desktop integration. [CHECKLIST.md](CHECKLIST.md) owns the task order.
+
+## 2026-12-07 | Next milestone plan
+
+- Updated `CHECKLIST.md` after reviewing `src/shell_agent/state.py`, `tasks.py` and `execution.py`. Pending and decided approvals currently persist the serialized command, and run history persists process output. The first implementation task separates live review data from durable audit records while preserving exact approval binding and stepwise feedback.
 
 ## 2026-12-07 | Cross-platform reviewed execution
 

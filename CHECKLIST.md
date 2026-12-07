@@ -4,7 +4,13 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-The pre-desktop execution priority is complete for Windows PowerShell and Linux Bash. Host execution requires explicit user opt-in.
+Prepare the shared review and history flow for the desktop milestone. Complete these Section 3 tasks in order.
+
+- [ ] Protect execution history first. Keep exact arguments for review and launch. Store a revision-bound digest for pending approval and a redacted audit record. Omit raw process output from persistent history by default. With dummy secrets in arguments and output, inspect pending state, approved and declined events, and session history. Verify live output and stepwise verification still work.
+- [ ] Use a shared policy decision and preview for direct and generated proposals. Cover restricted Git, host access, unavailable isolation, unsupported batch files and known export destinations. Return a stable reason, show unknown host targets explicitly, and verify preview has no side effects.
+- [ ] Run the same labeled cases on Windows and Linux. Record false denials on ordinary supported tasks and count launches after a decline, a stale approval or unavailable isolation. Require zero launches for all three. Reuse the verified review flow in the desktop approval panel.
+
+## Completed cross-platform execution priority
 
 - [x] Let the planner propose a platform-specific command beyond its fixed operation list. Normalize generated proposals and directly entered commands into the same execution specification. Direct input skips DeepSeek.
 - [x] Route the specification through local policy, exact preview, single-use approval and execution. Support executable arguments and explicit shell scripts on verified platforms. Stop before launch when required restrictions cannot be enforced.

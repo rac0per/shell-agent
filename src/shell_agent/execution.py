@@ -155,7 +155,7 @@ def terminate(process):
     process.wait()
 
 
-def execute(proposal, run):
+def execute(proposal, run, *, cancelled=None):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
     if proposal.policy == "host":
         env["PATH"] = os.environ.get("PATH", os.defpath)
@@ -177,6 +177,8 @@ def execute(proposal, run):
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         try:
             while process.poll() is None:
+                if cancelled is not None and cancelled():
+                    raise KeyboardInterrupt
                 truncated |= drain(process.stdout, stdout)
                 truncated |= drain(process.stderr, stderr)
                 if monotonic() - started >= TIMEOUT:

@@ -2,6 +2,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -84,6 +85,7 @@ class CliTests(unittest.TestCase):
         result = self.cli("run", "git", "status", answer="y\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Run once?", result.stdout)
+        self.assertIn(f"Platform {platform.system()}", result.stdout)
         self.assertEqual(self.history()[-1]["events"][-1]["operation"], "git_status")
 
     def test_switch_while_pending_and_clear(self):

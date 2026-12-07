@@ -2,6 +2,7 @@ import argparse
 from importlib.metadata import version
 import json
 from pathlib import Path
+import platform
 import sys
 
 from .state import State
@@ -13,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(prog="shell-agent", description="Review and run a local command.")
     parser.add_argument("--version", action="version", version=version("shell-agent"))
     commands = parser.add_subparsers(dest="mode")
+    commands.add_parser("desktop", help="Open the desktop command review interface")
     conversation = commands.add_parser("chat", help="Ask questions and follow up in the current session")
     retrieval = conversation.add_mutually_exclusive_group()
     retrieval.add_argument("--hybrid", action="store_true", help="Use local embeddings and keyword ranking")
@@ -51,6 +53,16 @@ def main():
     if args.mode == "task" and args.expect_output is not None:
         if not args.stepwise or not args.expect_output.strip():
             task.error("--expect-output requires --stepwise and non-blank text")
+    if args.mode == "desktop":
+        try:
+            from .desktop import main as desktop_main
+        except ModuleNotFoundError as error:
+            if error.name not in {"tkinter", "_tkinter"}:
+                raise
+            print("Desktop needs Python Tcl/Tk support. Install the Tkinter package for your Python distribution.",
+                  file=sys.stderr)
+            return 2
+        return desktop_main()
     state = State()
     try:
         if args.mode == "chat":
@@ -65,7 +77,8 @@ def main():
                 print(state.manage(args.action, getattr(args, "title", None) or getattr(args, "id", None)))
             return 0
         run = state.start(Path.cwd())
-        print(f"Session {run.session} | Run {run.id} | Workspace {run.workspace}", flush=True)
+        print(f"Session {run.session} | Run {run.id} | Workspace {run.workspace} | "
+              f"Platform {platform.system()}", flush=True)
         if args.mode in {"run", "task"} and args.require_isolation:
             run.transition("planning", "unsupported", "isolation_unavailable", done=True)
             print("Required file or network isolation is unavailable. No process started.", file=sys.stderr)

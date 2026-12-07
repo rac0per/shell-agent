@@ -1,6 +1,12 @@
 # Progress
 
-Current phase: the hosted CLI matrix passes after the Windows fixture fixes. Desktop integration and OS-level isolation remain open.
+Current phase: direct-command desktop review is implemented. Desktop natural-language and stepwise tasks are next in Section 5. OS-level isolation remains open.
+
+## 2026-12-07 | Desktop direct-command review
+
+- `src/shell_agent/desktop.py` adds a Tkinter window for session selection, reviewed direct commands and run results. The worker uses the shared audit and execution path. Editing an unconfirmed proposal cancels it, and cancellation follows the original run across session switches.
+- `__main__.py` exposes `shell-agent desktop` and adds the target platform to CLI run headers. `tests/test_desktop.py` exercises the real window and subprocesses on Windows and Debian 12 under Xvfb. Both environments were tested with an installed wheel.
+- Full regression passed on Windows and Debian 12 with 40 tests per platform.
 
 ## 2026-12-07 | Hosted CLI failure and checklist audit
 

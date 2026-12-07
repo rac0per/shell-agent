@@ -19,7 +19,7 @@ def review(run, operation, details, prompt, confirm, show):
     return run.decide(spec, confirm(prompt))
 
 
-def run_command(run, command, confirm, show, write, *, observed=None, host=False):
+def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -42,7 +42,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         show("Cancelled.")
         return 1
     try:
-        result, event = execute(proposal, run)
+        result, event = (execute(proposal, run) if cancelled is None
+                         else execute(proposal, run, cancelled=cancelled))
     except (OSError, Denied, subprocess.TimeoutExpired) as error:
         run.transition("running", "failed", "launch_failed", op, done=True)
         show(str(error))

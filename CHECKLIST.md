@@ -106,12 +106,13 @@ Work through these milestones in order. The numbered sections below track detail
 ## 5. CLI and Desktop App
 
 - [x] Expose session controls, task commands, and the active session and workspace in the CLI.
-- [ ] Include the target platform in the CLI run header.
+- [x] Include the target platform in the CLI run header.
 - [x] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
-- [ ] Select a desktop toolkit after checking packaging and native process integration on Windows and Linux.
-- [ ] Build the initial desktop view with a session list, task timeline, and approval panel, backed by the same engine and verified approval flow as the CLI.
-- [ ] Verify that editing a proposal resets approval and that switching away from a running task does not move its output to another session.
-- [ ] Make an active process cancellable and show the eventual result in the originating task.
+- [x] Select Tkinter after checking package installation, command review and native process integration on Windows and Linux.
+- [x] Build the initial desktop view for direct commands with a session list, run timeline and approval panel backed by the CLI engine.
+- [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
+- [x] Make an active desktop command cancellable and show the eventual result in the originating run.
+- [ ] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 
 ## 6. Reference Workflows and RAG
 

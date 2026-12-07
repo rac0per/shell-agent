@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. OS sandboxing and the desktop app remain planned.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The desktop interface supports direct command review. OS sandboxing remains planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -31,6 +31,8 @@ shell-agent listeners --export report.json
 `shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model can propose a command for the current OS or select a built-in operation. The local application validates the proposal and asks for approval when execution is supported. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
 
 ## Running other programs
+
+Run `shell-agent desktop` from the intended workspace to open the direct-command interface. Enter the executable and a JSON argument list, then select **Review command**. The initial fields show a Git status example. Session history and approval rules are shared with the CLI. The interface needs a graphical session and Python with Tcl/Tk support. Natural-language and stepwise tasks are available through the CLI.
 
 Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode. Use `--require-isolation` when file or network restrictions are mandatory. Both platforms currently stop before planning or launch in that mode.
 

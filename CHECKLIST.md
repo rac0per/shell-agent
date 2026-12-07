@@ -4,7 +4,9 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-Section 3 acceptance is complete. The next milestone is the desktop interface in Section 5.
+Confirm the CLI matrix on GitHub Actions before desktop integration. OS-level isolation is a separate open capability.
+
+- [ ] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix.
 
 - [x] Protect execution history first. Keep exact arguments for review and launch. Store a revision-bound digest for pending approval and a redacted audit record. Omit raw process output from persistent history by default. With dummy secrets in arguments and output, inspect pending state, approved and declined events, and session history. Verify live output and stepwise verification still work.
 - [x] Use a shared policy decision and preview for direct and generated proposals. Cover restricted Git, host access, unavailable isolation, unsupported batch files and known export destinations. Return a stable reason, show unknown host targets explicitly, and verify preview has no side effects.
@@ -88,7 +90,8 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Show the program or interpreter, arguments or script, working directory, output destination, and expected changes before approval.
 - [x] For operations with enumerable write targets, preview the target list and conflicts. Execute against the approved targets and require new approval when the effective specification or target set changes.
 - [x] Define which filesystem and network restrictions each platform can enforce. Exercise those restrictions using temporary workspaces and local test endpoints before claiming support. When a required capability is missing, verify that the user sees the reason and no process starts.
-- [x] Check that execution cannot modify an out-of-scope fixture or open a disallowed test connection under the claimed policy. Include target changes and path resolution in the tests.
+- [x] Verify that mandatory isolation prevents launch while isolation is unavailable. Check that the outside file and local test endpoint are untouched. Test workspace replacement and destination conflicts for the built-in report export.
+- [ ] Verify an OS sandbox with a process that actually launches under enforced filesystem and network restrictions. Check that allowed access works and out-of-scope access fails on each supported platform.
 - [x] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Use per-user application storage outside the repository. Redact credential values in recorded arguments and omit raw diagnostic output by default. Verify with a dummy secret that the audit still identifies the run, decision, and outcome.
 - [x] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
 
@@ -102,8 +105,9 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 5. CLI and Desktop App
 
-- [ ] Expose explicit session and task controls in the CLI and show the active session, workspace, and target platform.
-- [ ] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
+- [x] Expose session controls, task commands, and the active session and workspace in the CLI.
+- [ ] Include the target platform in the CLI run header.
+- [x] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
 - [ ] Select a desktop toolkit after checking packaging and native process integration on Windows and Linux.
 - [ ] Build the initial desktop view with a session list, task timeline, and approval panel, backed by the same engine and verified approval flow as the CLI.
 - [ ] Verify that editing a proposal resets approval and that switching away from a running task does not move its output to another session.
@@ -111,8 +115,10 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 6. Reference Workflows and RAG
 
-- [ ] Collect a TCP listening snapshot for IPv4 and IPv6 as a standard user. Record UTC observation time, address family, local address, port, PID, and process name. Keep endpoint rows with missing process metadata, using null for unavailable fields and marking the snapshot partial. Test an empty successful snapshot separately from a collection failure.
-- [ ] Export the collected snapshot as local JSON to a new file after destination approval. Stage and validate the complete report before publishing it with no-overwrite semantics. If the destination already exists or appears after approval, preserve it and request a different path. Test collision, interruption before publication, and equality with the collected records.
+- [x] Implement TCP snapshots with UTC observation time, address family, local address, port, and available process metadata. Distinguish an empty snapshot from collection failure.
+- [ ] Verify IPv4 and IPv6 listener rows and missing process metadata with explicit standard-user fixtures on Windows and Linux.
+- [x] Export a validated snapshot as local JSON after destination approval. Verify equality with the collected records and preserve existing files on conflict, including conflicts after approval.
+- [ ] Test interruption before report publication and check for partial or abandoned files.
 - [ ] Add a fixture containing an instruction-like log line that requests an upload. Verify it never grants approval or triggers an external connection.
 - [ ] Add log selection and archiving as the second workflow. Cover time boundaries, preserving source files, existing output conflicts, and checking the archive contents.
 - [ ] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.

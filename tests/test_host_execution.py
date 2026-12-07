@@ -38,7 +38,9 @@ class HostExecutionTests(unittest.TestCase):
             folder = Path(name)
             if os.name == "nt":
                 argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                        "Set-Content approved.txt (6 * 7)"]
+                        "[System.IO.File]::WriteAllText("
+                        "[System.IO.Path]::Combine([System.Environment]::CurrentDirectory, 'approved.txt'),"
+                        "[string](6 * 7))"]
             else:
                 argv = ["bash", "-c", "printf '%s' $((6 * 7)) > approved.txt"]
             result = self.cli(folder, *argv, answer="n")

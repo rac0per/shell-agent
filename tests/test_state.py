@@ -73,7 +73,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual((event, result.returncode), ("exited", 7))
         received, cwd, stdin, key = json.loads(result.stdout)
         self.assertEqual(received, list(args))
-        self.assertEqual(Path(cwd), self.root.resolve())
+        self.assertTrue(Path(cwd).samefile(self.root))
         self.assertEqual((stdin, key), ("", None))
 
     def test_cancellation_pending_until_process_termination(self):

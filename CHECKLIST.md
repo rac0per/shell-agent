@@ -112,6 +112,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Build the initial desktop view for direct commands with a session list, run timeline and approval panel backed by the CLI engine.
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
+- [x] Add desktop conversation using the shared DeepSeek chat and session history. Verify a follow-up, session separation and explicit local review of a generated command.
 - [ ] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 
 ## 6. Reference Workflows and RAG

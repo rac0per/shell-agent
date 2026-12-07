@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The desktop interface supports direct command review. OS sandboxing remains planned.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The desktop interface supports conversation and direct command review. OS sandboxing remains planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -32,7 +32,12 @@ shell-agent listeners --export report.json
 
 ## Running other programs
 
-Run `shell-agent desktop` from the intended workspace to open the direct-command interface. Enter the executable and a JSON argument list, then select **Review command**. The initial fields show a Git status example. Session history and approval rules are shared with the CLI. The interface needs a graphical session and Python with Tcl/Tk support. Natural-language and stepwise tasks are available through the CLI.
+Run `shell-agent desktop` from the intended workspace. The interface needs a graphical session and Python with Tcl/Tk support.
+
+- **Chat** uses the same DeepSeek configuration, recent session history and default reference retrieval as `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. When the reply includes a command preview, **Review latest command** sends it to local review. Supported Git commands require approval before launch.
+- **Commands** lets you enter an executable and a JSON argument list. The initial fields show a Git status example. Direct commands work without a model key.
+
+One task or chat request can be active at a time in the desktop window. Natural-language task execution and stepwise planning are available through the CLI.
 
 Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode. Use `--require-isolation` when file or network restrictions are mandatory. Both platforms currently stop before planning or launch in that mode.
 

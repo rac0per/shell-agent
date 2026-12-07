@@ -1,6 +1,12 @@
 # Progress
 
-Current phase: direct-command desktop review is implemented. Desktop natural-language and stepwise tasks are next in Section 5. OS-level isolation remains open.
+Current phase: desktop conversation and direct-command review are implemented. Desktop natural-language task execution and stepwise tasks remain in Section 5. OS-level isolation remains open.
+
+## 2026-12-07 | Desktop conversation
+
+- `desktop.py` adds a Chat tab with per-session transcripts and a button that sends a generated preview to the existing restricted command review. `chat.py` and `state.py` share message assembly, default retrieval and SQLite history between CLI and desktop.
+- A live DeepSeek test on Windows confirmed a Chinese follow-up could recall its previous turn. The desktop regression covers separate session histories and confirms that a generated Git preview launches only after explicit review and approval.
+- Full regression passed on Windows and Debian 12 under Xvfb with 40 tests per platform.
 
 ## 2026-12-07 | Desktop direct-command review
 

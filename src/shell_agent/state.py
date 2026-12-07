@@ -132,6 +132,12 @@ class State:
             self.db.execute("INSERT INTO step_numbers VALUES(?,?,?)", (run.id, task_id or run.id, step))
             return run
 
+    def chat_turns(self, sid):
+        return self.db.execute(
+            "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
+            (sid,),
+        ).fetchall()
+
     def history(self, sid):
         rows = self.db.execute("""SELECT r.id,workspace,phase,pending,
             COALESCE(n.task_id,r.id) AS task_id,COALESCE(n.step,1) AS step

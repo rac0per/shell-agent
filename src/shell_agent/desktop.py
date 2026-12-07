@@ -1,5 +1,6 @@
-"""Desktop interface for reviewing and running a local command."""
+"""Desktop chat and local command review."""
 import json
+import os
 from pathlib import Path
 import platform
 from queue import Empty, Queue
@@ -26,6 +27,9 @@ class Desktop:
         self.review_open = False
         self.run_id = None
         self.live = {}
+        self.chat_session = None
+        self.chat_previews = {}
+        self.chat_status = {}
         self.sessions = []
         self.session = state.active()["id"]
 
@@ -45,8 +49,28 @@ class Desktop:
         self.session_list.bind("<<ListboxSelect>>", self.select_session)
         ttk.Button(sidebar, text="New session", command=self.new_session).pack(fill="x")
 
-        ttk.Label(main, text="Command review", font=("TkDefaultFont", 16, "bold")).pack(anchor="w")
         ttk.Label(main, text=f"{platform.system()}  ·  {workspace}", wraplength=580).pack(anchor="w", pady=(3, 12))
+        self.tabs = ttk.Notebook(main)
+        self.tabs.pack(fill="both", expand=True)
+        chat_tab = ttk.Frame(self.tabs, padding=10)
+        command_tab = ttk.Frame(self.tabs, padding=10)
+        self.tabs.add(chat_tab, text="Chat")
+        self.tabs.add(command_tab, text="Commands")
+        self.chat_output = ScrolledText(chat_tab, wrap="word", state="disabled")
+        self.chat_output.pack(fill="both", expand=True)
+        self.chat_notice = ttk.Label(chat_tab, wraplength=540)
+        self.chat_notice.pack(anchor="w", pady=6)
+        chat_controls = ttk.Frame(chat_tab)
+        chat_controls.pack(fill="x")
+        self.question = tk.StringVar()
+        question_entry = ttk.Entry(chat_controls, textvariable=self.question)
+        question_entry.pack(side="left", fill="x", expand=True)
+        question_entry.bind("<Return>", lambda _: self.send_chat())
+        self.send_button = ttk.Button(chat_controls, text="Send", command=self.send_chat)
+        self.send_button.pack(side="left", padx=6)
+        self.review_chat_button = ttk.Button(chat_tab, text="Review latest command", command=self.review_chat)
+        self.review_chat_button.pack(anchor="e", pady=(8, 0))
+        main = command_tab
         self.program = tk.StringVar(value="git")
         self.arguments = tk.StringVar(value='["status", "--short"]')
         self.host = tk.BooleanVar()
@@ -118,12 +142,62 @@ class Desktop:
         except ValueError as error:
             messagebox.showerror("Invalid command", str(error), parent=self.root)
             return
+        self.start_command([program, *args], self.host.get())
+
+    def start_command(self, command, host):
+        self.tabs.select(1)
         self.cancelled.clear()
         self.review_open = True
         self.timeline.selection_remove(*self.timeline.selection())
-        self.worker = Thread(target=self.run, args=(self.session, [program, *args], self.host.get()))
+        self.worker = Thread(target=self.run, args=(self.session, command, host))
         self.worker.start()
         self.refresh()
+
+    def send_chat(self):
+        question = self.question.get().strip()
+        if not question or self.worker is not None:
+            return
+        self.chat_previews.pop(self.session, None)
+        key = os.getenv("DEEPSEEK_API_KEY")
+        if not key:
+            self.chat_status[self.session] = "Set DEEPSEEK_API_KEY before starting the desktop app."
+            self.render_chat()
+            return
+        self.question.set("")
+        self.chat_session = self.session
+        self.chat_status[self.session] = f"You: {question}\nWaiting for DeepSeek…"
+        self.worker = Thread(target=self.run_chat, args=(self.session, key, question))
+        self.worker.start()
+        self.refresh()
+
+    def run_chat(self, session, key, question):
+        from openai import OpenAIError
+        from .chat import ask, chat_client
+
+        state = State()
+        try:
+            run = state.start(self.workspace, session_id=session)
+            try:
+                with chat_client(key) as client:
+                    response, notes = ask(state, session, client, question)
+            except (OpenAIError, ValueError) as error:
+                run.transition("planning", "failed", "chat_failed", done=True)
+                response = None
+                notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
+            else:
+                run.transition("planning", "completed", "chat_closed", done=True)
+                notice = "\n".join(f"Retrieved: {note['title']} ({note['source']})" for note in notes)
+            self.events.put(("chat_reply", (session, response, notice)))
+        finally:
+            state.db.close()
+            self.events.put(("done", None))
+
+    def review_chat(self):
+        from .chat import preview_arguments
+
+        if self.worker is None and self.session in self.chat_previews:
+            command = self.chat_previews.pop(self.session)
+            self.start_command(preview_arguments(command), host=False)
 
     def run(self, session, command, host):
         def show(message):
@@ -174,9 +248,15 @@ class Desktop:
                     self.pending = True
                     if self.cancelled.is_set():
                         self.decide(None)
+                elif event == "chat_reply":
+                    session, response, notice = value
+                    self.chat_status[session] = notice
+                    if response is not None and response.command:
+                        self.chat_previews[session] = response.command
                 else:
                     self.worker.join()
                     self.worker = None
+                    self.chat_session = None
                     self.review_open = False
                 self.refresh()
         except Empty:
@@ -195,8 +275,25 @@ class Desktop:
                 item = self.run_id
             self.timeline.selection_set(item)
         self.submit_button.configure(state="disabled" if self.worker else "normal")
-        self.cancel_button.configure(state="normal" if self.worker else "disabled")
+        self.cancel_button.configure(state="normal" if self.worker and self.chat_session is None else "disabled")
         self.render_output()
+        self.render_chat()
+
+    def render_chat(self):
+        self.chat_output.configure(state="normal")
+        self.chat_output.delete("1.0", "end")
+        for turn in reversed(self.state.chat_turns(self.session)):
+            reply = json.loads(turn["answer"])
+            self.chat_output.insert("end", f"You\n{turn['question']}\n\nShell Agent\n{reply['explanation']}\n")
+            if reply.get("command"):
+                self.chat_output.insert("end", f"Command preview\n{reply['command']}\n")
+            self.chat_output.insert("end", "\n")
+        self.chat_output.configure(state="disabled")
+        self.chat_output.see("end")
+        self.chat_notice.configure(text=self.chat_status.get(self.session, ""))
+        self.send_button.configure(state="disabled" if self.worker else "normal")
+        eligible = self.worker is None and self.session in self.chat_previews
+        self.review_chat_button.configure(state="normal" if eligible else "disabled")
 
     def render_output(self):
         selection = self.timeline.selection()

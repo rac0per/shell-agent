@@ -1,11 +1,12 @@
 # Progress
 
-Current phase: revalidate the hosted CLI matrix after the Windows fixture fixes. Desktop integration and OS-level isolation remain open.
+Current phase: the hosted CLI matrix passes after the Windows fixture fixes. Desktop integration and OS-level isolation remain open.
 
 ## 2026-12-07 | Hosted CLI failure and checklist audit
 
 - GitHub Actions CLI #4 passed on Ubuntu. Windows timed out in the PowerShell write fixture and returned the short-path spelling of the correct working directory. `tests/test_host_execution.py` uses a direct file write in the approved script. `tests/test_state.py` compares directory identity.
 - `CHECKLIST.md` records the hosted matrix verification separately from local regression results. It distinguishes unavailable-isolation rejection from a real sandbox, and marks existing CLI and report behavior separately from their unverified acceptance cases.
+- GitHub Actions CLI #5 passed on Windows and Ubuntu for `e3111d4`.
 
 ## 2026-12-07 | Execution audit and target checks
 

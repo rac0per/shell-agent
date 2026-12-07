@@ -4,9 +4,9 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-Confirm the CLI matrix on GitHub Actions before desktop integration. OS-level isolation is a separate open capability.
+The CLI matrix is verified. Desktop integration is the next milestone. OS-level isolation remains an open capability.
 
-- [ ] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix.
+- [x] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix. [CLI #5](https://github.com/rac0per/shell-agent/actions/runs/47795994289)
 
 - [x] Protect execution history first. Keep exact arguments for review and launch. Store a revision-bound digest for pending approval and a redacted audit record. Omit raw process output from persistent history by default. With dummy secrets in arguments and output, inspect pending state, approved and declined events, and session history. Verify live output and stepwise verification still work.
 - [x] Use a shared policy decision and preview for direct and generated proposals. Cover restricted Git, host access, unavailable isolation, unsupported batch files and known export destinations. Return a stable reason, show unknown host targets explicitly, and verify preview has no side effects.

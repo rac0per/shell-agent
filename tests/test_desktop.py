@@ -139,6 +139,41 @@ class DesktopTests(unittest.TestCase):
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
+    def test_new_session_uses_first_chat_as_its_title(self):
+        ui = self.ui
+        ui.new_session()
+        new_session = ui.session
+        self.assertEqual(ui.session_title.text(), "New session")
+        question = "怎么查看当前 Git 分支？"
+        answer = {"title": "查看 Git 分支", "explanation": "Use git branch --show-current.", "command": None}
+        finish = Event()
+
+        def chunks():
+            if finish.wait(timeout=10):
+                yield chat_chunk(json.dumps(answer))
+                yield chat_chunk(finish_reason="stop")
+
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.return_value = nullcontext(chunks())
+            try:
+                ui.question.setText(question)
+                ui.send_button.click()
+                ui.session_list.setCurrentRow(0)
+            finally:
+                finish.set()
+            self.wait_done()
+        request = create.call_args.kwargs["messages"]
+        self.assertIn("title", request[0]["content"])
+        self.assertEqual(request[-1]["content"], question)
+        self.assertEqual(ui.session, self.original)
+        self.assertEqual(ui.session_title.text(), "Default")
+        ui.session_list.setCurrentRow(2)
+        self.assertEqual(ui.session, new_session)
+        self.assertEqual(ui.session_title.text(), answer["title"])
+        self.assertEqual(self.state.active()["title"], answer["title"])
+        self.assertNotIn("title", json.loads(self.state.chat_turns(new_session)[0]["answer"]))
+
     def test_chat_shows_user_and_streamed_text_before_completion(self):
         ui = self.ui
         start = Event()

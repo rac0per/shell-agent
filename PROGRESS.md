@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Automatic session titles
+
+- `desktop.py` opens a new chat immediately. `state.py` retains the first message of unnamed sessions, and `chat.py` asks DeepSeek for a title in the same reply. The title persists once per session, and the sidebar refresh preserves the selected session. The CLI accepts an optional explicit title.
+- A live Windows DeepSeek response named a new Chinese conversation. Qt regression checks that switching away before completion updates the originating session.
+- Windows regression passed 71 tests with two skips. The focused tests also verified that retries keep the first message and later replies cannot rename the session.
+
 ## 2026-12-09 | Streaming desktop conversation
 
 - `desktop.py` shows sent messages immediately in the transcript and applies incremental reply text to the originating session. `chat.py` streams DeepSeek JSON, displays only decoded explanation text, and saves history or exposes command review after a complete, validated reply. Partial decoding uses Pydantic 2.10 or later.

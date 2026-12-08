@@ -46,7 +46,7 @@ def main():
     for action in ("list", "history", "new", "use", "clear", "delete"):
         cmd = actions.add_parser(action)
         if action == "new":
-            cmd.add_argument("title")
+            cmd.add_argument("title", nargs="?", help="Optional name; otherwise generated from the first chat message")
         elif action in ("use", "delete"):
             cmd.add_argument("id")
     args = parser.parse_args()

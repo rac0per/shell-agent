@@ -42,6 +42,7 @@ class State:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS sessions(
                 id TEXT PRIMARY KEY, title TEXT NOT NULL, active INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS untitled_sessions(session TEXT PRIMARY KEY, first_message TEXT);
             CREATE UNIQUE INDEX IF NOT EXISTS active_session ON sessions(active) WHERE active=1;
             CREATE TABLE IF NOT EXISTS runs(
                 id TEXT PRIMARY KEY, session TEXT NOT NULL, workspace TEXT NOT NULL,
@@ -89,7 +90,9 @@ class State:
     def _new(self, title):
         sid = uuid4().hex
         self.db.execute("UPDATE sessions SET active=0 WHERE active=1")
-        self.db.execute("INSERT INTO sessions VALUES(?,?,1)", (sid, title))
+        self.db.execute("INSERT INTO sessions VALUES(?,?,1)", (sid, title or "New session"))
+        if title is None:
+            self.db.execute("INSERT INTO untitled_sessions(session) VALUES(?)", (sid,))
         return sid
 
     def manage(self, action, value=None):
@@ -110,12 +113,14 @@ class State:
             self.db.execute("UPDATE runs SET context=NULL,pending=NULL WHERE session=?", (sid,))
             self.db.execute("UPDATE events SET details=NULL WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
             self.db.execute("DELETE FROM chat_turns WHERE session=?", (sid,))
+            self.db.execute("UPDATE untitled_sessions SET first_message=NULL WHERE session=?", (sid,))
             self.db.execute("DELETE FROM outputs WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
             if action == "delete":
                 active = self.active()["id"] == sid
                 index = ids.index(sid)
                 ids.pop(index)
                 self.db.execute("DELETE FROM sessions WHERE id=?", (sid,))
+                self.db.execute("DELETE FROM untitled_sessions WHERE session=?", (sid,))
                 if not ids:
                     self._new("Default")
                 elif active:
@@ -137,6 +142,18 @@ class State:
             "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
             (sid,),
         ).fetchall()
+
+    def title_source(self, sid, question):
+        self.db.execute("UPDATE untitled_sessions SET first_message=? WHERE session=? AND first_message IS NULL",
+                        (question, sid))
+        row = self.db.execute("SELECT first_message FROM untitled_sessions WHERE session=?", (sid,)).fetchone()
+        return row["first_message"] if row else None
+
+    def save_chat_turn(self, sid, question, answer, title=None):
+        with self.transaction():
+            self.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (sid, question, answer))
+            if title and self.db.execute("DELETE FROM untitled_sessions WHERE session=?", (sid,)).rowcount:
+                self.db.execute("UPDATE sessions SET title=? WHERE id=?", (title, sid))
 
     def history(self, sid):
         rows = self.db.execute("""SELECT r.id,workspace,phase,pending,

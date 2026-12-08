@@ -12,7 +12,7 @@ from threading import Event, Thread
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -34,8 +34,8 @@ QFrame#sidebar QPushButton { background: #263b59; color: white; border-color: #3
 QMenu#sessionMenu { background: #1c2e49; color: #f2f6ff; border: 1px solid #486385; padding: 4px; }
 QMenu#sessionMenu::item { color: #f2f6ff; padding: 8px 16px; border-radius: 4px; }
 QMenu#sessionMenu::item:selected { background: #365681; color: #ffffff; }
-QMessageBox, QInputDialog { background: #f2f5fa; }
-QMessageBox QLabel, QInputDialog QLabel { color: #172540; }
+QMessageBox { background: #f2f5fa; }
+QMessageBox QLabel { color: #172540; }
 QLabel#brand { font-size: 22px; font-weight: 700; }
 QLabel#title { font-size: 26px; font-weight: 700; }
 QLabel#heading { font-size: 17px; font-weight: 700; }
@@ -167,6 +167,7 @@ class Desktop(QMainWindow):
         content.setContentsMargins(22, 19, 22, 18)
         content.setSpacing(10)
         self.session_title = label("", "title")
+        self.session_title.setTextFormat(Qt.TextFormat.PlainText)
         content.addWidget(self.session_title)
         content.addWidget(label(f"{platform.system()}  ·  {workspace}", "muted"))
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -307,11 +308,11 @@ class Desktop(QMainWindow):
             self.refresh()
 
     def new_session(self):
-        title, accepted = QInputDialog.getText(self, "New session", "Session name")
-        if accepted and title.strip():
-            self.session = self.state.manage("new", title.strip())
-            self.reload_sessions()
-            self.refresh()
+        self.session = self.state.manage("new")
+        self.reload_sessions()
+        self.refresh()
+        self.tabs.setCurrentIndex(0)
+        self.question.setFocus()
 
     def forget_session(self, action):
         sid = self.session
@@ -509,6 +510,8 @@ class Desktop(QMainWindow):
                     self.chat_status[session] = notice
                     if response is not None:
                         self.chat_drafts.pop(session)
+                        if response.title:
+                            self.reload_sessions()
                         if response.command:
                             self.chat_previews[session] = response.command
                     changed_chat |= session == self.session

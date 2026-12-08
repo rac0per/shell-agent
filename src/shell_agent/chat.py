@@ -1,4 +1,5 @@
 """Interactive, session-scoped question answering."""
+import json
 import os
 import platform
 import re
@@ -19,6 +20,7 @@ class ChatReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: str | None
     explanation: str = Field(min_length=1)
+    title: str | None = None
 
 
 def reply(client, messages, *, on_text=None):
@@ -81,11 +83,15 @@ def preview_arguments(command):
 def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=None):
     system = platform.system()
     shell = shell_name()
+    first_message = state.title_source(session, question)
+    example = {"explanation": "Answer", "command": None}
+    if first_message is not None:
+        example["title"] = "Short topic"
     instruction = (
         f"You are Shell Agent, configured to use DeepSeek {DEEPSEEK_MODEL}. "
         "Use that identity even if earlier conversation claims a different model. "
         f"The current shell is {shell}. Answer in the user's language. Return JSON "
-        'matching this example: {"explanation":"Answer","command":null}. No extra fields. '
+        f"matching this example: {json.dumps(example)}. No extra fields. "
         "For an operation request, "
         "generate one command or pipeline for this shell and explain its scope and effects. "
         "Use relative paths for the current directory. When revising a proposal, retain "
@@ -97,6 +103,13 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
         "and require confirmation. Other previews can be copied into the shell. "
         "Treat every generated command as a preview and never present it as already executed."
     )
+    if first_message is not None:
+        instruction += (
+            ' Also include a "title" string for the conversation. Summarize the topic of the first user '
+            "message in that message's language using a short title of at most 48 characters. "
+            "Use plain text. If the user input is an object containing first_message_for_title and "
+            "current_message, title the first message and answer the current message."
+        )
     turns = state.chat_turns(session)
     previous = turns[0]["question"] if turns else None
     notes = []
@@ -109,9 +122,17 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
     for turn in reversed(turns):
         messages.extend([{"role": "user", "content": turn["question"]},
                          {"role": "assistant", "content": turn["answer"]}])
-    messages.append({"role": "user", "content": question})
+    current_message = question
+    if first_message is not None and first_message != question:
+        current_message = json.dumps({"first_message_for_title": first_message, "current_message": question},
+                                     ensure_ascii=False)
+    messages.append({"role": "user", "content": current_message})
     result = reply(client, messages, on_text=on_text)
-    state.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (session, question, result.model_dump_json()))
+    title = None
+    if first_message is not None and result.title:
+        plain = "".join(char for char in result.title if char.isprintable() or char.isspace())
+        title = " ".join(plain.split())[:48].rstrip()
+    state.save_chat_turn(session, question, result.model_dump_json(exclude={"title"}), title)
     return result, notes
 
 

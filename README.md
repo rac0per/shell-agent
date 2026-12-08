@@ -18,6 +18,7 @@ Requires Python 3.10 or later. Set `DEEPSEEK_API_KEY` in the environment before 
 python -m pip install -e .
 python -m shell_agent --help
 shell-agent --version
+shell-agent session new
 shell-agent session new Work
 shell-agent session list
 shell-agent run git status
@@ -148,7 +149,7 @@ Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use 
 
 ## Sessions and history
 
-`session new TITLE` opens a session and prints its ID. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel.
+`session new` opens a session and prints its ID. DeepSeek names it from the first chat message as part of the reply. Pass an explicit name with `session new TITLE` if desired. The desktop **New session** button opens an unnamed chat immediately. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel.
 
 `session history` shows task and step IDs, policy reasons, approval decisions, executable identity and exit results. New execution records contain a revision-bound specification digest and an argument count. Exact arguments, scripts and raw output stay in the live execution flow. Legacy SQLite records may still contain earlier output and arguments until the session is cleared. `session clear` removes stored output, proposal details and planner context, retaining operation names, decisions, timestamps and return codes. `session delete ID` also removes the session from the list. Both actions require its runs to finish. Chat transcripts and older JSONL logs have separate retention.
 

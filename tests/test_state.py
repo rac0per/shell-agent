@@ -22,6 +22,17 @@ class StateTests(unittest.TestCase):
         self.addCleanup(self.store.db.close)
         self.run = self.store.start(self.root)
 
+    def test_automatic_title_keeps_the_first_message_and_is_assigned_once(self):
+        session = self.store.manage("new")
+        self.assertEqual(self.store.active()["title"], "New session")
+        self.assertEqual(self.store.title_source(session, "First question"), "First question")
+        self.assertEqual(self.store.title_source(session, "Retry"), "First question")
+        self.store.save_chat_turn(session, "Retry", "answer", "First topic")
+        self.assertIsNone(self.store.title_source(session, "Follow-up"))
+        self.store.save_chat_turn(session, "Follow-up", "answer", "Different topic")
+        self.assertEqual(self.store.active()["title"], "First topic")
+        self.assertIsNone(self.store.title_source(self.run.session, "Named session question"))
+
     def test_approval_is_bound_to_controller_and_spec_and_consumed(self):
         spec = self.run.review("git_version", {"arguments": ["--version"]})
         with self.assertRaises(ValueError):

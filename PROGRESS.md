@@ -2,6 +2,10 @@
 
 Current phase: Section 5 and the desktop milestone are complete. OS-level isolation and remaining reference workflow verification are open.
 
+## 2026-12-08 | Desktop wheel acceptance
+
+- Installed the built `2.0.0.dev0` wheel with its desktop extra in a new Windows Python 3.13 virtual environment and a clean Debian 12 Python 3.11 container as a standard user. Package version and all three Qt desktop tests passed in both environments. Debian used Xvfb with the XCB plugin. Retrying the Debian package mirror over HTTPS resolved an HTTP download timeout.
+
 ## 2026-12-08 | Session dialog contrast
 
 - `desktop.py` sets the background and label color for session confirmation and name-entry dialogs. Dark mode previously supplied a dark dialog background beneath the app's dark text.

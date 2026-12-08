@@ -131,8 +131,9 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 7. Release and Portfolio Evidence
 
-- [ ] Publish instructions for installing and running the CLI and desktop app on each supported platform.
-- [ ] Verify the release on clean Windows and Linux environments. Document unsupported shells or enforcement capabilities per platform.
+- [x] Document CLI and desktop installation and startup on Windows and Linux in the README.
+- [x] Verify the desktop wheel in a fresh Windows Python environment and a clean Linux environment. Cover conversation, task review, denial and cancellation.
+- [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.
 - [ ] Keep task metrics tied to a named version and commit. Use only verified platform support and measured improvements in resume claims.

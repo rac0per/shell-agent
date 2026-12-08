@@ -2,6 +2,10 @@
 
 Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
 
+## 2026-12-08 | Windows sandbox CI fixture
+
+- GitHub Actions CLI #7 failed in the hard-link snapshot fixture. A Windows 8.3 path reproduced the rejection locally even though the directory handles had the same identity. The fixture now resolves its workspace like `State.start` does. The production directory identity check remains intact.
+
 ## 2026-12-08 | Windows command isolation
 
 - Windows Sandbox was enabled and the updated client provided `wsb.exe`. `windows_sandbox.py` uses one VM per approved command, with networking and redirection disabled. It stages a read-only project copy, skips reparse points and hard-linked files, and exposes a separate result directory.

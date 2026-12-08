@@ -22,7 +22,7 @@ class WindowsSandboxTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows path handles are required.")
     def test_snapshot_skips_files_with_external_hard_links(self):
         with TemporaryDirectory() as name:
-            root = Path(name)
+            root = Path(name).resolve()
             outside = root / "outside.txt"
             outside.write_text("private")
             workspace = root / "project"

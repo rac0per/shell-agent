@@ -26,3 +26,9 @@ Selection includes regular `.log` files directly in the working directory, inclu
 - An existing ZIP is preserved, including when it appears after approval. Choose a fresh filename.
 - If the selected files change after review or while the archive is being written, rerun the task to review the new selection.
 - Declining or cancelling before publication leaves no finished ZIP. Workspace archive publication is unavailable under the selected command isolation profile.
+
+## Planning reference
+
+Use the local archive to package recent whole log files directly in the workspace. A request for the past two days uses a 48-hour lookback. The window uses file modification time. Requests for recursive selection, log tailing or filtering individual log lines need a different workflow.
+
+Check the approved time window and file selection. No matches produce no archive. Changed files require a new review, and output conflicts preserve the existing ZIP. Verify that the requested ZIP was published with the approved entries. Its log contents stay local as data.

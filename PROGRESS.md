@@ -1,6 +1,13 @@
 # Progress
 
-Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
+Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
+
+## 2026-12-08 | Step-aware planner retrieval
+
+- `retrieval.py`, `planner.py`, and `tasks.py` use the objective and current run's pending operations to rank complete planning sections. Source paths appear in task output. A failed rebuild leaves the active in-memory index intact, as verified in `tests/test_retrieval.py`.
+- `scripts/compare_workflow_rag.py` measured 54 live DeepSeek tasks with artifact checks. Verified completions were 16/18 off, 18/18 with the previous retrieval and 18/18 with section-based retrieval. Category hints improved first-place matches from 6/8 to 7/8. See `docs/workflow-rag-comparison.md` for protocol and latency.
+- The exploratory full-guide prompt produced two failures. Dedicated planning sections and clearer multi-step instructions resolved both in the final comparison. Two runs with retrieval off reported success despite missing an artifact.
+- Full regression passed 53 tests on Windows with two skips and 49 on Debian with six skips. Five focused Windows tests passed after simplifying the diagnostics callback.
 
 ## 2026-12-08 | Planner contract and reference evidence
 

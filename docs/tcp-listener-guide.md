@@ -27,3 +27,9 @@ The planner operation is `listeners`. Omit `filename` for terminal-only output. 
 - On Windows, unavailable process metadata is represented by null fields. On Linux, a snapshot from a non-root account is marked partial because endpoint visibility can be limited. On both platforms, `partial` also signals that some process names could not be resolved.
 - Collection and export have separate approvals. Declining export leaves the snapshot visible in the terminal. A destination that already exists is preserved, including when it appears after review. Choose a fresh basename and review it again.
 - A handled interrupt before publication removes the staged report. A report already published remains complete. Host listener inspection is unavailable under the selected command isolation profile.
+
+## Planning reference
+
+Use the local snapshot for questions about TCP ports listening on this computer. A request to inspect a remote host or UDP needs a different workflow. When the user asks for an export, collection and publication are separately reviewed within the same listener step.
+
+An empty listener list can be a successful inspection. Partial results and missing process metadata reflect limited visibility. For a report request, verify the named JSON was published in the current run. Declined exports and destination conflicts produce no new report.

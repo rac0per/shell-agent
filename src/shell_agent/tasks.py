@@ -266,7 +266,8 @@ def verified_reference_step(plan, results):
 
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
-                 expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None):
+                 expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
+                 rag="improved"):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -280,7 +281,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
-                             criteria=criteria, isolated=sandbox is not None)
+                             criteria=criteria, isolated=sandbox is not None, rag=rag, diagnostic=show)
         except ValidationError:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")

@@ -145,6 +145,7 @@ class LogArchiveTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.count("Archive these files?"), 1)
+        self.assertIn("Planning references: docs/log-archive-guide.md", result.stdout)
         self.assertIn("Planner summary: Archive published.", result.stdout)
         self.assertEqual(len(requests), 2)
         self.assertIn("docs/log-archive-guide.md", requests[0]["messages"][0]["content"])

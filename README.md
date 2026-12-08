@@ -104,6 +104,8 @@ The process runs as SYSTEM inside the guest. The VM receives a read-only project
 
 See the [TCP listener guide](docs/tcp-listener-guide.md) and [log archive guide](docs/log-archive-guide.md) for parameters, approvals, and result checks on Windows and Linux.
 
+Task planning retrieves source-linked procedure sections using the overall request and the run's pending operations. The CLI and desktop task output show the source paths under `Planning references`. Retrieved sections remain in the planning request and are separate from conversation history. See the [reference workflow comparison](docs/workflow-rag-comparison.md).
+
 For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
 
 Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.

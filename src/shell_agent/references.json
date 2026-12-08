@@ -89,6 +89,8 @@
     "platform": "any",
     "terms": ["tcp", "listeners", "listener", "listen", "listening", "listener report", "监听", "侦听"],
     "source": "docs/tcp-listener-guide.md",
+    "category": "listeners",
+    "section": "## Planning reference\n\nUse the local snapshot for questions about TCP ports listening on this computer. A request to inspect a remote host or UDP needs a different workflow. When the user asks for an export, collection and publication are separately reviewed within the same listener step.\n\nAn empty listener list can be a successful inspection. Partial results and missing process metadata reflect limited visibility. For a report request, verify the named JSON was published in the current run. Declined exports and destination conflicts produce no new report.",
     "text": "Use the local snapshot to answer questions such as which TCP ports are listening on this computer. To inspect a remote host or query UDP, use a different workflow. An empty snapshot can be a successful result. Partial snapshots and missing process metadata reflect limited visibility. A displayed snapshot confirms collection; when the user requests a report, check separately that the export was published for this run. Declined exports and destination conflicts produce no new report."
   },
   {
@@ -97,6 +99,8 @@
     "platform": "any",
     "terms": ["logs", "log files", "log archive", "log_archive", "日志"],
     "source": "docs/log-archive-guide.md",
+    "category": "log_archive",
+    "section": "## Planning reference\n\nUse the local archive to package recent whole log files directly in the workspace. A request for the past two days uses a 48-hour lookback. The window uses file modification time. Requests for recursive selection, log tailing or filtering individual log lines need a different workflow.\n\nCheck the approved time window and file selection. No matches produce no archive. Changed files require a new review, and output conflicts preserve the existing ZIP. Verify that the requested ZIP was published with the approved entries. Its log contents stay local as data.",
     "text": "Use a local archive to package whole recent log files, for example packaging the past two days means a 48-hour lookback. The time window uses file modification time. Reading or following logs, recursing into subdirectories, and filtering individual log lines require different workflows. An empty selection produces no archive. Changed files require fresh review. Destination conflicts preserve the existing ZIP. Compare the ZIP entry list against the approved selection. Log text stays local as file data."
   }
 ]

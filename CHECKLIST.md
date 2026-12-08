@@ -127,15 +127,16 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.
 - [x] Retrieve workflow notes during planning and compare the first stepwise proposal with retrieval off and on using existing TCP and archive cases. Record the [planning comparison](docs/planner-rag-baseline.md).
 - [x] Generate the planner schema from the validated model and keep workflow notes focused on usage. Verify the current TCP or archive step even when the planner omits task-level criteria.
-- [ ] Retrieve against the overall objective and the current step. Keep retrieval source information visible in diagnostic output and separate from conversation memory.
-- [ ] Return complete operation sections with source references. Use categories as ranking hints and compare their effect before adopting a stricter filter.
-- [ ] Build and validate a replacement index before activating it. Simulate a failed rebuild and verify that the previous index still serves queries.
-- [ ] Compare RAG disabled, the existing retrieval approach, and improved retrieval using the same model, task set, and executor. Report parameter correctness, verified task completion, and added latency.
+- [x] Retrieve against the overall objective and the current step. Keep retrieval source information visible in diagnostic output and separate from conversation memory.
+- [x] Return complete operation sections with source references. Use categories as ranking hints and compare their effect before adopting a stricter filter.
+- [x] Build and validate a replacement index before activating it. Simulate a failed rebuild and verify that the previous index still serves queries.
+- [x] Compare RAG disabled, the existing retrieval approach, and improved retrieval using the same model, task set, and executor. Report parameter correctness, verified task completion, and added latency in the [workflow comparison](docs/workflow-rag-comparison.md).
 
 ## 7. Release and Portfolio Evidence
 
 - [x] Document CLI and desktop installation and startup on Windows and Linux in the README.
 - [x] Verify the desktop wheel in a fresh Windows Python environment and a clean Linux environment. Cover conversation, task review, denial and cancellation.
+- [ ] Cover the two-workflow case where an inferred criterion names only the first requested artifact and the run reports success early. Verify that a multi-artifact task only reports success after all required artifacts are present.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.

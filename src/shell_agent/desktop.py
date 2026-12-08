@@ -9,10 +9,10 @@ from queue import Empty, Queue
 import sys
 from threading import Event, Thread
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
+    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -108,6 +108,32 @@ class ChatDraft:
     answer: str = ""
 
 
+DRAFT_DEFAULTS = {
+    "question": "", "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
+    "task_host": False, "task_isolation": False,
+    "program": "git", "arguments": '["status", "--short"]', "host": False, "isolation": False,
+}
+RUN_OPERATIONS = {
+    "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
+    "export": "Export TCP report", "log_archive": "Archive logs", "files": "Query workspace files",
+}
+
+
+def run_operations(run):
+    operations = {}
+    for event in run["events"]:
+        operation = event["operation"]
+        if operation in RUN_OPERATIONS:
+            operations[operation] = RUN_OPERATIONS[operation]
+        elif operation == "command" and event["details"]:
+            executable = json.loads(event["details"]).get("executable")
+            if executable:
+                operations[operation] = Path(executable).name
+    if "export" in operations:
+        operations.pop("listeners", None)
+    return list(operations.values())
+
+
 class Desktop(QMainWindow):
     def __init__(self, workspace, state):
         super().__init__()
@@ -127,6 +153,7 @@ class Desktop(QMainWindow):
         self.chat_status = {}
         self.chat_drafts = {}
         self.chat_view_session = None
+        self.input_drafts = {}
 
         self.setWindowTitle("Shell Agent")
         self.resize(1330, 800)
@@ -238,8 +265,8 @@ class Desktop(QMainWindow):
         layout = page(self.tabs, "Commands")
         layout.addWidget(label("Review a command", "heading"))
         fields = QFormLayout()
-        self.program = QLineEdit("git")
-        self.arguments = QLineEdit('["status", "--short"]')
+        self.program = QLineEdit(DRAFT_DEFAULTS["program"])
+        self.arguments = QLineEdit(DRAFT_DEFAULTS["arguments"])
         fields.addRow("Executable", self.program)
         fields.addRow("Arguments (JSON list)", self.arguments)
         layout.addLayout(fields)
@@ -264,12 +291,17 @@ class Desktop(QMainWindow):
         layout.addWidget(label("Run history", "heading"))
         self.timeline = QTreeWidget()
         self.timeline.setHeaderLabels(["Run", "Status"])
+        self.timeline.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.timeline.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.timeline.setMaximumHeight(165)
         self.timeline.currentItemChanged.connect(self.render_run)
         layout.addWidget(self.timeline)
 
         self.review_title = label("Review & output", "heading")
         layout.addWidget(self.review_title)
+        self.review_context = label("", "muted")
+        self.review_context.hide()
+        layout.addWidget(self.review_context)
         self.review_preview = QPlainTextEdit()
         self.review_preview.setReadOnly(True)
         self.review_preview.setMaximumHeight(220)
@@ -304,11 +336,32 @@ class Desktop(QMainWindow):
 
     def select_session(self, item, _previous=None):
         if item is not None:
-            self.session = self.state.manage("use", item.data(Qt.ItemDataRole.UserRole))
+            self.switch_session(self.state.manage("use", item.data(Qt.ItemDataRole.UserRole)))
             self.refresh()
 
+    def switch_session(self, sid, *, save_previous=True):
+        if sid == self.session:
+            return
+        previous = {}
+        draft = self.input_drafts.get(sid, DRAFT_DEFAULTS)
+        for name in DRAFT_DEFAULTS:
+            widget = getattr(self, name)
+            with QSignalBlocker(widget):
+                if isinstance(widget, QCheckBox):
+                    previous[name] = widget.isChecked()
+                    widget.setChecked(draft[name])
+                elif isinstance(widget, QPlainTextEdit):
+                    previous[name] = widget.toPlainText()
+                    widget.setPlainText(draft[name])
+                else:
+                    previous[name] = widget.text()
+                    widget.setText(draft[name])
+        if save_previous:
+            self.input_drafts[self.session] = previous
+        self.session = sid
+
     def new_session(self):
-        self.session = self.state.manage("new")
+        self.switch_session(self.state.manage("new"))
         self.reload_sessions()
         self.refresh()
         self.tabs.setCurrentIndex(0)
@@ -328,13 +381,16 @@ class Desktop(QMainWindow):
         if choice != QMessageBox.StandardButton.Yes:
             return
         try:
-            self.session = self.state.manage(action, sid)
+            next_session = self.state.manage(action, sid)
         except ValueError as error:
             self.statusBar().showMessage(str(error))
             return
         self.chat_previews.pop(sid, None)
         self.chat_status.pop(sid, None)
         self.chat_drafts.pop(sid, None)
+        if action == "delete":
+            self.input_drafts.pop(sid, None)
+        self.switch_session(next_session, save_previous=action != "delete")
         for run in self.state.history(sid):
             self.live.pop(run["task_id"], None)
         self.reload_sessions()
@@ -452,7 +508,8 @@ class Desktop(QMainWindow):
 
         state = State()
         try:
-            run = state.start(self.workspace, session_id=session)
+            run_kind = "command" if kind in ("direct", "preview") else kind
+            run = state.start(self.workspace, session_id=session, kind=run_kind)
             self.events.put(("started", run.id))
             if kind == "chat":
                 work(run)
@@ -465,7 +522,8 @@ class Desktop(QMainWindow):
             self.events.put(("done", None))
 
     def edited(self):
-        if self.job_kind == "direct" and self.worker is not None and not self.command_approved:
+        if (self.job_kind == "direct" and self.worker is not None and not self.command_approved
+                and self.job_session == self.session):
             self.statusBar().showMessage("Command changed. Review the new command to execute it.")
             self.cancel()
 
@@ -477,6 +535,9 @@ class Desktop(QMainWindow):
         self.pending = None
         self.command_approved = answer is True
         self.answer.put(answer)
+        item = self.timeline.currentItem()
+        if answer is not None and item is not None and item.parent() is not None:
+            self.timeline.setCurrentItem(item.parent())
         self.render_run()
 
     def cancel(self):
@@ -531,14 +592,31 @@ class Desktop(QMainWindow):
         selected_id = selected.data(0, Qt.ItemDataRole.UserRole) if selected else None
         self.timeline.blockSignals(True)
         self.timeline.clear()
+        history = self.state.history(self.session)
+        labels = {run["id"]: run_operations(run) for run in history}
+        step_labels = {}
+        approval_id = None
+        for run in history:
+            if run["id"] != run["task_id"]:
+                step_labels.setdefault(run["task_id"], []).extend(labels[run["id"]])
+            if run["task_id"] == self.run_id and run["phase"] == "approval":
+                approval_id = run["id"]
         items = {}
-        for run in reversed(self.state.history(self.session)):
-            title = f"Step {run['step']}" if run["id"] != run["task_id"] else run["id"][:12]
+        for run in reversed(history):
+            if run["id"] != run["task_id"]:
+                title = f"Step {run['step']}"
+                operations = labels[run["id"]]
+            else:
+                kind = run["kind"] or ("task" if run["id"] in step_labels else "run")
+                title = kind.title()
+                operations = list(dict.fromkeys(labels[run["id"]] + step_labels.get(run["id"], [])))
+            if operations:
+                title += " · " + " + ".join(operations)
             item = QTreeWidgetItem([title, run["phase"].replace("_", " ").title()])
             item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 2, run)
-            item.setToolTip(0, run["id"])
+            item.setToolTip(0, f"{title}\nRun {run['id']}")
             items[run["id"]] = item
         for run_id, item in items.items():
             parent_id = item.data(0, Qt.ItemDataRole.UserRole + 1)
@@ -547,10 +625,11 @@ class Desktop(QMainWindow):
             else:
                 self.timeline.addTopLevelItem(item)
         preferred = self.run_id if self.worker and self.job_session == self.session else selected_id
+        if self.pending is not None and approval_id is not None:
+            preferred = approval_id
         if items:
             self.timeline.setCurrentItem(items.get(preferred, self.timeline.topLevelItem(0)))
         self.timeline.expandAll()
-        self.timeline.resizeColumnToContents(0)
         self.timeline.blockSignals(False)
         session = self.session_list.currentItem()
         self.session_title.setText(session.text() if session else "Shell Agent")
@@ -606,7 +685,9 @@ class Desktop(QMainWindow):
         item = self.timeline.currentItem()
         run = item.data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
         eligible = (self.pending is not None and self.session == self.job_session and run is not None
-                    and run["task_id"] == self.run_id)
+                    and run["task_id"] == self.run_id and run["phase"] == "approval")
+        self.review_context.setVisible(item is not None)
+        self.review_context.setText(f"{item.text(0)} · {item.text(1)}" if item is not None else "")
         self.review_preview.setVisible(eligible)
         if eligible:
             prompt, preview = self.pending
@@ -618,7 +699,8 @@ class Desktop(QMainWindow):
         self.decline.setEnabled(eligible)
         message = ""
         if run is not None:
-            message = self.live.get(run["task_id"], "")
+            if run["id"] == run["task_id"]:
+                message = self.live.get(run["id"], "")
             if eligible:
                 message = message.removesuffix(preview + "\n")
             if not message:

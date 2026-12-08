@@ -143,7 +143,7 @@ def chat(state, *, rag=True, hybrid=False):
         return 2
     if hybrid:
         semantic_index()
-    run = state.start(Path.cwd())
+    run = state.start(Path.cwd(), kind="chat")
     pending_command = None
     print(f"Session {run.session} | /run reviews the latest preview | /exit finishes.", flush=True)
     try:
@@ -161,7 +161,7 @@ def chat(state, *, rag=True, hybrid=False):
                     if pending_command is None:
                         print("No pending command preview.")
                         continue
-                    step = state.start(run.workspace, session_id=run.session)
+                    step = state.start(run.workspace, session_id=run.session, kind="command")
                     # Only horizontal separators delimit direct arguments. Shell syntax stays literal.
                     args = preview_arguments(pending_command)
                     pending_command = None

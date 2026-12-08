@@ -81,7 +81,7 @@ def main():
             else:
                 print(state.manage(args.action, getattr(args, "title", None) or getattr(args, "id", None)))
             return 0
-        run = state.start(Path.cwd())
+        run = state.start(Path.cwd(), kind="task" if args.mode == "task" else "command")
         print(f"Session {run.session} | Run {run.id} | Workspace {run.workspace} | "
               f"Platform {platform.system()}", flush=True)
         if args.mode == "listeners":

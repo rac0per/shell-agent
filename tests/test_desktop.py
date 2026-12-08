@@ -66,6 +66,58 @@ class DesktopTests(unittest.TestCase):
     def wait_done(self):
         self.until(lambda: self.ui.worker is None)
 
+    def test_switching_sessions_restores_each_draft_without_cancelling_approval(self):
+        ui = self.ui
+        ui.request.setPlainText("Make both artifacts.")
+        ui.task_host.setChecked(True)
+        ui.expected_report.setText("ports.json")
+        ui.program.setText("git")
+        ui.arguments.setText('["--version"]')
+        ui.submit_button.click()
+        self.wait_review()
+
+        ui.session_list.setCurrentRow(1)
+        self.assertEqual(ui.request.toPlainText(), "")
+        self.assertFalse(ui.task_host.isChecked())
+        self.assertEqual(ui.expected_report.text(), "")
+        self.assertEqual(ui.arguments.text(), '["status", "--short"]')
+        self.assertEqual(ui.review_context.text(), "")
+        self.assertFalse(ui.review_context.isVisible())
+        ui.request.setPlainText("Second session draft")
+        ui.task_isolation.setChecked(True)
+        ui.stepwise.setChecked(False)
+        ui.program.setText("other-command")
+        self.assertFalse(ui.cancelled.is_set())
+
+        ui.session_list.setCurrentRow(0)
+        self.assertEqual(ui.request.toPlainText(), "Make both artifacts.")
+        self.assertTrue(ui.task_host.isChecked())
+        self.assertFalse(ui.task_isolation.isChecked())
+        self.assertTrue(ui.stepwise.isChecked())
+        self.assertEqual(ui.expected_report.text(), "ports.json")
+        self.assertEqual(ui.arguments.text(), '["--version"]')
+        self.assertTrue(ui.approve.isEnabled())
+        ui.approve.click()
+        self.wait_done()
+        ui.tabs.setCurrentIndex(1)
+        self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Command · git --version")
+        self.assertEqual(ui.review_context.text(), "Command · git --version · Completed")
+        self.assertEqual(self.state.history(self.original)[-1]["kind"], "command")
+
+        ui.session_list.setCurrentRow(1)
+        self.assertEqual(ui.request.toPlainText(), "Second session draft")
+        self.assertTrue(ui.task_isolation.isChecked())
+        self.assertFalse(ui.task_host.isChecked())
+        self.assertFalse(ui.stepwise.isChecked())
+        self.assertEqual(ui.program.text(), "other-command")
+        self.assertNotIn("Second session draft", "\n".join(self.state.db.iterdump()))
+
+        legacy = self.state.start(self.folder, session_id=self.other)
+        legacy.transition("planning", "completed", "exited", "git_status", result=0, done=True)
+        ui.refresh()
+        self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Run · git status")
+        self.assertEqual(ui.review_context.text(), "Run · git status · Completed")
+
     def test_edit_and_running_cancellation_across_sessions(self):
         ui = self.ui
         ui.program.setText(sys.executable)
@@ -274,6 +326,15 @@ class DesktopTests(unittest.TestCase):
                 self.wait_review()
                 self.assertIn("print(6 * 7)", ui.review_preview.toPlainText())
                 self.assertIn("git version", planner.call_args.kwargs["observed"][0]["stdout"])
+                pending = ui.timeline.currentItem()
+                self.assertTrue(pending.text(0).startswith("Step 2"))
+                parent_item = pending.parent()
+                previous = next(parent_item.child(i) for i in range(parent_item.childCount())
+                                if parent_item.child(i).text(0).startswith("Step 1"))
+                ui.timeline.setCurrentItem(previous)
+                self.assertFalse(ui.approve.isEnabled())
+                self.assertEqual(ui.review_context.text(), "Step 1 · git --version · Completed")
+                ui.timeline.setCurrentItem(pending)
                 (ui.approve if accepted else ui.decline).click()
                 self.wait_done()
                 parent, first_run, second_run = self.state.history(self.original)[-3:]
@@ -283,6 +344,7 @@ class DesktopTests(unittest.TestCase):
                 self.assertEqual(parent["phase"], "completed" if accepted else "stopped")
                 self.assertEqual(planner.call_count, 3 if accepted else 2)
                 self.assertEqual(ui.timeline.topLevelItem(0).childCount(), 2)
+                self.assertTrue(ui.timeline.topLevelItem(0).text(0).startswith("Task · git --version"))
                 if accepted:
                     self.assertIn("Verified expected output.", ui.output.toPlainText())
                 else:

@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Session drafts and run labels
+
+- `desktop.py` keeps chat, task and command drafts per session in memory. Draft restoration blocks edit signals so a pending command stays with its originating session. The run panel identifies the selected record and binds review controls to the pending step.
+- `state.py` persists a run type. The desktop derives operation labels from the existing redacted audit, including older records with no stored type. Task-level live output stays on the parent row.
+- Eight desktop tests passed on Windows and Debian, including draft switching during a pending approval. Windows regression passed 75 tests with two skips.
+
 ## 2026-12-09 | Named output checks for paraphrased tasks
 
 - `artifacts.py` adds a named TCP report and log ZIP check independent of imperative clause parsing. Existing completion checks require evidence for both outputs, while obvious input filenames remain outside the output contract.

@@ -50,7 +50,7 @@ sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 li
 - **Tasks** accepts a natural-language request. Enable stepwise planning to see individual steps and approve each one. Enter expected output or an expected report filename when the run needs a specific result.
 - **Commands** lets you enter an executable and a JSON argument list. The initial fields show a Git status example. Direct commands work without a model key.
 
-The right panel shows task and step history, the exact pending review and live run output. Direct commands and tasks can opt in to current-account permissions. One command, task or chat request can be active at a time per window.
+The right panel shows the selected run's type, operation and status, along with its pending review or available output. A task's live output is shown on its parent run. Chat, task and command drafts, including permission selections, stay with their session while the window is open. Direct commands and tasks can opt in to current-account permissions. One command, task or chat request can be active at a time per window.
 
 ## Reviewing workspace file queries
 

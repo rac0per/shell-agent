@@ -54,6 +54,7 @@ class State:
             CREATE TABLE IF NOT EXISTS chat_turns(session TEXT, question TEXT, answer TEXT);
             CREATE INDEX IF NOT EXISTS chat_session ON chat_turns(session);
             CREATE TABLE IF NOT EXISTS step_numbers(run_id TEXT PRIMARY KEY, task_id TEXT, step INTEGER);
+            CREATE TABLE IF NOT EXISTS run_kinds(run_id TEXT PRIMARY KEY, kind TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
         """)
         with self.transaction():
@@ -127,7 +128,7 @@ class State:
                     self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (ids[min(index, len(ids) - 1)],))
             return self.active()["id"]
 
-    def start(self, workspace, *, session_id=None, task_id=None, step=1):
+    def start(self, workspace, *, session_id=None, task_id=None, step=1, kind=None):
         with self.transaction():
             sid = session_id or self.active()["id"]
             run = Run(self, uuid4().hex, uuid4().hex, sid, workspace.resolve())
@@ -135,6 +136,8 @@ class State:
                             (run.id, run.session, str(run.workspace), run.controller,
                              os.getpid(), psutil.Process().create_time()))
             self.db.execute("INSERT INTO step_numbers VALUES(?,?,?)", (run.id, task_id or run.id, step))
+            if kind is not None:
+                self.db.execute("INSERT INTO run_kinds VALUES(?,?)", (run.id, kind))
             return run
 
     def chat_turns(self, sid):
@@ -157,8 +160,9 @@ class State:
 
     def history(self, sid):
         rows = self.db.execute("""SELECT r.id,workspace,phase,pending,
-            COALESCE(n.task_id,r.id) AS task_id,COALESCE(n.step,1) AS step
-            FROM runs r LEFT JOIN step_numbers n ON n.run_id=r.id WHERE session=? ORDER BY r.rowid""", (sid,))
+            COALESCE(n.task_id,r.id) AS task_id,COALESCE(n.step,1) AS step,k.kind
+            FROM runs r LEFT JOIN step_numbers n ON n.run_id=r.id
+            LEFT JOIN run_kinds k ON k.run_id=r.id WHERE session=? ORDER BY r.rowid""", (sid,))
         history = []
         for row in rows:
             pending = json.loads(row["pending"]) if row["pending"] else None

@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-08 | Multi-artifact completion gate
+
+- `artifacts.py` recognizes affirmative output requests for built-in reports and archives. `tasks.py` retains the resulting requirements independently of planner criteria and checks current-run publication evidence and file presence before success. `planner.py` receives the requirements at each step.
+- `tests/test_multi_artifact_task.py` reproduced success after one artifact, then verified both files, reverse order, unnamed outputs, wrong filenames, pre-existing files, and removal before completion. A live DeepSeek follow-up verified 18/18 workflow runs, including both multi-artifact cases in all three RAG modes.
+- Windows regression passed 59 tests with two skips. All six targeted multi-artifact tests passed on Windows and Debian.
+
 ## 2026-12-08 | Step-aware planner retrieval
 
 - `retrieval.py`, `planner.py`, and `tasks.py` use the objective and current run's pending operations to rank complete planning sections. Source paths appear in task output. A failed rebuild leaves the active in-memory index intact, as verified in `tests/test_retrieval.py`.

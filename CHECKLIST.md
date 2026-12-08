@@ -136,7 +136,7 @@ Work through these milestones in order. The numbered sections below track detail
 
 - [x] Document CLI and desktop installation and startup on Windows and Linux in the README.
 - [x] Verify the desktop wheel in a fresh Windows Python environment and a clean Linux environment. Cover conversation, task review, denial and cancellation.
-- [ ] Cover the two-workflow case where an inferred criterion names only the first requested artifact and the run reports success early. Verify that a multi-artifact task only reports success after all required artifacts are present.
+- [x] Cover the two-workflow case where an inferred criterion names only the first requested artifact and the run reports success early. Verify that a multi-artifact task only reports success after all required artifacts are present.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.

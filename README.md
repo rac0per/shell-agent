@@ -120,6 +120,8 @@ Use `shell-agent task --stepwise --expect-output "git version" "Show the Git ver
 
 Without either flag, the first executable proposal can state which supported operation results or report filename would complete the task. The CLI shows those criteria before execution and completes the task when the current run satisfies them. Later planner responses cannot replace them. If a task starts with a TCP snapshot or log archive and supplies no task-level criteria, the executor verifies that step's result and the planner continues from the observed evidence.
 
+A request that clearly asks for multiple built-in output files runs stepwise automatically. For example, `shell-agent task "Export the TCP listeners to ports.json, then archive the last 24 hours of logs as logs.zip"` requires verified publication of both named files in the current run. A pre-existing file, an alternate filename, or a file removed before completion cannot satisfy the requirement.
+
 ## Interactive questions
 
 Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Supported direct Git version and status commands show their exact arguments and working directory before a single-use confirmation. Git status supports short, branch, porcelain v1 and untracked-file options. Other commands and pipelines remain preview-only. Each request or review consumes the previous preview.

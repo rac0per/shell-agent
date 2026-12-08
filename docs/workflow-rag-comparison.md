@@ -24,6 +24,8 @@ The TCP collector used a fixed synthetic empty snapshot for comparability. The n
 
 Both failures with RAG off returned success after the first operation of a two-step request. The artifact check caught the missing second file. The final trial set showed a ranking improvement with section-based retrieval and equal task accuracy for the two retrieval arms. Timing includes model calls and artifact generation. Runs may make different numbers of model calls.
 
+A follow-up added a local completion gate for multiple requested built-in artifacts. A scripted regression reproduced the early-success bug and verifies that a narrowed criterion cannot end the task after one file. A live follow-up with one repeat per case verified all 18 tasks, including both two-step orders in all three modes.
+
 An exploratory 54-run comparison injected the entire operator guide and produced two failures with section-based retrieval. One first proposal was invalid and one asked to clarify an already explicit sequence. The final variant uses dedicated planning sections and an explicit instruction, shared across all arms, to advance clear multi-operation requests one step at a time. The final table uses the re-run with that configuration.
 
 ## Reproduce

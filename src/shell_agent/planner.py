@@ -71,7 +71,7 @@ PLAN_SCHEMA = json.dumps(TaskPlan.model_json_schema(), separators=(",", ":"))
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
               expected_output=None, criteria=None, isolated=False, use_references=True, rag="improved",
-              diagnostic=None) -> TaskPlan:
+              diagnostic=None, required_artifacts=()) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
         raise ValueError("--model must name a DeepSeek model.")
@@ -142,6 +142,13 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         instruction += " Treat expected_report as a requested listener report filename even if absent from the text."
     if expected_output is not None:
         instruction += " Treat expected_output as text the user requires in observed output."
+    if required_artifacts:
+        instruction += (
+            " required_artifacts lists all locally identified outputs as [operation, filename] pairs. "
+            "Use listeners with a JSON filename to produce an export, and log_archive to produce a ZIP. "
+            "If a filename is null, use the name requested in the task or a suitable default. "
+            "Keep all required artifacts pending until the current run reports their verified publication."
+        )
     messages = [{"role": "system", "content": instruction}, {"role": "user", "content": request}]
     if observed is not None:
         evidence = {"request": request, "observed": observed}
@@ -151,6 +158,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
             evidence["expected_output"] = expected_output
         if criteria is not None:
             evidence["criteria"] = criteria.model_dump()
+        if required_artifacts:
+            evidence["required_artifacts"] = required_artifacts
         messages[-1]["content"] = json.dumps(evidence, ensure_ascii=False)
     first_proposal = observed is not None and criteria is None and expected_report is None and expected_output is None
     example = {"operation": "git_version", "filename": None, "message": None, "criteria": None}

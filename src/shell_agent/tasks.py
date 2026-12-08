@@ -9,6 +9,7 @@ from zipfile import BadZipFile
 
 import psutil
 
+from .artifacts import missing_artifacts, requested_artifacts
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
@@ -272,6 +273,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     from pydantic import ValidationError
     from .planner import plan_task
 
+    required_artifacts = requested_artifacts(request)
+    stepwise = stepwise or bool(required_artifacts)
     observed = [] if stepwise else None
     infer_criteria = stepwise and expected_report is None and expected_output is None
     criteria = None
@@ -281,7 +284,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
-                             criteria=criteria, isolated=sandbox is not None, rag=rag, diagnostic=show)
+                             criteria=criteria, isolated=sandbox is not None, rag=rag, diagnostic=show,
+                             required_artifacts=required_artifacts)
         except ValidationError:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")
@@ -301,6 +305,12 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "unsupported", "isolation_not_selected", done=True)
             show("This proposal requires OS isolation. Select Require OS isolation before running it.")
             return 2
+        if plan.operation == "complete":
+            missing = missing_artifacts(required_artifacts, observed, run.workspace)
+            if missing:
+                run.transition("planning", "failed", "unverified_completion", done=True)
+                show("Required artifacts not verified: " + ", ".join(missing))
+                return 2
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
@@ -333,7 +343,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "failed", "unverified_step", done=True)
             show("The reference step did not produce the expected evidence.")
             return 2
-        if criteria is not None and not missing_results(criteria, observed):
+        if (criteria is not None and not missing_results(criteria, observed)
+                and not missing_artifacts(required_artifacts, observed, run.workspace)):
             run.transition("planning", "completed", "task_completion_verified", done=True)
             show("Verified task completion criteria.")
             return 0

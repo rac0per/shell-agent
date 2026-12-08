@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Remove the default session
+
+- `state.py` supports an empty session list and creates an unnamed session when work starts. The one-time migration removes the old empty placeholder and retains existing history under `Previous session`. `desktop.py` and the CLI handle an empty list, including after deleting the last session.
+- Tests cover a fresh desktop, first command submission, last-session deletion and preservation of old chat and run records.
+- All 27 focused Windows tests passed. The CLI fixture rerun excluded incomplete Git command-line configuration injected into the local test environment.
+
 ## 2026-12-09 | Blank desktop command drafts
 
 - `desktop.py` opens the command field empty and uses a neutral placeholder. The desktop tests verify that new sessions start blank and each existing session restores its own draft. All nine Windows desktop tests passed.

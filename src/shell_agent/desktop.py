@@ -178,7 +178,7 @@ class Desktop(QMainWindow):
         super().__init__()
         self.workspace = workspace
         self.state = state
-        self.session = state.active()["id"]
+        self.session = state.active_session_id()
         self.events = Queue()
         self.answer = Queue()
         self.cancelled = Event()
@@ -402,9 +402,14 @@ class Desktop(QMainWindow):
                 else:
                     previous[name] = widget.text()
                     widget.setText(draft[name])
-        if save_previous:
+        if save_previous and self.session is not None:
             self.input_drafts[self.session] = previous
         self.session = sid
+
+    def ensure_session(self):
+        if self.session is None:
+            self.session = self.state.manage("new")
+            self.reload_sessions()
 
     def new_session(self):
         self.switch_session(self.state.manage("new"))
@@ -415,6 +420,9 @@ class Desktop(QMainWindow):
 
     def forget_session(self, action):
         sid = self.session
+        if sid is None:
+            self.statusBar().showMessage("No active session.")
+            return
         if self.worker is not None and sid == self.job_session:
             self.statusBar().showMessage("Finish or cancel the active run first.")
             return
@@ -488,6 +496,7 @@ class Desktop(QMainWindow):
             self.chat_status[self.session] = "Set DEEPSEEK_API_KEY before opening the desktop app."
             self.render_chat()
             return
+        self.ensure_session()
         self.question.clear()
         self.chat_status.pop(self.session, None)
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
@@ -521,6 +530,7 @@ class Desktop(QMainWindow):
             self.start_command(argv, host=False, kind="preview")
 
     def start_job(self, kind, work, *, require_isolation=False):
+        self.ensure_session()
         self.cancelled.clear()
         self.command_approved = False
         self.job_kind = kind

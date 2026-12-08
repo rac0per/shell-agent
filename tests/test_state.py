@@ -31,7 +31,49 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(self.store.title_source(session, "Follow-up"))
         self.store.save_chat_turn(session, "Follow-up", "answer", "Different topic")
         self.assertEqual(self.store.active()["title"], "First topic")
-        self.assertIsNone(self.store.title_source(self.run.session, "Named session question"))
+        named = self.store.manage("new", "Named session")
+        self.assertIsNone(self.store.title_source(named, "Named session question"))
+
+    def test_fresh_state_only_creates_a_session_when_work_starts(self):
+        with TemporaryDirectory() as name:
+            state = State(Path(name))
+            try:
+                self.assertIsNone(state.active())
+                self.assertEqual(state.sessions(), [])
+                run = state.start(Path(name))
+                self.assertEqual(run.session, state.active_session_id())
+                self.assertEqual(state.active()["title"], "New session")
+                run.transition("planning", "completed", "fixture", done=True)
+                self.assertIsNone(state.manage("delete", run.session))
+                self.assertEqual(state.sessions(), [])
+            finally:
+                state.db.close()
+
+    def test_legacy_default_preserves_history_and_removes_empty_placeholder(self):
+        for used in (False, True):
+            with self.subTest(used=used), TemporaryDirectory() as name:
+                folder = Path(name)
+                old = State(folder)
+                try:
+                    sid = old.manage("new", "Default")
+                    if used:
+                        run = old.start(folder)
+                        run.transition("planning", "completed", "fixture", done=True)
+                        old.save_chat_turn(sid, "question", "answer")
+                    old.db.execute("PRAGMA user_version=0")
+                finally:
+                    old.db.close()
+                migrated = State(folder)
+                try:
+                    if used:
+                        self.assertEqual(migrated.active_session_id(), sid)
+                        self.assertEqual(migrated.active()["title"], "Previous session")
+                        self.assertEqual(migrated.chat_turns(sid)[0]["question"], "question")
+                        self.assertEqual(migrated.history(sid)[0]["id"], run.id)
+                    else:
+                        self.assertEqual(migrated.sessions(), [])
+                finally:
+                    migrated.db.close()
 
     def test_approval_is_bound_to_controller_and_spec_and_consumed(self):
         spec = self.run.review("git_version", {"arguments": ["--version"]})

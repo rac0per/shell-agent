@@ -38,7 +38,7 @@ class DesktopTests(unittest.TestCase):
         self.folder = Path(folder).resolve()
         self.state = State()
         self.addCleanup(self.state.db.close)
-        self.original = self.state.active()["id"]
+        self.original = self.state.manage("new", "Original")
         self.other = self.state.manage("new", "Other")
         self.state.manage("use", self.original)
         self.ui = Desktop(self.folder, self.state)
@@ -66,6 +66,33 @@ class DesktopTests(unittest.TestCase):
 
     def wait_done(self):
         self.until(lambda: self.ui.worker is None)
+
+    def test_empty_desktop_session_list_does_not_create_a_placeholder(self):
+        from shell_agent.desktop import Desktop, QMessageBox
+
+        self.state.manage("delete", self.other)
+        self.state.manage("delete", self.original)
+        window = Desktop(self.folder, self.state)
+        try:
+            self.assertIsNone(window.session)
+            self.assertEqual(window.session_list.count(), 0)
+            window.new_session()
+            self.assertEqual(window.session_list.count(), 1)
+            self.assertEqual(window.session_title.text(), "New session")
+            with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+                window.forget_session("delete")
+            self.assertIsNone(window.session)
+            self.assertEqual(window.session_list.count(), 0)
+            window.command_line.setText("git --version")
+            window.submit_button.click()
+            self.until(lambda: window.approve.isEnabled())
+            self.assertEqual(window.session_list.count(), 1)
+            self.assertEqual(window.session_title.text(), "New session")
+            window.decline.click()
+            self.until(lambda: window.worker is None)
+        finally:
+            window.timer.stop()
+            window.close()
 
     def test_command_output_decodes_mixed_stream_encodings(self):
         ui = self.ui
@@ -243,7 +270,7 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("title", request[0]["content"])
         self.assertEqual(request[-1]["content"], question)
         self.assertEqual(ui.session, self.original)
-        self.assertEqual(ui.session_title.text(), "Default")
+        self.assertEqual(ui.session_title.text(), "Original")
         ui.session_list.setCurrentRow(2)
         self.assertEqual(ui.session, new_session)
         self.assertEqual(ui.session_title.text(), answer["title"])

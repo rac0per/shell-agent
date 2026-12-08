@@ -77,9 +77,10 @@ def main():
             if args.action == "list":
                 print(json.dumps([dict(row) for row in state.sessions()], indent=2))
             elif args.action == "history":
-                print(json.dumps(state.history(state.active()["id"]), indent=2))
+                print(json.dumps(state.history(state.active_session_id()), indent=2))
             else:
-                print(state.manage(args.action, getattr(args, "title", None) or getattr(args, "id", None)))
+                sid = state.manage(args.action, getattr(args, "title", None) or getattr(args, "id", None))
+                print(sid or "No active session.")
             return 0
         run = state.start(Path.cwd(), kind="task" if args.mode == "task" else "command")
         print(f"Session {run.session} | Run {run.id} | Workspace {run.workspace} | "

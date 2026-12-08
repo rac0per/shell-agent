@@ -58,8 +58,9 @@ class State:
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
         """)
         with self.transaction():
-            if not self.sessions():
-                self._new("Default")
+            if self.db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                self._migrate_default_session()
+                self.db.execute("PRAGMA user_version=1")
             for row in self.db.execute("SELECT * FROM runs WHERE live=1").fetchall():
                 try:
                     alive = psutil.Process(row["pid"]).create_time() == row["born"]
@@ -88,6 +89,24 @@ class State:
     def active(self):
         return self.db.execute("SELECT * FROM sessions WHERE active=1").fetchone()
 
+    def active_session_id(self):
+        row = self.active()
+        return row["id"] if row else None
+
+    def _migrate_default_session(self):
+        first = self.db.execute("SELECT id,title,active FROM sessions ORDER BY rowid LIMIT 1").fetchone()
+        if first is None or first["title"] != "Default":
+            return
+        sid = first["id"]
+        used = self.db.execute("""SELECT 1 FROM runs WHERE session=?
+            UNION ALL SELECT 1 FROM chat_turns WHERE session=? LIMIT 1""", (sid, sid)).fetchone()
+        if used:
+            self.db.execute("UPDATE sessions SET title='Previous session' WHERE id=?", (sid,))
+        else:
+            self.db.execute("DELETE FROM sessions WHERE id=?", (sid,))
+            if first["active"]:
+                self.db.execute("UPDATE sessions SET active=1 WHERE id=(SELECT id FROM sessions ORDER BY rowid LIMIT 1)")
+
     def _new(self, title):
         sid = uuid4().hex
         self.db.execute("UPDATE sessions SET active=0 WHERE active=1")
@@ -100,7 +119,9 @@ class State:
         with self.transaction():
             if action == "new":
                 return self._new(value)
-            sid = value or self.active()["id"]
+            sid = value or self.active_session_id()
+            if sid is None:
+                raise ValueError("No active session.")
             rows = self.sessions()
             ids = [row["id"] for row in rows]
             if sid not in ids:
@@ -117,20 +138,18 @@ class State:
             self.db.execute("UPDATE untitled_sessions SET first_message=NULL WHERE session=?", (sid,))
             self.db.execute("DELETE FROM outputs WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
             if action == "delete":
-                active = self.active()["id"] == sid
+                active = self.active_session_id() == sid
                 index = ids.index(sid)
                 ids.pop(index)
                 self.db.execute("DELETE FROM sessions WHERE id=?", (sid,))
                 self.db.execute("DELETE FROM untitled_sessions WHERE session=?", (sid,))
-                if not ids:
-                    self._new("Default")
-                elif active:
+                if active and ids:
                     self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (ids[min(index, len(ids) - 1)],))
-            return self.active()["id"]
+            return self.active_session_id()
 
     def start(self, workspace, *, session_id=None, task_id=None, step=1, kind=None):
         with self.transaction():
-            sid = session_id or self.active()["id"]
+            sid = session_id or self.active_session_id() or self._new(None)
             run = Run(self, uuid4().hex, uuid4().hex, sid, workspace.resolve())
             self.db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,'planning',1,NULL,NULL)",
                             (run.id, run.session, str(run.workspace), run.controller,

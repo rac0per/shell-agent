@@ -37,7 +37,7 @@ class ChatPreviewTests(unittest.TestCase):
     def test_review_stays_in_original_session_and_is_consumed(self, client, _getenv):
         with TemporaryDirectory() as folder:
             state = State(Path(folder))
-            original = state.active()["id"]
+            original = state.manage("new", "Original")
             commands = ["git status --short", "git status --short | more"]
             create = client.return_value.__enter__.return_value.chat.completions.create
             create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(

@@ -153,6 +153,9 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Return complete operation sections with source references. Use categories as ranking hints and compare their effect before adopting a stricter filter.
 - [x] Build and validate a replacement index before activating it. Simulate a failed rebuild and verify that the previous index still serves queries.
 - [x] Compare RAG disabled, the existing retrieval approach, and improved retrieval using the same model, task set, and executor. Report parameter correctness, verified task completion, and added latency in the [workflow comparison](docs/workflow-rag-comparison.md).
+- [x] Add and verify official daily-use references for chat and planning. Check held-out English and Chinese queries against the prior corpus and keep the documented baseline separate. See the [coverage check](docs/official-reference-coverage.md).
+- [x] Inspect only explicitly named installed tools. Verify separate approvals for version, subcommand help and execution, plus refusal of unlisted options and changed command identities.
+- [ ] Compare the expanded official corpus against the prior corpus and disabled RAG on a broader end-to-end task set. Measure parameter accuracy, verified task completion, false denials and latency.
 
 ## 7. Release and Portfolio Evidence
 

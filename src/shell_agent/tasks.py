@@ -11,13 +11,14 @@ from zipfile import BadZipFile
 import psutil
 
 from .artifacts import missing_artifacts, requested_artifacts
-from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
+from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose, resolve_program
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .output import decode_output
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import WindowsSandbox
+from .tool_help import approved_tool_arguments, binary_fingerprint, explicitly_named
 
 
 SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners with optional JSON export, "
@@ -57,7 +58,7 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
-                require_isolation=False, target_scope=None):
+                require_isolation=False, target_scope=None, expected_binary=None):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -103,6 +104,10 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("planning", event, event, op, done=True, details=details)
         show(str(error))
         return 2
+    if expected_binary is not None and binary_fingerprint(proposal.executable) != expected_binary:
+        run.transition("planning", "failed", "executable_changed", op, done=True)
+        show("The executable changed after help was read. Start a new task to inspect it again.")
+        return 2
     if host:
         show("Host access: this command can read and change files and use the network as your account.")
     elif sandbox is None:
@@ -112,6 +117,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         show("Cancelled.")
         return 1
     try:
+        if expected_binary is not None and binary_fingerprint(proposal.executable) != expected_binary:
+            raise Denied("The executable changed after approval. Start a new task.")
         result, event = (execute(proposal, run) if cancelled is None
                          else execute(proposal, run, cancelled=cancelled))
     except (OSError, Denied, IsolationUnavailable, subprocess.TimeoutExpired) as error:
@@ -412,6 +419,13 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
+        if plan.operation == "tool_help":
+            if index or expected_report is not None or required_artifacts:
+                run.transition("planning", "clarification_required", "tool_help_scope", done=True)
+                show("Submit the named tool as a separate task with its required result.")
+                return 2
+            return run_tool_task(run, plan.tool, request, model, confirm, show, write, host=host,
+                                 sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag)
         if (plan.target_scope == "host" or requested_host_data(request)) and plan.operation in {"files", "command"}:
             if not host or sandbox is not None or plan.operation == "files":
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
@@ -468,6 +482,78 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     run.transition("planning", "stopped", "step_limit", done=True)
     show("Stopped after reaching the four-step limit.")
     return 2
+
+
+def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sandbox, cancelled, expected_output, rag):
+    from openai import OpenAIError
+    from .planner import plan_task
+
+    def stop(message, *, clarification=False, code=2):
+        phase = "clarification_required" if clarification else "stopped"
+        run.transition("planning", phase, "tool_help_stopped", done=True, result=code)
+        show(message)
+        return code
+
+    if not explicitly_named(request, tool.program):
+        return stop("Name the executable you want to use.", clarification=True)
+    if not host or sandbox is not None:
+        return stop("Inspecting an installed tool requires explicit current-account permissions.", clarification=True)
+    try:
+        executable = resolve_program(tool.program, run.workspace)
+    except (OSError, PolicyError) as error:
+        return stop(str(error), clarification=True)
+    identity = binary_fingerprint(executable)
+    if identity is None:
+        return stop("The executable became unavailable. Check its path and try again.", clarification=True)
+    evidence = {"executable": str(executable), "subcommand": tool.subcommand}
+    observed = []
+    for index, (label, arguments) in enumerate((
+        ("version", ["--version"]), ("help", [*([tool.subcommand] if tool.subcommand else []), "--help"])
+    ), 1):
+        if cancelled is not None and cancelled():
+            return cancel_planning(run, show)
+        step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index)
+        show(f"Step {index} | Read installed tool {label}")
+        code = run_command(step, [str(executable), *arguments], confirm, show, write, host=True,
+                           observed=observed, cancelled=cancelled, expected_binary=identity)
+        if code:
+            return stop(f"Tool {label} inspection did not finish. No task command was started.", code=code)
+        output = "\n".join(part for part in (observed[-1]["stdout"], observed[-1]["stderr"]) if part).strip()
+        if not output or observed[-1]["output_truncated"]:
+            return stop(f"Tool {label} was empty or truncated. Provide the relevant help text.", clarification=True)
+        evidence[label] = output
+
+    if cancelled is not None and cancelled():
+        return cancel_planning(run, show)
+    try:
+        plan = plan_task(request, model, session=run.session, host=True, rag=rag, diagnostic=show,
+                         local_tool_help=evidence)
+        if plan.operation == "clarify":
+            return stop(plan.message, clarification=True)
+        if plan.operation != "command" or plan.requires_isolation or plan.target_scope == "guest":
+            return stop("The model did not provide a command for the inspected tool.", clarification=True)
+        arguments = approved_tool_arguments(plan.argv, executable, tool.subcommand, evidence["help"])
+    except OpenAIError as error:
+        return stop(f"Planning from local help failed ({type(error).__name__}).", clarification=True)
+    except ValueError:
+        return stop("The proposed executable, subcommand, or options could not be verified against local help.",
+                    clarification=True)
+    if cancelled is not None and cancelled():
+        return cancel_planning(run, show)
+    step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=3)
+    show("Step 3 | Review the command based on installed tool help")
+    result = []
+    code = run_command(step, arguments, confirm, show, write, host=True, cancelled=cancelled,
+                       observed=result, expected_binary=identity)
+    if code:
+        return stop("The task command did not finish successfully.", code=code)
+    if expected_output is not None and expected_output not in result[0]["stdout"]:
+        run.transition("planning", "failed", "unverified_completion", done=True,
+                       details={"reason": "expected_output_missing"})
+        show("Expected text was not found in verified step output.")
+        return 2
+    run.transition("planning", "completed", "tool_command_exited", done=True)
+    return 0
 
 
 def cancel_planning(run, show):
@@ -537,7 +623,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             return 2
         return archive_logs(run, plan.filename, plan.hours, confirm, show, observed=observed, cancelled=cancelled)
     if plan.operation == "files":
-        if sandbox is not None:
+        if sandbox is not None or plan.target_scope == "guest":
             run.transition("planning", "unsupported", "isolation_unavailable", done=True)
             show("The built-in workspace file reader is unavailable under the selected OS isolation profile.")
             return 2

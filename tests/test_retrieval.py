@@ -30,10 +30,26 @@ class RetrievalTests(unittest.TestCase):
         index.rebuild([replacement, notes[1]])
         self.assertEqual(index.search("TCP listeners", "Linux")[0]["title"], "Replacement TCP guide")
 
+    def test_official_sections_cover_daily_tasks_in_chat_and_planning(self):
+        baseline = PlannerIndex([note for note in references() if note.get("scope") == "planner"])
+        expanded = PlannerIndex(references())
+        for system, query, source in (
+            ("Windows", "看看 D 盘还有多少剩余空间", "get-psdrive"),
+            ("Linux", "Show free disk space for the mounted device", "#page=157"),
+            ("Windows", "按进程号找程序并显示名字", "get-process"),
+            ("Linux", "Find service logs from earlier today", "journalctl"),
+            ("Linux", "Show the paths with staged changes", "git-diff"),
+            ("Windows", "列出代码库的最近提交", "git-log"),
+        ):
+            with self.subTest(system=system, query=query):
+                self.assertFalse(any(source in note["source"] for note in baseline.search(query, system)))
+                self.assertIn(source, expanded.search(query, system)[0]["source"])
+                self.assertIn(source, retrieve(query, system)[0]["source"])
+
     def test_hybrid_uses_context_and_filters_platform(self):
         model = Mock()
         vectors = MagicMock()
-        vectors.__matmul__.return_value = [0.4, 0.99, 0.4, 0.78, 0.99, 0.3]
+        vectors.__matmul__.return_value = [0.4, 0.99, 0.4, 0.78, 0.99, 0.3] + [0.0] * (len(references()) - 6)
         with patch("shell_agent.retrieval.semantic_index", return_value=(model, vectors)):
             notes = retrieve("Make it twelve", "Linux", hybrid=True,
                              previous_question="Show the largest files")

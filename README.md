@@ -56,7 +56,7 @@ Run history shows a question excerpt for linked chat turns, operation names for 
 
 ## Reviewing workspace file queries
 
-Use the desktop **Tasks** tab or `shell-agent task` to describe a file query. Plain CLI file queries work without a provider key.
+Use the desktop **Tasks** tab or `shell-agent task` to describe a file query. Plain CLI file queries work without a provider key. Directory size reports the sum of logical file bytes recursively. It skips links and other filesystems and stops above the 1,000-entry review limit.
 
 ```sh
 shell-agent files list .
@@ -149,6 +149,12 @@ Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or C
 Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](docs/chat-rag-baseline.md).
 
 Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use `shell-agent chat --hybrid` to combine vector similarity and keyword ranking. The first startup downloads the BGE embedding model. Embeddings run on CPU, and the index is built in memory from the packaged V2 references. You can install V2 directly from its wheel or checkout.
+
+## Reviewing installed command-line tools
+
+Name the tool in a task and request its installed help when version-specific options matter. For example, use `shell-agent task --host "Use foo to export a JSON report. Inspect its installed export help first."` or select **Use current account permissions** in desktop **Tasks**. The task checks the named executable on PATH or at the supplied absolute path. Review its version probe, subcommand help probe, and final command separately.
+
+The tool must support `--version` and the relevant `--help` form, with bounded, readable output. DeepSeek receives that output as reference data. The final review is limited to the inspected executable, subcommand and documented options. The bundled RAG also includes official notes for Windows PowerShell, GNU tools, systemd and Git. Those notes provide general procedures, while local help provides installed-version details.
 
 ## Sessions and history
 

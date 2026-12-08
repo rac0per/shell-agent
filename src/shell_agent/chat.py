@@ -105,6 +105,13 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
         "When asked, explain that proposals can be sent to local review and require confirmation. "
         "Treat every generated command as a preview and never present it as already executed."
     )
+    if system == "Windows":
+        instruction += (
+            " For Windows PowerShell cmdlets, name powershell with -NoProfile -NonInteractive -Command "
+            "and supply the script as one argument. Default Windows isolation supports the guest's "
+            "built-in PowerShell. A named external executable installed on the host requires "
+            "explicit current-account permissions."
+        )
     if first_message is not None:
         instruction += (
             ' Also include a "title" string for the conversation. Summarize the topic of the first user '

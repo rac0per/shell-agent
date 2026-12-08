@@ -1,0 +1,77 @@
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from shell_agent.planner import TaskPlan
+from shell_agent.state import State
+from shell_agent.tasks import natural_task
+from shell_agent.tool_help import ToolRequest
+
+
+class ToolHelpTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.workspace = Path(temp.name)
+        self.state = State(self.workspace)
+        self.addCleanup(self.state.db.close)
+        self.executable = Path(sys.executable)
+        self.request = f'用"{self.executable}"输出版本'
+        self.inspect = TaskPlan(operation="tool_help", tool=ToolRequest(program=str(self.executable)))
+
+    def run_task(self, proposal, *, host=True, answers=(True, True, True), request=None):
+        run = self.state.start(self.workspace)
+        output, previews = [], []
+        decisions = iter(answers)
+        with patch("shell_agent.planner.plan_task", side_effect=[self.inspect, proposal]) as planner:
+            code = natural_task(run, request or self.request, None, lambda _: next(decisions), previews.append,
+                                lambda stdout, stderr: output.append((stdout, stderr)), host=host)
+        specs = [json.loads(message) for message in previews if message.startswith("{")]
+        return code, planner, specs, output, self.state.history(run.session)
+
+    def test_installed_executable_help_and_final_command_each_require_approval(self):
+        complete = TaskPlan(operation="command", argv=[str(self.executable), "-V"])
+        code, planner, specs, output, runs = self.run_task(complete)
+        self.assertEqual(code, 0)
+        evidence = planner.call_args.kwargs["local_tool_help"]
+        self.assertEqual(evidence["executable"], str(self.executable))
+        self.assertIn("Python", evidence["version"])
+        self.assertIn("-V", evidence["help"])
+        self.assertEqual([spec["arguments"] for spec in specs], [["--version"], ["--help"], ["-V"]])
+        self.assertIn(b"Python", output[-1][0])
+        self.assertEqual([run["phase"] for run in runs], ["completed"] * 4)
+
+    def test_host_opt_in_and_explicit_tool_name_are_required(self):
+        for host, request in ((False, self.request), (True, "Use a tool to show its version.")):
+            with self.subTest(host=host):
+                code, planner, specs, _, runs = self.run_task(None, host=host, request=request)
+                self.assertEqual(code, 2)
+                self.assertEqual(planner.call_count, 1)
+                self.assertEqual(specs, [])
+                self.assertEqual(runs[-1]["phase"], "clarification_required")
+
+    def test_declined_probe_and_unlisted_option_never_reach_final_review(self):
+        proposal = TaskPlan(operation="command", argv=[str(self.executable), "--not-a-real-python-option"])
+        code, planner, specs, output, _ = self.run_task(proposal, answers=(False,))
+        self.assertEqual((code, planner.call_count, len(specs), len(output)), (1, 1, 1, 0))
+        code, planner, specs, output, runs = self.run_task(proposal, answers=(True, True))
+        self.assertEqual((code, planner.call_count, len(specs), len(output)), (2, 2, 2, 2))
+        self.assertEqual(runs[-3]["phase"], "clarification_required")
+
+    def test_subcommand_and_documented_options_are_exact(self):
+        from shell_agent.tool_help import approved_tool_arguments
+
+        tool = self.executable
+        help_text = "export [--format FORMAT] [--output FILE]"
+        argv = [str(tool), "export", "--format=json", "--output", "report file.json"]
+        self.assertEqual(approved_tool_arguments(argv, tool, "export", help_text), argv)
+        for wrong in (
+            [str(tool), "upload", "--format=json"],
+            [str(tool), "export", "--for=json"],
+            ["another-tool", "export", "--format=json"],
+        ):
+            with self.assertRaises(ValueError):
+                approved_tool_arguments(wrong, tool, "export", help_text)

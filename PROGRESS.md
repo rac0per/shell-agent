@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Ground tool commands in installed help and official manuals
+
+- `planner.py`, `tasks.py` and `tool_help.py` add reviewed version and help probes for explicitly named tools. The final proposal preserves the executable and inspected subcommand and rejects options absent from the local help. Windows live DeepSeek runs verified the output of Python and the Docker client, including the separate Docker subcommand help approval. The first Docker plan put tool fields at the wrong JSON level. An explicit nested example resolved it.
+- `references.json` adds 12 curated sections from official sources. `retrieval.py` shares them across chat and planning and keeps the legacy planner comparison unchanged. Six bilingual coverage cases retrieve the intended official source in both entry points. Two nine-call Windows smoke comparisons covering planning and verified execution are recorded in `docs/official-reference-coverage.md`.
+- Linux verification initially omitted the repository guides from the test checkout. The corrected Debian checkout passed all 35 focused tests. Windows passed 100 tests with two platform or opt-in skips after replacing the obsolete test for Chat's retired restricted-only switch.
+
 ## 2026-12-09 | Share command review and add directory size
 
 - `chat.py`, `desktop.py` and `__main__.py` send validated Chat argument arrays to the shared review in `tasks.py`. Users select host or mandatory isolation explicitly. Old transcript previews remain readable.

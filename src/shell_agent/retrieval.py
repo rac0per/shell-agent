@@ -15,8 +15,11 @@ def load_references():
 
 
 def keyword_score(text, note):
-    return sum(bool(re.search(r"\b" + re.escape(term) + r"\b", text))
-               if term.isascii() else term in text for term in note["terms"])
+    return sum(
+        (2 if note.get("scope") == "shared" and " " in term else 1)
+        for term in note["terms"]
+        if (re.search(r"\b" + re.escape(term) + r"\b", text) if term.isascii() else term in text)
+    )
 
 
 class PlannerIndex:
@@ -32,7 +35,7 @@ class PlannerIndex:
         entries = []
         sources = set()
         for note in corpus:
-            if note.get("scope") != "planner":
+            if note.get("scope") not in {"planner", "shared"}:
                 continue
             fields = ("title", "platform", "source", "category", "section")
             if any(not isinstance(note.get(field), str) or not note[field].strip() for field in fields):
@@ -45,8 +48,12 @@ class PlannerIndex:
             ):
                 raise ValueError("Planner references require non-empty search terms.")
             sources.add(note["source"])
-            patterns = tuple(re.compile(r"\b" + re.escape(term.casefold()) + r"\b" if term.isascii()
-                                        else re.escape(term.casefold())) for term in terms)
+            patterns = tuple(
+                (re.compile(r"\b" + re.escape(term.casefold()) + r"\b" if term.isascii()
+                            else re.escape(term.casefold())),
+                 2 if note.get("scope") == "shared" and " " in term else 1)
+                for term in terms
+            )
             entries.append(({field: note[field] for field in fields}, patterns))
         if not entries:
             raise ValueError("Planner reference index cannot be empty.")
@@ -59,7 +66,7 @@ class PlannerIndex:
             if note["platform"] not in ("any", system):
                 continue
             category = note["category"]
-            score = sum(bool(pattern.search(query)) for pattern in patterns)
+            score = sum(weight for pattern, weight in patterns if pattern.search(query))
             if category_hints and category in pending:
                 score += len(patterns) + 1
             elif category_hints and score and category in completed:
@@ -98,7 +105,8 @@ def retrieve(question, system, *, hybrid=False, previous_question=None, scope="c
 
     matches = []
     for index, note in enumerate(references()):
-        if note.get("scope", "chat") != scope:
+        note_scope = note.get("scope", "chat")
+        if note_scope != scope and (scope, note_scope) != ("chat", "shared"):
             continue
         if note["platform"] not in ("any", system):
             continue

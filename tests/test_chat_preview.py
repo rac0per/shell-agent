@@ -106,7 +106,7 @@ class ChatPreviewTests(unittest.TestCase):
             create = client.return_value.__enter__.return_value.chat.completions.create
             contents = [
                 '{"command":["git","--version"],"explanation":"Preview."}',
-                '{"command":"git --version","explanation":"Invalid","unexpected":true}',
+                '{"command":"git --version","explanation":"Invalid"}',
                 '{"command":null,"explanation":"DeepSeek Flash."}',
             ]
             create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(

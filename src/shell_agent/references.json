@@ -102,5 +102,207 @@
     "category": "log_archive",
     "section": "## Planning reference\n\nUse the local archive to package recent whole log files directly in the workspace. A request for the past two days uses a 48-hour lookback. The window uses file modification time. Requests for recursive selection, log tailing or filtering individual log lines need a different workflow.\n\nCheck the approved time window and file selection. No matches produce no archive. Changed files require a new review, and output conflicts preserve the existing ZIP. Verify that the requested ZIP was published with the approved entries. Its log contents stay local as data.",
     "text": "Use a local archive to package whole recent log files, for example packaging the past two days means a 48-hour lookback. The time window uses file modification time. Reading or following logs, recursing into subdirectories, and filtering individual log lines require different workflows. An empty selection produces no archive. Changed files require fresh review. Destination conflicts preserve the existing ZIP. Compare the ZIP entry list against the approved selection. Log text stays local as file data."
+  },
+  {
+    "title": "PowerShell filesystem drive capacity",
+    "platform": "Windows",
+    "category": "disk",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-psdrive?view=powershell-5.1",
+    "terms": [
+      "get-psdrive",
+      "disk space",
+      "free space",
+      "磁盘空间",
+      "剩余空间",
+      "盘容量"
+    ],
+    "scope": "shared",
+    "text": "For a particular drive such as C, query Get-PSDrive -Name C -PSProvider FileSystem. Read Used and Free in bytes. Check the returned drive name and filesystem provider. A sandbox query describes that environment; checking a user's actual drive requires host scope.",
+    "section": "For a particular drive such as C, query Get-PSDrive -Name C -PSProvider FileSystem. Read Used and Free in bytes. Check the returned drive name and filesystem provider. A sandbox query describes that environment; checking a user's actual drive requires host scope."
+  },
+  {
+    "title": "GNU df filesystem capacity",
+    "platform": "Linux",
+    "category": "disk",
+    "source": "https://www.gnu.org/software/coreutils/manual/coreutils.pdf#page=157",
+    "terms": [
+      "df",
+      "filesystem capacity",
+      "free disk space",
+      "磁盘空间",
+      "磁盘剩余",
+      "磁盘容量"
+    ],
+    "scope": "shared",
+    "text": "Use df -h -- PATH to show the filesystem containing a path. Use -B1 for byte-scaled fields when an exact numeric comparison is needed. Check the mount and available-space column. A sandbox mount is not necessarily the host filesystem the user requested.",
+    "section": "Use df -h -- PATH to show the filesystem containing a path. Use -B1 for byte-scaled fields when an exact numeric comparison is needed. Check the mount and available-space column. A sandbox mount is not necessarily the host filesystem the user requested."
+  },
+  {
+    "title": "GNU du directory consumption",
+    "platform": "Linux",
+    "category": "files",
+    "source": "https://gnu.org/software/coreutils/manual/coreutils.pdf#page=161",
+    "terms": [
+      "du",
+      "apparent size",
+      "disk usage",
+      "directory size",
+      "占用空间",
+      "目录大小",
+      "文件夹大小"
+    ],
+    "scope": "shared",
+    "text": "Use the built-in size operation for a workspace sum of logical file bytes. GNU du -s estimates allocated space by default. On GNU systems, --apparent-size -B1 requests logical sizing. Distinguish those measures and verify the target directory printed with the total.",
+    "section": "Use the built-in size operation for a workspace sum of logical file bytes. GNU du -s estimates allocated space by default. On GNU systems, --apparent-size -B1 requests logical sizing. Distinguish those measures and verify the target directory printed with the total."
+  },
+  {
+    "title": "PowerShell local process lookup",
+    "platform": "Windows",
+    "category": "process",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process?view=powershell-5.1",
+    "terms": [
+      "get-process",
+      "process id",
+      "pid",
+      "process name",
+      "进程",
+      "进程号"
+    ],
+    "scope": "shared",
+    "text": "Use Get-Process -Id ID for a known PID or Get-Process -Name NAME for a process name. Select the requested properties and inspect PID and name in the result. A sandbox sees its own process environment.",
+    "section": "Use Get-Process -Id ID for a known PID or Get-Process -Name NAME for a process name. Select the requested properties and inspect PID and name in the result. A sandbox sees its own process environment."
+  },
+  {
+    "title": "PowerShell service status",
+    "platform": "Windows",
+    "category": "services",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-service?view=powershell-5.1",
+    "terms": [
+      "get-service",
+      "service status",
+      "service name",
+      "服务状态",
+      "系统服务"
+    ],
+    "scope": "shared",
+    "text": "Use Get-Service -Name NAME for the service name or -DisplayName for its display name. Inspect Status alongside Name. A request about the host's service manager needs host scope.",
+    "section": "Use Get-Service -Name NAME for the service name or -DisplayName for its display name. Inspect Status alongside Name. A request about the host's service manager needs host scope."
+  },
+  {
+    "title": "Linux ps process selection",
+    "platform": "Linux",
+    "category": "process",
+    "source": "https://man7.org/linux/man-pages/man1/ps.1.html",
+    "terms": [
+      "ps",
+      "process id",
+      "pid",
+      "rss",
+      "进程",
+      "进程列表"
+    ],
+    "scope": "shared",
+    "text": "Use ps -p PID -o pid=,comm=,rss= for selected process fields without headings. Inspect the returned PID; RSS is reported in KiB. For host process data, the PID namespace and its process table must be in scope.",
+    "section": "Use ps -p PID -o pid=,comm=,rss= for selected process fields without headings. Inspect the returned PID; RSS is reported in KiB. For host process data, the PID namespace and its process table must be in scope."
+  },
+  {
+    "title": "Windows event log filtering",
+    "platform": "Windows",
+    "category": "logs",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-7.6",
+    "terms": [
+      "get-winevent",
+      "event log",
+      "system events",
+      "事件日志",
+      "系统事件"
+    ],
+    "scope": "shared",
+    "text": "Use Get-WinEvent -FilterHashtable with LogName and StartTime, and add -MaxEvents to bound output. Check the returned event log, event timestamps, and event IDs. A request for the host's event log requires host scope.",
+    "section": "Use Get-WinEvent -FilterHashtable with LogName and StartTime, and add -MaxEvents to bound output. Check the returned event log, event timestamps, and event IDs. A request for the host's event log requires host scope."
+  },
+  {
+    "title": "systemd journal time and unit filters",
+    "platform": "Linux",
+    "category": "logs",
+    "source": "https://www.freedesktop.org/software/systemd/man/latest/journalctl",
+    "terms": [
+      "journalctl",
+      "journal",
+      "service logs",
+      "unit logs",
+      "服务日志",
+      "系统日志"
+    ],
+    "scope": "shared",
+    "text": "Use journalctl -u UNIT --since TIME -n COUNT --no-pager to bound unit log output. Check that the journal is accessible and that timestamps and unit match the request. A sandbox may have no host journal.",
+    "section": "Use journalctl -u UNIT --since TIME -n COUNT --no-pager to bound unit log output. Check that the journal is accessible and that timestamps and unit match the request. A sandbox may have no host journal."
+  },
+  {
+    "title": "Git changes and staged changes",
+    "platform": "any",
+    "category": "git_status",
+    "source": "https://git-scm.com/docs/git-diff",
+    "terms": [
+      "git diff",
+      "staged changes",
+      "unstaged",
+      "changed files",
+      "暂存",
+      "未暂存",
+      "改动"
+    ],
+    "scope": "shared",
+    "text": "Git diff reads unstaged tracked changes; git diff --cached reads staged changes. Add --name-only when the user wants paths only. Use -- before a literal path selector. A successful empty diff is possible. Check the repository and the requested index/worktree comparison.",
+    "section": "Git diff reads unstaged tracked changes; git diff --cached reads staged changes. Add --name-only when the user wants paths only. Use -- before a literal path selector. A successful empty diff is possible. Check the repository and the requested index/worktree comparison."
+  },
+  {
+    "title": "Git commit history",
+    "platform": "any",
+    "category": "git_log",
+    "source": "https://git-scm.com/docs/git-log",
+    "terms": [
+      "git log",
+      "commit history",
+      "recent commits",
+      "提交历史",
+      "最近提交"
+    ],
+    "scope": "shared",
+    "text": "Use git log -n COUNT --oneline to show a bounded short history. A -- pathspec can limit the history to a path. Check that the requested repository and revision were used and the returned commit count respects the limit.",
+    "section": "Use git log -n COUNT --oneline to show a bounded short history. A -- pathspec can limit the history to a path. Check that the requested repository and revision were used and the returned commit count respects the limit."
+  },
+  {
+    "title": "PowerShell local help and examples",
+    "platform": "Windows",
+    "category": "help",
+    "source": "https://learn.microsoft.com/en-us/powershell/scripting/learn/ps101/02-help-system?view=powershell-7.5",
+    "terms": [
+      "get-help",
+      "cmdlet help",
+      "powershell help",
+      "参数帮助",
+      "命令帮助"
+    ],
+    "scope": "shared",
+    "text": "Use Get-Help NAME -Examples for example invocations, or Get-Help NAME -Parameter PARAMETER to inspect a specific parameter. Local cmdlet help may be incomplete. For an explicitly named external executable, use its own version and help options after approval instead.",
+    "section": "Use Get-Help NAME -Examples for example invocations, or Get-Help NAME -Parameter PARAMETER to inspect a specific parameter. Local cmdlet help may be incomplete. For an explicitly named external executable, use its own version and help options after approval instead."
+  },
+  {
+    "title": "PowerShell literal text matching",
+    "platform": "Windows",
+    "category": "files",
+    "source": "https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/select-string",
+    "terms": [
+      "select-string",
+      "literal text",
+      "search text",
+      "文本搜索",
+      "搜索文字",
+      "匹配字符串"
+    ],
+    "scope": "shared",
+    "text": "Use the built-in literal search for a workspace file. For PowerShell string matching, Select-String -LiteralPath PATH -Pattern TEXT -SimpleMatch takes a literal pattern; use -CaseSensitive if requested. Verify the output line and path match the request.",
+    "section": "Use the built-in literal search for a workspace file. For PowerShell string matching, Select-String -LiteralPath PATH -Pattern TEXT -SimpleMatch takes a literal pattern; use -CaseSensitive if requested. Verify the output line and path match the request."
   }
 ]

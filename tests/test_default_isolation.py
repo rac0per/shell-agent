@@ -82,15 +82,13 @@ class DefaultIsolationTests(unittest.TestCase):
             self.assertEqual(launch.call_args.args[0].policy, "host")
             prepare.assert_called_once()
 
-    def test_explicit_denial_and_unstructured_chat_do_not_try_sandbox(self):
+    def test_explicit_denial_does_not_try_sandbox(self):
         with patch("shell_agent.tasks.sandbox_backend") as backend, \
              patch("shell_agent.tasks.execute") as launch:
-            for argv, options in ((["git", "clean", "-fd"], {}),
-                                  (["cat", "file.txt"], {"auto_isolate": False})):
-                confirm = Mock()
-                code = run_command(self.state.start(self.folder), argv, confirm, Mock(), Mock(), **options)
-                self.assertEqual(code, 2)
-                confirm.assert_not_called()
+            confirm = Mock()
+            code = run_command(self.state.start(self.folder), ["git", "clean", "-fd"], confirm, Mock(), Mock())
+            self.assertEqual(code, 2)
+            confirm.assert_not_called()
             backend.assert_not_called()
             launch.assert_not_called()
 

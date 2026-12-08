@@ -69,7 +69,10 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     except (PolicyError, FileNotFoundError) as error:
         event = error.decision if isinstance(error, PolicyError) else "unsupported"
         reason = error.reason if isinstance(error, PolicyError) else "executable_missing"
-        run.transition("planning", event, event, op, done=True, details={"reason": reason})
+        details = {"reason": reason}
+        if command and command[0]:
+            details["executable"] = Path(command[0]).name
+        run.transition("planning", event, event, op, done=True, details=details)
         show(str(error))
         return 2
     if host:

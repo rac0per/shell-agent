@@ -125,6 +125,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Accept a plain command line in the desktop. Verify that quoted paths, spaces, empty arguments and explicit shell scripts reach exact-argument review.
 - [x] Make the desktop approval panel readable at normal window widths. Show permission scope and literal arguments clearly, and keep run output available in history.
 - [x] Explain restricted command rejections in desktop run history. Verify that the rejected chat preview offers no approval and starts no process.
+- [x] Distinguish desktop history rows with chat question excerpts, task operations, command identities, and timestamps for older records. Verify that rejected command arguments stay out of history.
 - [x] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 
 ## 6. Reference Workflows and RAG

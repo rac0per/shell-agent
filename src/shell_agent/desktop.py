@@ -1,5 +1,6 @@
 """Qt desktop workspace for chat, planning, and reviewed local execution."""
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import partial
 from html import escape
 import json
@@ -188,6 +189,7 @@ class Desktop(QMainWindow):
         self.run_id = None
         self.pending = None
         self.live = {}
+        self.run_summaries = {}
         self.chat_previews = {}
         self.chat_status = {}
         self.chat_drafts = {}
@@ -343,6 +345,8 @@ class Desktop(QMainWindow):
         self.review_title = label("Review & output", "heading")
         layout.addWidget(self.review_title)
         self.review_context = label("", "muted")
+        self.review_context.setTextFormat(Qt.TextFormat.PlainText)
+        self.review_context.setWordWrap(True)
         self.review_context.hide()
         layout.addWidget(self.review_context)
         self.review_permissions = label("", "reviewPermissions")
@@ -447,6 +451,7 @@ class Desktop(QMainWindow):
         self.switch_session(next_session, save_previous=action != "delete")
         for run in self.state.history(sid):
             self.live.pop(run["task_id"], None)
+            self.run_summaries.pop(run["task_id"], None)
         self.reload_sessions()
         self.refresh()
 
@@ -466,7 +471,7 @@ class Desktop(QMainWindow):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
                                sandbox=sandbox, auto_isolate=kind != "preview")
 
-        self.start_job(kind, work, require_isolation=require_isolation)
+        self.start_job(kind, work, summary=Path(argv[0]).name, require_isolation=require_isolation)
 
     def submit_task(self):
         if self.worker is not None:
@@ -484,7 +489,7 @@ class Desktop(QMainWindow):
         options = dict(stepwise=stepwise, expected_output=output, expected_report=report,
                        host=self.task_host.isChecked(), cancelled=self.cancelled.is_set)
         self.start_job("task", partial(natural_task, request=request, model=None, **options),
-                       require_isolation=self.task_isolation.isChecked())
+                       summary=request, require_isolation=self.task_isolation.isChecked())
 
     def send_chat(self):
         question = self.question.text().strip()
@@ -500,7 +505,7 @@ class Desktop(QMainWindow):
         self.question.clear()
         self.chat_status.pop(self.session, None)
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
-        self.start_job("chat", partial(self.ask, question=question, key=key))
+        self.start_job("chat", partial(self.ask, question=question, key=key), summary=question)
         self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
     def ask(self, run, *, question, key):
@@ -511,9 +516,10 @@ class Desktop(QMainWindow):
         response = None
         try:
             with chat_client(key) as client:
-                response, notes = ask(run.state, run.session, client, question, on_text=lambda text: self.events.put(
-                    ("chat_delta", (run.session, text))
-                ))
+                response, notes = ask(
+                    run.state, run.session, client, question, run_id=run.id,
+                    on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
+                )
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)
             notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
@@ -529,7 +535,7 @@ class Desktop(QMainWindow):
             argv = preview_arguments(self.chat_previews.pop(self.session))
             self.start_command(argv, host=False, kind="preview")
 
-    def start_job(self, kind, work, *, require_isolation=False):
+    def start_job(self, kind, work, *, summary, require_isolation=False):
         self.ensure_session()
         self.cancelled.clear()
         self.command_approved = False
@@ -537,11 +543,11 @@ class Desktop(QMainWindow):
         self.job_session = self.session
         self.run_id = None
         self.statusBar().clearMessage()
-        self.worker = Thread(target=self.run_work, args=(self.session, kind, work, require_isolation))
+        self.worker = Thread(target=self.run_work, args=(self.session, kind, work, summary, require_isolation))
         self.worker.start()
         self.refresh()
 
-    def run_work(self, session, kind, work, require_isolation):
+    def run_work(self, session, kind, work, summary, require_isolation):
         last_message = ""
 
         def show(message):
@@ -562,7 +568,7 @@ class Desktop(QMainWindow):
         try:
             run_kind = "command" if kind in ("direct", "preview") else kind
             run = state.start(self.workspace, session_id=session, kind=run_kind)
-            self.events.put(("started", run.id))
+            self.events.put(("started", (run.id, summary)))
             if kind == "chat":
                 work(run)
             else:
@@ -610,8 +616,9 @@ class Desktop(QMainWindow):
                     continue
                 changed = True
                 if event == "started":
-                    self.run_id = value
-                    self.live[value] = ""
+                    self.run_id, summary = value
+                    self.live[self.run_id] = ""
+                    self.run_summaries[self.run_id] = summary
                 elif event == "output":
                     self.live[self.run_id] += value
                 elif event == "review":
@@ -645,6 +652,7 @@ class Desktop(QMainWindow):
         self.timeline.blockSignals(True)
         self.timeline.clear()
         history = self.state.history(self.session)
+        questions = self.state.chat_run_questions(self.session)
         labels = {run["id"]: run_operations(run) for run in history}
         step_labels = {}
         approval_id = None
@@ -662,13 +670,21 @@ class Desktop(QMainWindow):
                 kind = run["kind"] or ("task" if run["id"] in step_labels else "run")
                 title = kind.title()
                 operations = list(dict.fromkeys(labels[run["id"]] + step_labels.get(run["id"], [])))
-            if operations:
-                title += " · " + " + ".join(operations)
+            recorded = ""
+            if run["events"]:
+                timestamp = datetime.fromisoformat(run["events"][0]["time"]).replace(tzinfo=timezone.utc)
+                recorded = timestamp.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            summary = (questions.get(run["id"]) or " + ".join(operations)
+                       or self.run_summaries.get(run["id"]) or recorded or run["id"][:8])
+            summary = " ".join(summary.split())
+            if len(summary) > 100:
+                summary = summary[:99].rstrip() + "…"
+            title += " · " + summary
             item = QTreeWidgetItem([title, run["phase"].replace("_", " ").title()])
             item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 2, run)
-            item.setToolTip(0, f"{title}\nRun {run['id']}")
+            item.setToolTip(0, f"<p>{escape(title)}<br>{recorded}<br>Run {run['id']}</p>")
             items[run["id"]] = item
         for run_id, item in items.items():
             parent_id = item.data(0, Qt.ItemDataRole.UserRole + 1)

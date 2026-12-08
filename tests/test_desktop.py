@@ -226,6 +226,10 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("git --version", ui.chat_output.toPlainText())
         self.assertEqual(len(self.state.chat_turns(self.other)), 2)
         self.assertEqual(self.state.chat_turns(self.original), [])
+        ui.run_summaries.clear()
+        ui.refresh()
+        self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Chat · How do I check its version?")
+        self.assertEqual(ui.timeline.topLevelItem(1).text(0), "Chat · What does Git do?")
         self.assertFalse(any(event["event"] == "launch_requested"
                              for run in self.state.history(self.other) for event in run["events"]))
         ui.review_chat_button.click()
@@ -238,13 +242,14 @@ class DesktopTests(unittest.TestCase):
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
             ui.forget_session("clear")
             self.assertEqual(self.state.chat_turns(self.other), [])
+            self.assertEqual(self.state.chat_run_questions(self.other), {})
             self.assertNotIn("git version", ui.output.toPlainText())
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
     def test_unsupported_chat_preview_explains_why_it_stopped(self):
         ui = self.ui
-        ui.chat_previews[self.original] = "git --version | git --version"
+        ui.chat_previews[self.original] = "some-command dummy-private-argument"
         ui.update_controls()
         ui.review_chat_button.click()
         self.wait_done()
@@ -257,8 +262,11 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(run["phase"], "unsupported")
         self.assertFalse(any(event["event"] == "launch_requested" for event in run["events"]))
         ui.live.clear()
+        ui.run_summaries.clear()
         ui.refresh()
         self.assertIn("no process was started", ui.output.toPlainText())
+        self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Command · some-command")
+        self.assertNotIn("dummy-private-argument", "\n".join(self.state.db.iterdump()))
 
     def test_new_session_uses_first_chat_as_its_title(self):
         ui = self.ui
@@ -373,6 +381,7 @@ class DesktopTests(unittest.TestCase):
             ui.approve.click()
             self.wait_done()
         self.assertIn("desktop fixture", ui.output.toPlainText())
+        self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Task · Query workspace files")
 
     def test_stepwise_success_and_decline_show_separate_reviews(self):
         ui = self.ui

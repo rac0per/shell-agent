@@ -58,9 +58,12 @@ class State:
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
         """)
         with self.transaction():
-            if self.db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
                 self._migrate_default_session()
-                self.db.execute("PRAGMA user_version=1")
+            if version < 2:
+                self.db.execute("ALTER TABLE chat_turns ADD COLUMN run_id TEXT")
+                self.db.execute("PRAGMA user_version=2")
             for row in self.db.execute("SELECT * FROM runs WHERE live=1").fetchall():
                 try:
                     alive = psutil.Process(row["pid"]).create_time() == row["born"]
@@ -171,11 +174,17 @@ class State:
         row = self.db.execute("SELECT first_message FROM untitled_sessions WHERE session=?", (sid,)).fetchone()
         return row["first_message"] if row else None
 
-    def save_chat_turn(self, sid, question, answer, title=None):
+    def save_chat_turn(self, sid, question, answer, title=None, *, run_id=None):
         with self.transaction():
-            self.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (sid, question, answer))
+            self.db.execute("INSERT INTO chat_turns(session,question,answer,run_id) VALUES(?,?,?,?)",
+                            (sid, question, answer, run_id))
             if title and self.db.execute("DELETE FROM untitled_sessions WHERE session=?", (sid,)).rowcount:
                 self.db.execute("UPDATE sessions SET title=? WHERE id=?", (title, sid))
+
+    def chat_run_questions(self, sid):
+        return dict(self.db.execute(
+            "SELECT run_id,question FROM chat_turns WHERE session=? AND run_id IS NOT NULL", (sid,),
+        ))
 
     def history(self, sid):
         rows = self.db.execute("""SELECT r.id,workspace,phase,pending,

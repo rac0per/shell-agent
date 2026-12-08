@@ -80,7 +80,7 @@ def preview_arguments(command):
     return re.split(r"[ \t]+", command.strip(" \t"))
 
 
-def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=None):
+def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=None, run_id=None):
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
@@ -132,7 +132,7 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
     if first_message is not None and result.title:
         plain = "".join(char for char in result.title if char.isprintable() or char.isspace())
         title = " ".join(plain.split())[:48].rstrip()
-    state.save_chat_turn(session, question, result.model_dump_json(exclude={"title"}), title)
+    state.save_chat_turn(session, question, result.model_dump_json(exclude={"title"}), title, run_id=run_id)
     return result, notes
 
 

@@ -60,6 +60,7 @@ class StateTests(unittest.TestCase):
                         run = old.start(folder)
                         run.transition("planning", "completed", "fixture", done=True)
                         old.save_chat_turn(sid, "question", "answer")
+                    old.db.execute("ALTER TABLE chat_turns DROP COLUMN run_id")
                     old.db.execute("PRAGMA user_version=0")
                 finally:
                     old.db.close()

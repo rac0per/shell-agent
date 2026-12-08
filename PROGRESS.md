@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Windows CI log change detection
+
+- [CLI #10](https://github.com/rac0per/shell-agent/actions/runs/48126283509) failed only on Windows when a fixture rewrote a log at the same size and restored its modification time. Python 3.10 returned the same creation time from `st_ctime_ns`. `log_archive.py` now reads native `ChangeTime` from the file handle. `workspace_files.py` uses it for change detection during reads.
+- Reproduced the old failure on Windows Python 3.10.21 and verified the corrected test and nine targeted archive and workspace file tests. Five Debian archive tests passed. Hosted verification is pending push.
+
 ## 2026-12-09 | Desktop command entry
 
 - `desktop.py` replaces the executable and JSON fields with a single command line. `command_input.py` preserves quoted arguments and Windows path separators, and requires an explicit shell for pipe or redirection syntax.

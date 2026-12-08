@@ -7,6 +7,7 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 The Qt desktop wheel and native isolation profiles are verified. Reference workflow acceptance and the final release remain open.
 
 - [x] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix. [CLI #5](https://github.com/rac0per/shell-agent/actions/runs/47795994289)
+- [x] Reproduce the CLI #10 log change detection failure on Windows Python 3.10 and verify the archive rejects a same-size edit after modification time is restored.
 
 - [x] Protect execution history first. Keep exact arguments for review and launch. Store a revision-bound digest for pending approval and a redacted audit record. Omit raw process output from persistent history by default. With dummy secrets in arguments and output, inspect pending state, approved and declined events, and session history. Verify live output and stepwise verification still work.
 - [x] Use a shared policy decision and preview for direct and generated proposals. Cover restricted Git, host access, unavailable isolation, unsupported batch files and known export destinations. Return a stable reason, show unknown host targets explicitly, and verify preview has no side effects.

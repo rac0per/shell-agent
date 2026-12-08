@@ -15,8 +15,31 @@ class ArchiveCancelled(Exception):
     """The archive was cancelled before publication."""
 
 
-def source_identity(info):
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_nlink, info.st_ctime_ns)
+def windows_change_time(fd):
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    class FileBasicInfo(ctypes.Structure):
+        _fields_ = [
+            ("creation_time", ctypes.c_longlong), ("last_access_time", ctypes.c_longlong),
+            ("last_write_time", ctypes.c_longlong), ("change_time", ctypes.c_longlong),
+            ("attributes", wintypes.DWORD),
+        ]
+
+    query = ctypes.WinDLL("kernel32", use_last_error=True).GetFileInformationByHandleEx
+    query.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.POINTER(FileBasicInfo), wintypes.DWORD)
+    query.restype = wintypes.BOOL
+    basic = FileBasicInfo()
+    if not query(msvcrt.get_osfhandle(fd), 0, ctypes.byref(basic), ctypes.sizeof(basic)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return basic.change_time
+
+
+def source_identity(info, *, fd=None):
+    # Older CPython releases expose creation time in st_ctime on Windows.
+    changed = windows_change_time(fd) if os.name == "nt" and fd is not None else info.st_ctime_ns
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_nlink, changed)
 
 
 def local_file(info):
@@ -32,12 +55,11 @@ def select_logs(folder, start_ns, end_ns):
             if local_file(info) and start_ns <= info.st_mtime_ns <= end_ns:
                 identity = source_identity(info)
                 if os.name == "nt":
-                    # Only the open handle reports NTFS change time consistently.
                     with os.fdopen(os.open(path, READ_FLAGS), "rb") as stream:
                         opened = os.fstat(stream.fileno())
-                    if not local_file(opened) or source_identity(opened)[:-1] != identity[:-1]:
-                        raise ValueError("A log changed during selection. Retry the task.")
-                    identity = source_identity(opened)
+                        if not local_file(opened) or source_identity(opened)[:-1] != identity[:-1]:
+                            raise ValueError("A log changed during selection. Retry the task.")
+                        identity = source_identity(opened, fd=stream.fileno())
                 sources[path.name] = identity
     return sources
 
@@ -54,12 +76,13 @@ def publish_archive(folder, filename, sources, start_ns, end_ns, cancelled):
                 if cancelled is not None and cancelled():
                     raise ArchiveCancelled
                 with os.fdopen(os.open(folder / name, READ_FLAGS), "rb") as source:
-                    info = os.fstat(source.fileno())
-                    if not local_file(info) or source_identity(info) != reviewed:
+                    fd = source.fileno()
+                    info = os.fstat(fd)
+                    if not local_file(info) or source_identity(info, fd=fd) != reviewed:
                         raise ValueError("A log changed after review. Request a new approval.")
                     with archive.open(name, "w", force_zip64=True) as entry:
                         copyfileobj(source, entry)
-                    if source_identity(os.fstat(source.fileno())) != reviewed:
+                    if source_identity(os.fstat(fd), fd=fd) != reviewed:
                         raise ValueError("A log changed during archiving. Request a new approval.")
         with ZipFile(staged) as archive:
             entries = [(entry.filename, entry.file_size) for entry in archive.infolist()]

@@ -115,13 +115,15 @@ def open_readonly(path):
 
 def read_text(path, reviewed, *, tail):
     with os.fdopen(open_readonly(path), "rb") as stream:
-        before = os.fstat(stream.fileno())
+        fd = stream.fileno()
+        before = os.fstat(fd)
         if not local_file(before) or identity(before) != reviewed:
             raise ValueError("A source file changed after review. Request a new approval.")
+        initial = source_identity(before, fd=fd)
         offset = max(before.st_size - TEXT_BYTES, 0) if tail else 0
         stream.seek(offset)
         data = stream.read(TEXT_BYTES)
-        if source_identity(os.fstat(stream.fileno())) != source_identity(before):
+        if source_identity(os.fstat(fd), fd=fd) != initial:
             raise ValueError("A source file changed during reading. Request a new approval.")
     if b"\x00" in data:
         raise UnicodeError("Choose a UTF-8 text file.")

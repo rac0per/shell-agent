@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Desktop approval panel readability
+
+- `desktop.py` separates permissions from executable details and renders one argument per line. Paths remain readable, unknown targets have a plain-language label, and the approval view uses the output space until the decision. The history column keeps more width for the operation name.
+- All nine Windows desktop tests passed. A native Windows panel capture verified the revised layout and a literal-argument check covered consecutive spaces, empty arguments, and control characters.
+
 ## 2026-12-09 | Windows CI log change detection
 
 - [CLI #10](https://github.com/rac0per/shell-agent/actions/runs/48126283509) failed only on Windows when a fixture rewrote a log at the same size and restored its modification time. Python 3.10 returned the same creation time from `st_ctime_ns`. `log_archive.py` now reads native `ChangeTime` from the file handle. `workspace_files.py` uses it for change detection during reads.

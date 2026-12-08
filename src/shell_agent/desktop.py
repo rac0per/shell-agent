@@ -1,6 +1,7 @@
 """Qt desktop workspace for chat, planning, and reviewed local execution."""
 from dataclasses import dataclass
 from functools import partial
+from html import escape
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,7 @@ QLabel#brand { font-size: 22px; font-weight: 700; }
 QLabel#title { font-size: 26px; font-weight: 700; }
 QLabel#heading { font-size: 17px; font-weight: 700; }
 QLabel#muted { color: #526480; }
-QFrame#card, QTabWidget::pane { background: white; border: 1px solid #dce4ef; border-radius: 12px; }
+QFrame#card, QFrame#runPanel, QTabWidget::pane { background: white; border: 1px solid #dce4ef; border-radius: 12px; }
 QWidget#page { background: white; }
 QTabBar::tab { background: transparent; color: #526480; padding: 11px 17px; }
 QTabBar::tab:selected { color: #1d4ed8; font-weight: 700; border-bottom: 2px solid #3867f1; }
@@ -59,6 +60,12 @@ QCheckBox::indicator:checked:disabled { background: #6984cf; border-color: #6984
 QTreeWidget::item { padding: 5px; }
 QTreeWidget::item:selected { background: #dce7ff; color: #183472; }
 QHeaderView::section { background: #edf2fa; border: none; padding: 7px; font-weight: 600; }
+QLabel#reviewPermissions { background: #edf3fb; color: #233c62; border-radius: 6px; padding: 8px; }
+QLabel#reviewPermissions[host="true"] { background: #fff4da; color: #694411; }
+#runPanel QScrollBar:vertical { background: #f0f4f9; width: 10px; margin: 2px; }
+#runPanel QScrollBar::handle:vertical { background: #a1b2ca; min-height: 24px; border-radius: 3px; }
+#runPanel QScrollBar::add-line:vertical, #runPanel QScrollBar::sub-line:vertical { height: 0; }
+#runPanel QScrollBar::add-page:vertical, #runPanel QScrollBar::sub-page:vertical { background: none; }
 QSplitter::handle { background: #f2f5fa; }
 """
 
@@ -89,18 +96,48 @@ def page(notebook, title):
     return layout
 
 
-def review_text(spec):
-    fields = (
-        ("Executable", "executable"), ("Arguments", "arguments"), ("Workspace", "cwd"),
-        ("Workspace source", "workspace_source"), ("Permissions", "policy"), ("Mode", "mode"), ("Effects", "effects"),
-        ("Directory", "directory"), ("File query", "request"), ("Bytes per file", "bytes_per_file"),
-        ("Output", "output"), ("Destination", "destination"), ("Targets", "targets"),
-        ("Policy reason", "reason"),
-    )
-    return "\n".join(
-        f"{title}  {json.dumps(spec[key], ensure_ascii=False)}"
-        for title, key in fields if key in spec
-    )
+def review_document(spec):
+    def literal(value):
+        if isinstance(value, str) and value and value.strip() == value and value.isprintable():
+            return escape(value)
+        return escape(json.dumps(value, ensure_ascii=False))
+
+    def section(title, value):
+        return (f'<p style="margin: 0 0 9px 0"><b>{title}</b><br>'
+                f'<span style="font-family: monospace; white-space: pre-wrap">{value}</span></p>')
+
+    parts = []
+    if "executable" in spec:
+        title = "Interpreter" if spec.get("mode") == "shell" else "Executable"
+        parts.append(section(title, literal(spec["executable"])))
+    if "arguments" in spec:
+        args = spec["arguments"]
+        rows = "<br>".join(f"{number}. {literal(arg)}" for number, arg in enumerate(args, 1))
+        parts.append(section("Arguments", rows or "None"))
+    if "request" in spec:
+        rows = "<br>".join(f"{key.replace('_', ' ').title()} · {literal(value)}"
+                           for key, value in spec["request"].items())
+        parts.append(section("File query", rows))
+    for title, key in (
+        ("Working directory", "cwd"), ("Host workspace", "workspace_source"), ("Directory", "directory"),
+        ("Bytes per file", "bytes_per_file"), ("Destination", "destination"), ("Output", "output"),
+    ):
+        if key in spec:
+            parts.append(section(title, literal(spec[key])))
+    targets = spec.get("targets", [])
+    if targets is None:
+        parts.append(section("Targets", "Unknown before execution"))
+    elif targets:
+        parts.append(section("Targets", "<br>".join(literal(target) for target in targets)))
+    return "".join(parts)
+
+
+def review_permissions(spec):
+    policy = spec.get("policy")
+    if policy == "host":
+        return "Current account permissions\nCan read and change files and use the network as your account."
+    name = {"isolated": "OS isolation", "restricted": "Restricted access"}.get(policy, "Local operation")
+    return f"{name}\n{spec['effects']}" if spec.get("effects") else name
 
 
 @dataclass
@@ -289,16 +326,17 @@ class Desktop(QMainWindow):
 
     def build_review(self):
         panel = QFrame()
-        panel.setObjectName("card")
+        panel.setObjectName("runPanel")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(9)
         layout.addWidget(label("Run history", "heading"))
         self.timeline = QTreeWidget()
         self.timeline.setHeaderLabels(["Run", "Status"])
+        self.timeline.setIndentation(14)
+        self.timeline.header().setStretchLastSection(False)
         self.timeline.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.timeline.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.timeline.setMaximumHeight(165)
         self.timeline.currentItemChanged.connect(self.render_run)
         layout.addWidget(self.timeline)
 
@@ -307,11 +345,14 @@ class Desktop(QMainWindow):
         self.review_context = label("", "muted")
         self.review_context.hide()
         layout.addWidget(self.review_context)
-        self.review_preview = QPlainTextEdit()
-        self.review_preview.setReadOnly(True)
-        self.review_preview.setMaximumHeight(220)
-        self.review_preview.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        layout.addWidget(self.review_preview)
+        self.review_permissions = label("", "reviewPermissions")
+        self.review_permissions.hide()
+        layout.addWidget(self.review_permissions)
+        self.review_preview = QTextBrowser()
+        self.review_preview.setOpenLinks(False)
+        self.review_preview.hide()
+        layout.addWidget(self.review_preview, 1)
+        self.rendered_review = None
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setPlaceholderText("Select a run to see its status and available output.")
@@ -631,6 +672,9 @@ class Desktop(QMainWindow):
         if items:
             self.timeline.setCurrentItem(items.get(preferred, self.timeline.topLevelItem(0)))
         self.timeline.expandAll()
+        row_height = max(self.timeline.sizeHintForRow(0), self.timeline.fontMetrics().height() + 8)
+        history_height = self.timeline.header().sizeHint().height() + max(2, len(history)) * row_height + 16
+        self.timeline.setFixedHeight(min(history_height, 165))
         self.timeline.blockSignals(False)
         session = self.session_list.currentItem()
         self.session_title.setText(session.text() if session else "Shell Agent")
@@ -650,8 +694,6 @@ class Desktop(QMainWindow):
         self.cancel_button.setEnabled(not idle and self.job_kind != "chat" and not self.cancelled.is_set())
 
     def render_chat(self):
-        from html import escape
-
         scroll = self.chat_output.verticalScrollBar()
         position = scroll.value()
         follow = self.chat_view_session != self.session or scroll.maximum() - position <= 16
@@ -688,14 +730,28 @@ class Desktop(QMainWindow):
         eligible = (self.pending is not None and self.session == self.job_session and run is not None
                     and run["task_id"] == self.run_id and run["phase"] == "approval")
         self.review_context.setVisible(item is not None)
-        self.review_context.setText(f"{item.text(0)} · {item.text(1)}" if item is not None else "")
+        if item is None:
+            self.review_context.clear()
+        else:
+            self.review_context.setText(item.text(0) if eligible else f"{item.text(0)} · {item.text(1)}")
+        self.review_permissions.setVisible(eligible)
         self.review_preview.setVisible(eligible)
+        self.output.setVisible(not eligible)
         if eligible:
             prompt, preview = self.pending
             self.review_title.setText(prompt)
-            self.review_preview.setPlainText(review_text(json.loads(preview)))
+            if self.rendered_review != preview:
+                spec = json.loads(preview)
+                self.review_permissions.setText(review_permissions(spec))
+                self.review_permissions.setProperty("host", spec.get("policy") == "host")
+                self.review_permissions.style().unpolish(self.review_permissions)
+                self.review_permissions.style().polish(self.review_permissions)
+                self.review_preview.setHtml(review_document(spec))
+                self.review_preview.moveCursor(QTextCursor.MoveOperation.Start)
+                self.rendered_review = preview
         else:
             self.review_title.setText("Review & output")
+            self.rendered_review = None
         self.approve.setEnabled(eligible)
         self.decline.setEnabled(eligible)
         message = ""

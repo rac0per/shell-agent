@@ -368,6 +368,30 @@ raise SystemExit(code)
                 confirm.assert_not_called()
                 write.assert_not_called()
 
+    def test_host_temporary_target_cannot_be_substituted_with_guest_data(self):
+        from shell_agent.planner import TaskPlan
+        from shell_agent.state import State
+        from shell_agent.tasks import natural_task
+
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = temp.name
+        state = State(Path(folder))
+        self.addCleanup(state.db.close)
+        run = state.start(Path(folder))
+        proposal = TaskPlan(operation="command", argv=["powershell", "-Command", "echo $env:TEMP"])
+        with patch("shell_agent.planner.plan_task", return_value=proposal), patch(
+            "shell_agent.tasks.sandbox_backend"
+        ) as backend:
+            messages = []
+            confirm = Mock()
+            code = natural_task(run, "检查当前用户临时目录的大小", None, confirm, messages.append, Mock())
+        self.assertEqual(code, 2)
+        self.assertIn("host computer", messages[-1])
+        self.assertEqual(state.history(run.session)[-1]["phase"], "clarification_required")
+        confirm.assert_not_called()
+        backend.assert_not_called()
+
     def test_rejects_incompatible_planner_payloads(self):
         for fields in (
             dict(operation="command", filename=None, argv=[]),

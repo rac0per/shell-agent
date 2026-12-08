@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .command_input import parse_command_line
+from .command_input import format_command, parse_command_line
 from .desktop_theme import STYLE, THEMES, widget_palette
 from .output import decode_output
 from .state import State
@@ -77,7 +77,8 @@ def review_document(spec):
         parts.append(section("File query", rows))
     for title, key in (
         ("Working directory", "cwd"), ("Host workspace", "workspace_source"), ("Directory", "directory"),
-        ("Bytes per file", "bytes_per_file"), ("Destination", "destination"), ("Output", "output"),
+        ("Bytes per file", "bytes_per_file"), ("Maximum entries", "max_entries"),
+        ("Destination", "destination"), ("Output", "output"),
     ):
         if key in spec:
             parts.append(section(title, literal(spec[key])))
@@ -105,7 +106,7 @@ class ChatDraft:
 
 
 DRAFT_DEFAULTS = {
-    "question": "", "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
+    "question": "", "chat_host": False, "chat_isolation": False, "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
     "task_host": False, "task_isolation": False,
     "command_line": "", "host": False, "isolation": False,
 }
@@ -311,6 +312,14 @@ class Desktop(QMainWindow):
         controls.addWidget(self.send_button)
         layout.addLayout(controls)
         self.review_chat_button = button("Review latest command", self.review_chat)
+        actions = QHBoxLayout()
+        self.chat_host = QCheckBox("Use current account permissions")
+        self.chat_isolation = QCheckBox("Require OS isolation")
+        self.chat_isolation.toggled.connect(lambda checked: checked and self.chat_host.setChecked(False))
+        self.chat_host.toggled.connect(lambda checked: checked and self.chat_isolation.setChecked(False))
+        actions.addWidget(self.chat_host)
+        actions.addWidget(self.chat_isolation)
+        layout.addLayout(actions)
         layout.addWidget(self.review_chat_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def build_task(self):
@@ -562,12 +571,12 @@ class Desktop(QMainWindow):
         self.start_command(argv, host=self.host.isChecked(), kind="direct",
                            require_isolation=self.isolation.isChecked())
 
-    def start_command(self, argv, *, host, kind, require_isolation=False):
+    def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None):
         def work(run, confirm, show, write, sandbox):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
-                               sandbox=sandbox, auto_isolate=kind != "preview")
+                               sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope)
 
-        self.start_job(kind, work, summary=Path(argv[0]).name, require_isolation=require_isolation)
+        self.start_job(kind, work, summary=Path(argv[0]).name)
 
     def submit_task(self):
         if self.worker is not None:
@@ -625,11 +634,10 @@ class Desktop(QMainWindow):
         self.events.put(("chat", (run.session, response, notice)))
 
     def review_chat(self):
-        from .chat import preview_arguments
-
         if self.worker is None and self.session in self.chat_previews:
-            argv = preview_arguments(self.chat_previews.pop(self.session))
-            self.start_command(argv, host=False, kind="preview")
+            proposal = self.chat_previews.pop(self.session)
+            self.start_command(proposal.command, host=self.chat_host.isChecked(), kind="preview",
+                               require_isolation=self.chat_isolation.isChecked(), target_scope=proposal.target_scope)
 
     def start_job(self, kind, work, *, summary, require_isolation=False):
         self.ensure_session()
@@ -735,7 +743,7 @@ class Desktop(QMainWindow):
                         if response.title:
                             self.reload_sessions()
                         if response.command:
-                            self.chat_previews[session] = response.command
+                            self.chat_previews[session] = response
                     changed_chat |= session == self.session
                 else:
                     self.worker.join()
@@ -833,7 +841,7 @@ class Desktop(QMainWindow):
     def update_controls(self):
         idle = self.worker is None
         for widget in (self.send_button, self.submit_button, self.task_button, self.request,
-                       self.task_host, self.task_isolation, self.stepwise):
+                       self.task_host, self.task_isolation, self.stepwise, self.chat_host, self.chat_isolation):
             widget.setEnabled(idle)
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())
@@ -855,9 +863,11 @@ class Desktop(QMainWindow):
             answer = escape(reply["explanation"]).replace("\n", "<br>")
             turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>'
                          f'<p><b>Shell Agent</b><br>{answer}</p>')
-            if reply.get("command"):
+            command = reply.get("command")
+            if command:
+                preview = format_command(command) if isinstance(command, list) else command
                 turns.append(f'<pre style="white-space:pre-wrap;background:{self.colors["code"]};'
-                             f'color:{self.colors["code_text"]}">{escape(reply["command"])}</pre>')
+                             f'color:{self.colors["code_text"]}">{escape(preview)}</pre>')
         if draft:
             question = escape(draft.question).replace("\n", "<br>")
             turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>')

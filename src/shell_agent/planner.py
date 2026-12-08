@@ -33,6 +33,7 @@ class TaskPlan(BaseModel):
                        "clarify", "complete", "unsupported"]
     argv: list[str] | None = None
     requires_isolation: bool = False
+    target_scope: Literal["workspace", "guest", "host"] | None = None
     filename: str | None = Field(
         default=None,
         description="New workspace basename. Use .json for a listener export, or null for terminal-only output. "
@@ -93,13 +94,18 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "by file modification time. "
         "Do not use log_archive for a different directory or for filtering individual log lines. "
         "Use files for read-only workspace operations: list directory entries, find the largest files, "
-        "tail a UTF-8 text file, or search for a literal text fragment in UTF-8 files. "
-        "Supply the matching action and its arguments in files. Directory selection is not recursive. "
+        "tail a UTF-8 text file, search for a literal text fragment in UTF-8 files, or use size to sum "
+        "the logical sizes of regular files recursively in a workspace directory. "
+        "Supply the matching action and its arguments in files. Only size traverses subdirectories. "
         "For other command requests, use operation command with argv containing the executable "
         "and each literal argument separately. Use command for Git status with options; git_status is only "
         "for plain git status. Only command accepts argv. For command, leave message and filename null. "
         "For shell syntax, name the platform interpreter and pass the script as its argument. "
         "Set requires_isolation to true when the request requires enforced file or network restrictions. "
+        "Set target_scope for a command or file query. Workspace means the current project; guest means "
+        "private sandbox data; host means real host data outside the workspace. A current user's temporary "
+        "directory is host data. Never substitute the guest temporary directory for a host target. If the "
+        "request needs host data and host permissions were not selected, ask for clarification. "
         "Local policy determines whether the command can run. Return unsupported for tasks you cannot propose. "
         "For unsupported, set filename, message, and criteria to null. "
         "Complete is reserved for proposals based on observed step results. "
@@ -131,6 +137,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                 "and relative paths for the read-only workspace mounted at /workspace."
             )
         instruction += " Isolated commands have private temporary storage and no network."
+    else:
+        instruction += " The user selected current-account permissions for approved host commands."
     if observed is None:
         instruction += " No results are supplied here, so do not choose complete."
     else:

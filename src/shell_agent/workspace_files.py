@@ -9,17 +9,19 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .listeners import pinned_workspace
 from .log_archive import READ_FLAGS, local_file, source_identity
 
 
 TEXT_BYTES = 64 * 1024
 SEARCH_FILES = 100
+SIZE_ENTRIES = 1000
 OUTPUT_BYTES = 32 * 1024
 
 
 class FileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["list", "largest", "tail", "search"]
+    action: Literal["list", "largest", "tail", "search", "size"]
     path: str = "."
     limit: Annotated[int, Field(strict=True, gt=0, le=100)] = 20
     pattern: str | None = None
@@ -90,6 +92,31 @@ def select_files(folder, request, single_name):
     return selected if request.action == "search" else selected[:request.limit]
 
 
+def reviewed_selection(directory, reviewed, request, single_name):
+    if request.action != "size":
+        with pinned_workspace(directory, reviewed) as pinned:
+            return select_files(pinned, request, single_name)
+
+    selected = []
+    pending = [(directory, reviewed)]
+    count = 0
+    while pending:
+        current, info = pending.pop()
+        with pinned_workspace(current, info) as pinned:
+            for item in pinned.iterdir():
+                count += 1
+                if count > SIZE_ENTRIES:
+                    raise ValueError(f"Directory exceeds the {SIZE_ENTRIES}-entry review limit. Choose a smaller directory.")
+                metadata = item.lstat()
+                path = current / item.name
+                if local_directory(metadata) and metadata.st_dev == reviewed.st_dev:
+                    pending.append((path, metadata))
+                elif local_file(metadata) and metadata.st_dev == reviewed.st_dev:
+                    if not request.pattern or fnmatchcase(item.name, request.pattern):
+                        selected.append((str(path.relative_to(directory)), True, identity(metadata)))
+    return sorted(selected)
+
+
 def open_readonly(path):
     if os.name != "nt":
         return os.open(path, READ_FLAGS)
@@ -139,6 +166,8 @@ def file_results(folder, request, selected, *, single_name):
     rows = []
     partial = False
     skipped = 0
+    if request.action == "size":
+        return [{"file_count": len(selected), "total_bytes": sum(info[2] for _, _, info in selected)}], partial, skipped
     if request.action in {"list", "largest"}:
         return [{"name": name, "kind": "file", "size": info[2]} if is_file else
                 {"name": name, "kind": "directory"} for name, is_file, info in selected], partial, skipped

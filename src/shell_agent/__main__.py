@@ -22,7 +22,7 @@ def main():
     direct = commands.add_parser("run", help="Review a directly entered command")
     direct.add_argument("command", nargs=argparse.REMAINDER)
     task = commands.add_parser("task", help="Describe a supported local task")
-    for entry in (direct, task):
+    for entry in (direct, task, conversation):
         permissions = entry.add_mutually_exclusive_group()
         permissions.add_argument("--require-isolation", action="store_true",
                                  help="Require enforced file and network restrictions")
@@ -36,7 +36,7 @@ def main():
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json")
     files = commands.add_parser("files", help="Review a read-only workspace file operation")
-    files.add_argument("action", choices=("list", "largest", "tail", "search"))
+    files.add_argument("action", choices=("list", "largest", "tail", "search", "size"))
     files.add_argument("path", nargs="?", default=".", help="Relative workspace file or directory")
     files.add_argument("--limit", type=int, default=20, help="Maximum entries, lines or matches")
     files.add_argument("--pattern", help="Filename glob for directory selection")
@@ -72,7 +72,8 @@ def main():
     try:
         if args.mode == "chat":
             from .chat import chat
-            return chat(state, rag=not args.no_rag, hybrid=args.hybrid)
+            return chat(state, rag=not args.no_rag, hybrid=args.hybrid, host=args.host,
+                        require_isolation=args.require_isolation)
         if args.mode == "session":
             if args.action == "list":
                 print(json.dumps([dict(row) for row in state.sessions()], indent=2))
@@ -98,7 +99,7 @@ def main():
                 raise error
             return workspace_files(run, request, confirm, print, write)
         sandbox = None
-        if args.require_isolation:
+        if args.mode == "task" and args.require_isolation:
             sandbox = prepare_isolation(run, lambda message: print(message, file=sys.stderr))
             if sandbox is None:
                 return 2
@@ -106,7 +107,8 @@ def main():
             return natural_task(run, args.request, args.model, confirm, print, write,
                                 stepwise=args.stepwise, expected_report=args.expect_report,
                                 expected_output=args.expect_output, host=args.host, sandbox=sandbox)
-        return run_command(run, args.command, confirm, print, write, host=args.host, sandbox=sandbox)
+        return run_command(run, args.command, confirm, print, write, host=args.host,
+                           require_isolation=args.require_isolation)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2

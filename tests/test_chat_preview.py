@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from shell_agent.chat import chat
+from shell_agent.command_input import format_command
+from shell_agent.sandbox import IsolationUnavailable
 from shell_agent.state import State
 
 
@@ -16,7 +18,7 @@ class ChatPreviewTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             state = State(Path(folder))
             target = Path(folder) / "preview-only"
-            command = f'mkdir "{target}"'
+            command = ["mkdir", str(target)]
             responses = [json.dumps({"command": command, "explanation": "Create the directory."}),
                          '{"command":null,"explanation":"It would create a directory."}']
             create = client.return_value.__enter__.return_value.chat.completions.create
@@ -25,7 +27,7 @@ class ChatPreviewTests(unittest.TestCase):
             try:
                 with patch("builtins.input", side_effect=["Create a directory", "What would that do?", "/exit"]), patch("builtins.print") as output:
                     self.assertEqual(chat(state), 0)
-                self.assertIn(command, str(output.call_args_list[1].args[0]))
+                self.assertIn(format_command(command), str(output.call_args_list[1].args[0]))
                 history = create.call_args.kwargs["messages"]
                 self.assertEqual(json.loads(history[-2]["content"])["command"], command)
                 self.assertFalse(target.exists())
@@ -38,7 +40,7 @@ class ChatPreviewTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             state = State(Path(folder))
             original = state.manage("new", "Original")
-            commands = ["git status --short", "git status --short | more"]
+            commands = [["git", "status", "--short"], ["powershell", "-Command", "Get-Location | Out-String"]]
             create = client.return_value.__enter__.return_value.chat.completions.create
             create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
                 content=json.dumps({"command": cmd, "explanation": "Preview."})))]) for cmd in commands]
@@ -51,7 +53,10 @@ class ChatPreviewTests(unittest.TestCase):
                 return answer
 
             try:
-                with patch("builtins.input", side_effect=respond), patch("builtins.print"):
+                with patch("builtins.input", side_effect=respond), patch("builtins.print"), patch(
+                    "shell_agent.tasks.sandbox_backend"
+                ) as backend:
+                    backend.return_value.prepare.side_effect = IsolationUnavailable("fixture")
                     self.assertEqual(chat(state), 0)
                 runs = state.history(original)
                 self.assertEqual([r["phase"] for r in runs], ["completed", "declined", "unsupported"])
@@ -63,12 +68,44 @@ class ChatPreviewTests(unittest.TestCase):
 
     @patch("shell_agent.chat.os.getenv", return_value="fixture")
     @patch("shell_agent.chat.OpenAI")
+    def test_pipeline_is_reviewed_as_exact_isolated_arguments(self, client, _getenv):
+        from shell_agent.tasks import run_command
+
+        arguments = ["powershell", "-Command", "Get-Location | Out-String", "path with spaces", ""]
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = temp.name
+        state = State(Path(folder))
+        self.addCleanup(state.db.close)
+        sandbox = SimpleNamespace(resolve=lambda name: Path(name), guest_workspace="/workspace",
+                                  workspace_identity=(1, 2), effects="read-only workspace; network disabled")
+        create = client.return_value.__enter__.return_value.chat.completions.create
+        create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+            content=json.dumps({"command": arguments, "explanation": "Inspect the working directory."})
+        ))])
+        with patch("shell_agent.tasks.sandbox_backend") as backend, patch("builtins.print") as output:
+            backend.return_value.prepare.return_value = sandbox
+            with patch("builtins.input", side_effect=["Show the directory", "/run", "n", "/exit"]):
+                self.assertEqual(chat(state), 0)
+            chat_spec = next(json.loads(call.args[0]) for call in output.call_args_list
+                             if call.args and str(call.args[0]).startswith("{"))
+            direct = []
+            run = state.start(Path.cwd())
+            self.assertEqual(run_command(run, arguments, lambda _: False, direct.append, lambda *_: None), 1)
+            self.assertEqual(chat_spec, json.loads(direct[0]))
+        self.assertEqual(chat_spec["arguments"], arguments[1:])
+        self.assertEqual(chat_spec["policy"], "isolated")
+        self.assertFalse(any(e["event"] == "launch_requested"
+                             for row in state.history(run.session) for e in row["events"]))
+
+    @patch("shell_agent.chat.os.getenv", return_value="fixture")
+    @patch("shell_agent.chat.OpenAI")
     def test_chat_recovers_from_malformed_reply_and_displays_configured_model(self, client, _getenv):
         with TemporaryDirectory() as folder:
             state = State(Path(folder))
             create = client.return_value.__enter__.return_value.chat.completions.create
             contents = [
-                '{"command":"git --version","explanation":"Preview."}',
+                '{"command":["git","--version"],"explanation":"Preview."}',
                 '{"command":"git --version","explanation":"Invalid","unexpected":true}',
                 '{"command":null,"explanation":"DeepSeek Flash."}',
             ]

@@ -87,6 +87,8 @@ Work through these milestones in order. The numbered sections below track detail
 
 - [x] Route file listing, size ranking, text tailing and literal search through the common review on Windows and Linux. Verify exact workspace targets, decline, path scope, and review invalidation after a file changes.
 - [x] Route eligible general commands to an isolation preview in default mode. Verify missing-isolation behavior and preserve explicit host access.
+- [x] Route structured Chat proposals through the same review as direct commands. Verify literal arguments, declined approval, and unavailable isolation.
+- [x] Add a reviewed directory size operation with recursive logical byte totals, bounded scope and link exclusion.
 - [x] Replace whole-string blacklists and first-token allowlists with structured decisions based on operation, mode, target, and workspace. Return stable reasons for allowed, approval-required, denied, and unsupported actions.
 - [x] Bind a single-use approval to the run, step, and reviewed proposal revision. Consume it once before launch. Test a double click, a stale approval after editing, and approval from another session. Each case must launch at most one process, with stale and cross-session approvals launching zero.
 - [x] Build previews from the execution specification and supported inspection operations. A preview must never evaluate model-generated shell text or modify the target.
@@ -106,7 +108,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Use DeepSeek with schema validation for natural-language planning. Keep the provider and credentials out of execution policy.
 - [x] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [x] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
-- [ ] Detect when a proposed isolated command only inspects guest data for a task that needs host data. Verify that the planner requests clarification before approval and that a generic command cannot satisfy built-in file evidence.
+- [x] Stop a host-scoped request before isolated command approval. Cover the host user temporary-directory regression and retain the distinction between generic command output and built-in file evidence.
 
 ## 5. CLI and Desktop App
 

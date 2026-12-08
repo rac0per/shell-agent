@@ -281,7 +281,7 @@ class DesktopTests(unittest.TestCase):
             create = client.return_value.__enter__.return_value.chat.completions.create
             responses = [
                 {"command": None, "explanation": "Git tracks changes."},
-                {"command": "git --version", "explanation": "Display the Git version."},
+                {"command": ["git", "--version"], "explanation": "Display the Git version."},
             ]
             create.side_effect = [
                 nullcontext([chat_chunk(json.dumps(reply)), chat_chunk(finish_reason="stop")])
@@ -323,8 +323,11 @@ class DesktopTests(unittest.TestCase):
 
         ui = self.ui
         ui.resize(ui.minimumWidth(), ui.height())
-        command = 'echo  "' + 'x' * 240 + '" | echo "<value>&"'
-        response = {"command": command, "explanation": "This is a preview."}
+        from shell_agent.command_input import format_command
+
+        arguments = ["powershell", "-Command", 'echo  "' + 'x' * 240 + '" | echo "<value>&"']
+        command = format_command(arguments)
+        response = {"command": arguments, "explanation": "This is a preview."}
         with patch("shell_agent.chat.OpenAI") as client:
             create = client.return_value.__enter__.return_value.chat.completions.create
             create.return_value = nullcontext([chat_chunk(json.dumps(response)), chat_chunk(finish_reason="stop")])
@@ -340,17 +343,22 @@ class DesktopTests(unittest.TestCase):
         cursor = QTextCursor(block)
         cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
         self.assertEqual(cursor.selectedText(), command)
-        self.assertEqual(ui.chat_previews[self.original], command)
+        self.assertEqual(ui.chat_previews[self.original].command, arguments)
 
     def test_unsupported_chat_preview_explains_why_it_stopped(self):
+        from shell_agent.chat import ChatReply
+
         ui = self.ui
-        ui.chat_previews[self.original] = "some-command dummy-private-argument"
+        ui.chat_previews[self.original] = ChatReply(command=["some-command", "dummy-private-argument"],
+                                                   explanation="Fixture.")
         ui.update_controls()
-        ui.review_chat_button.click()
-        self.wait_done()
-        self.assertEqual(ui.review_title.text(), "Command blocked")
-        self.assertIn("outside the restricted execution policy", ui.output.toPlainText())
-        self.assertIn("no process was started", ui.output.toPlainText())
+        with patch("shell_agent.tasks.sandbox_backend") as backend:
+            backend.return_value.prepare.return_value.resolve.side_effect = FileNotFoundError(
+                "Tool unavailable inside isolation."
+            )
+            ui.review_chat_button.click()
+            self.wait_done()
+        self.assertIn("Tool unavailable inside isolation.", ui.output.toPlainText())
         self.assertNotIn("Requested command:", ui.output.toPlainText())
         self.assertFalse(ui.approve.isEnabled())
         run = self.state.history(self.original)[-1]
@@ -359,7 +367,6 @@ class DesktopTests(unittest.TestCase):
         ui.live.clear()
         ui.run_summaries.clear()
         ui.refresh()
-        self.assertIn("no process was started", ui.output.toPlainText())
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Command · some-command")
         self.assertNotIn("dummy-private-argument", "\n".join(self.state.db.iterdump()))
 
@@ -449,7 +456,7 @@ class DesktopTests(unittest.TestCase):
         def chunks():
             if not start.wait(timeout=10):
                 return
-            yield chat_chunk('{"command":"git --version","explanation":"First <part>')
+            yield chat_chunk('{"command":["git","--version"],"explanation":"First <part>')
             if not finish.wait(timeout=10):
                 return
             yield chat_chunk(' and final part."}')

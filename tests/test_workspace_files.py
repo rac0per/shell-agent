@@ -47,6 +47,18 @@ class WorkspaceFileTests(unittest.TestCase):
         self.assertEqual(search["non_utf8_files_skipped"], 1)
         self.assertEqual(search["results"], [{"file": "long.txt", "line": 2, "text": "secret fixture"}])
 
+    def test_directory_size_is_recursive_reviewed_and_excludes_links(self):
+        nested = self.notes / "nested"
+        nested.mkdir()
+        (nested / "extra.txt").write_bytes(b"123")
+        os.link(nested / "extra.txt", self.notes / "linked.txt")
+        args = ["files", "size", "notes", "--pattern", "*.txt"]
+        declined = self.cli(args, answers="n\n")
+        self.assertEqual(declined.returncode, 1)
+        self.assertNotIn('{"results"', declined.stdout)
+        result = self.results(self.cli(args))
+        self.assertEqual(result["results"], [{"file_count": 2, "total_bytes": 32}])
+
     def test_decline_and_target_change_do_not_read(self):
         state = State(self.folder / "state")
         self.addCleanup(state.db.close)

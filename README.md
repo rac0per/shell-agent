@@ -48,7 +48,7 @@ sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 li
 
 Choose **Light** or **Dark** in the window header. The desktop follows the system color preference on first launch and remembers your selection afterward.
 
-- **Chat** shows your message in the conversation immediately and streams the DeepSeek reply below it. It shares the recent session history and default reference retrieval with `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. Once a reply and its command preview are validated, **Review latest command** sends the preview to local review. Supported Git commands require approval before launch.
+- **Chat** shows your message in the conversation immediately and streams the DeepSeek reply below it. It shares the recent session history and default reference retrieval with `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. Once a reply and its command preview are validated, **Review latest command** sends the preview to local review. Each command requires approval before launch. Eligible general commands use OS isolation by default.
 - **Tasks** accepts a natural-language request. Enable stepwise planning to see individual steps and approve each one. When the task overview says **Awaiting Approval**, use **Review pending step** to open the exact step. Enter expected output or an expected report filename when the run needs a specific result.
 - **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
 
@@ -60,6 +60,7 @@ Use the desktop **Tasks** tab or `shell-agent task` to describe a file query. Pl
 
 ```sh
 shell-agent files list .
+shell-agent files size ./logs
 shell-agent files largest . --limit 10
 shell-agent files tail logs/service.log --limit 20
 shell-agent files search logs --pattern "*.log" --query "error"
@@ -143,7 +144,7 @@ A request that clearly asks for multiple built-in output files runs stepwise aut
 
 ## Interactive questions
 
-Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Supported direct Git version and status commands show their exact arguments and working directory before a single-use confirmation. Git status supports short, branch, porcelain v1 and untracked-file options. Other commands and pipelines remain preview-only. Each request or review consumes the previous preview.
+Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Chat sends the model's executable and exact argument list through the same review as direct commands. Eligible general commands use OS isolation by default. Use `shell-agent chat --host` or the desktop Chat permission option to explicitly allow current-account execution. Each request or review consumes the previous preview.
 
 Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](docs/chat-rag-baseline.md).
 

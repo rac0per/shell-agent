@@ -1,6 +1,15 @@
 """Split a desktop command line into literal arguments without a shell."""
 
 import os
+import re
+import shlex
+
+
+def format_command(arguments, *, windows=os.name == "nt"):
+    if not windows:
+        return shlex.join(arguments)
+    return " ".join(arg if re.fullmatch(r"[A-Za-z0-9_./:\\\\-]+", arg)
+                    else "'" + arg.replace("'", "''") + "'" for arg in arguments)
 
 
 def parse_command_line(text: str, *, windows: bool = os.name == "nt") -> list[str]:

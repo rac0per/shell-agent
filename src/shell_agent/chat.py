@@ -2,23 +2,25 @@
 import json
 import os
 import platform
-import re
 from pathlib import Path
 import sys
+from typing import Literal
 
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import from_json
 
+from .command_input import format_command
 from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL
 from .retrieval import retrieve, semantic_index
-from .tasks import run_command
+from .tasks import requested_host_data, run_command
 from .terminal import confirm, write
 
 
 class ChatReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    command: str | None
+    command: list[str] | None
+    target_scope: Literal["workspace", "guest", "host"] | None = None
     explanation: str = Field(min_length=1)
     title: str | None = None
 
@@ -34,8 +36,9 @@ def reply(client, messages, *, on_text=None):
     if not content:
         raise ValueError("Empty model response.")
     result = ChatReply.model_validate_json(content)
-    if result.command is not None and not result.command.strip():
-        raise ValueError("Empty command.")
+    if result.command is not None and (not result.command or not result.command[0].strip()
+                                       or any("\x00" in arg for arg in result.command)):
+        raise ValueError("A preview requires an executable and valid arguments.")
     if not result.explanation.strip():
         raise ValueError("Empty explanation.")
     return result
@@ -76,15 +79,11 @@ def shell_name():
     return "Windows PowerShell" if platform.system() == "Windows" else "Linux Bash"
 
 
-def preview_arguments(command):
-    return re.split(r"[ \t]+", command.strip(" \t"))
-
-
 def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=None, run_id=None):
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
-    example = {"explanation": "Answer", "command": None}
+    example = {"explanation": "Answer", "command": ["git", "--version"], "target_scope": "workspace"}
     if first_message is not None:
         example["title"] = "Short topic"
     instruction = (
@@ -93,14 +92,17 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
         f"The current shell is {shell}. Answer in the user's language. Return JSON "
         f"matching this example: {json.dumps(example)}. No extra fields. "
         "For an operation request, "
-        "generate one command or pipeline for this shell and explain its scope and effects. "
-        "Use relative paths for the current directory. When revising a proposal, retain "
+        "return a command array with the executable followed by exact literal arguments. "
+        "For pipelines, redirection, or shell syntax, name powershell with -NoProfile -NonInteractive -Command "
+        "on Windows or bash with -c on Linux, and put the entire script in one argument. "
+        "Use the current workspace as the working directory. Set target_scope to workspace, guest, or host "
+        "to distinguish workspace data, private sandbox data, and real host data outside the workspace. "
+        "When revising a proposal, retain "
         "previous requirements unless changed. For questions or necessary clarification, "
         "use null for command. Answer greetings and model identity questions directly. "
         "Skip routine capability reminders even if earlier replies included them. "
         "Discuss execution only when the user asks how or whether a command can run. "
-        "When asked, explain that supported Git previews can be sent to local review "
-        "and require confirmation. Other previews can be copied into the shell. "
+        "When asked, explain that proposals can be sent to local review and require confirmation. "
         "Treat every generated command as a preview and never present it as already executed."
     )
     if first_message is not None:
@@ -128,6 +130,8 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
                                      ensure_ascii=False)
     messages.append({"role": "user", "content": current_message})
     result = reply(client, messages, on_text=on_text)
+    if result.command is not None and requested_host_data(question):
+        result.target_scope = "host"
     title = None
     if first_message is not None and result.title:
         plain = "".join(char for char in result.title if char.isprintable() or char.isspace())
@@ -136,7 +140,7 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
     return result, notes
 
 
-def chat(state, *, rag=True, hybrid=False):
+def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False):
     key = os.getenv("DEEPSEEK_API_KEY")
     if not key:
         print("Set DEEPSEEK_API_KEY to start a chat.", file=sys.stderr)
@@ -162,10 +166,9 @@ def chat(state, *, rag=True, hybrid=False):
                         print("No pending command preview.")
                         continue
                     step = state.start(run.workspace, session_id=run.session, kind="command")
-                    # Only horizontal separators delimit direct arguments. Shell syntax stays literal.
-                    args = preview_arguments(pending_command)
-                    pending_command = None
-                    run_command(step, args, confirm, print, write, auto_isolate=False)
+                    proposal, pending_command = pending_command, None
+                    run_command(step, proposal.command, confirm, print, write, host=host,
+                                require_isolation=require_isolation, target_scope=proposal.target_scope)
                     continue
                 pending_command = None
                 try:
@@ -173,9 +176,9 @@ def chat(state, *, rag=True, hybrid=False):
                 except ValueError:
                     print("The model returned an invalid reply. Try sending your message again.", file=sys.stderr)
                     continue
-                pending_command = result.command
                 if result.command:
-                    print(f"Command preview ({shell_name()}):\n{result.command}\n")
+                    pending_command = result
+                    print(f"Command preview ({shell_name()}):\n{format_command(result.command)}\n")
                 print(result.explanation, flush=True)
                 for note in notes:
                     print(f"Retrieved: {note['title']} ({note['source']})")

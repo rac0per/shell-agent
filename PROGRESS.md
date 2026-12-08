@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Share command review and add directory size
+
+- `chat.py`, `desktop.py` and `__main__.py` send validated Chat argument arrays to the shared review in `tasks.py`. Users select host or mandatory isolation explicitly. Old transcript previews remain readable.
+- `planner.py` declares execution target scope and `tasks.py` stops the host temporary-directory case before sandbox approval. `workspace_files.py` adds recursive logical byte totals for reviewed workspace directories, with link exclusion and an entry bound.
+- Windows approval and scope regressions passed. The combined run exposed two test-only SQLite cleanup errors, corrected by closing connections before removing their temporary directories. The affected tests passed on rerun.
+
 ## 2026-12-09 | Style desktop with light and dark themes
 
 - `desktop_theme.py` defines the Fluent-inspired palettes and widget styles. `desktop.py` adds a header theme switch, uses the system color preference on first launch, and saves the chosen theme in `desktop.ini` alongside the local state database. Chat code blocks, permission notices, dialogs, and disabled states use the active theme.

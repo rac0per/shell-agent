@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 from time import time_ns
@@ -15,7 +16,7 @@ from .listeners import ReportInterrupted, export_report, pinned_workspace, snaps
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .output import decode_output
 from .sandbox import IsolationUnavailable, LinuxSandbox
-from .workspace_files import SEARCH_FILES, TEXT_BYTES, file_results, format_results, select_files, target_directory
+from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import WindowsSandbox
 
 
@@ -42,13 +43,40 @@ def prepare_isolation(run, show, *, operation=None):
         return None
 
 
+def requested_host_data(request):
+    text = request.casefold()
+    return bool(re.search(
+        r"\b(?:host|local machine|my computer|current user(?:'s)?|my)\b.{0,40}\b(?:temp(?:orary)?|desktop)\b"
+        r"|(?:本机|宿主机|当前用户|我电脑|我的电脑).{0,24}(?:临时目录|临时文件|桌面)",
+        text,
+    ))
+
+
+HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation only exposes the workspace "
+                      "and guest data. Clarify the target or explicitly select current-account permissions.")
+
+
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
-                require_isolation=False, auto_isolate=True):
+                require_isolation=False, target_scope=None):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
     elif command[:2] == ["git", "status"]:
         op = "git_status"
+    if target_scope == "guest":
+        if host:
+            run.transition("planning", "clarification_required", "guest_scope_required", op, done=True)
+            show("This request targets the sandbox. Select OS isolation instead of current-account permissions.")
+            return 2
+        require_isolation = True
+    if target_scope == "host" and (not host or sandbox is not None or require_isolation):
+        run.transition("planning", "clarification_required", "host_scope_required", op, done=True)
+        show(HOST_SCOPE_MESSAGE)
+        return 2
+    if require_isolation and sandbox is None:
+        sandbox = prepare_isolation(run, show, operation=op)
+        if sandbox is None:
+            return 2
     try:
         if sandbox is not None:
             proposal = propose(command, run.workspace, sandbox=sandbox)
@@ -58,10 +86,10 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
             try:
                 proposal = propose(command, run.workspace, host=False)
             except PolicyError as error:
-                if not auto_isolate or error.reason != "outside_restricted_scope":
+                if error.reason != "outside_restricted_scope":
                     raise
                 proposal = None
-            if require_isolation or proposal is None:
+            if proposal is None:
                 sandbox = prepare_isolation(run, show, operation=op)
                 if sandbox is None:
                     return 2
@@ -214,8 +242,7 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
     operation = "files"
     try:
         directory, reviewed_directory, single_name = target_directory(run.workspace, request)
-        with pinned_workspace(directory, reviewed_directory) as pinned:
-            selection = select_files(pinned, request, single_name)
+        selection = reviewed_selection(directory, reviewed_directory, request, single_name)
     except (OSError, ValueError) as error:
         run.transition("planning", "failed", "file_selection_failed", operation, done=True)
         show(str(error))
@@ -234,16 +261,25 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
         details["bytes_per_file"] = TEXT_BYTES
     if request.action == "search":
         details["max_files"] = SEARCH_FILES
+    if request.action == "size":
+        details["max_entries"] = SIZE_ENTRIES
+        details["effects"] = "sum logical sizes recursively; skip links and other filesystems; no writes or network"
     if not review(run, operation, details, "Read these workspace files? [y/N] ", confirm, show):
         show("Cancelled.")
         return 1
     try:
         if cancelled is not None and cancelled():
             raise KeyboardInterrupt
-        with pinned_workspace(directory, reviewed_directory) as pinned:
-            if select_files(pinned, request, single_name) != selection:
+        if request.action == "size":
+            current = reviewed_selection(directory, reviewed_directory, request, single_name)
+            if current != selection:
                 raise ValueError("File selection changed after review. Request a new approval.")
-            rows, partial, skipped = file_results(pinned, request, selection, single_name=single_name)
+            rows, partial, skipped = file_results(directory, request, current, single_name=single_name)
+        else:
+            with pinned_workspace(directory, reviewed_directory) as pinned:
+                if select_files(pinned, request, single_name) != selection:
+                    raise ValueError("File selection changed after review. Request a new approval.")
+                rows, partial, skipped = file_results(pinned, request, selection, single_name=single_name)
         if cancelled is not None and cancelled():
             raise KeyboardInterrupt
     except KeyboardInterrupt:
@@ -376,6 +412,11 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
+        if (plan.target_scope == "host" or requested_host_data(request)) and plan.operation in {"files", "command"}:
+            if not host or sandbox is not None or plan.operation == "files":
+                run.transition("planning", "clarification_required", "host_scope_required", done=True)
+                show(HOST_SCOPE_MESSAGE)
+                return 2
         if plan.requires_isolation and sandbox is None and (host or plan.operation != "command"):
             run.transition("planning", "unsupported", "isolation_not_selected", done=True)
             show("This proposal requires OS isolation. Submit it as a sandbox-compatible command.")
@@ -503,6 +544,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
-                           cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation)
+                           cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
+                           target_scope=plan.target_scope)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)

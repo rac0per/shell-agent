@@ -1,6 +1,13 @@
 # Progress
 
-Current phase: desktop wheel acceptance and Linux sandbox verification are complete. Native Windows isolation and remaining reference workflow verification are open.
+Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
+
+## 2026-12-08 | Windows command isolation
+
+- Windows Sandbox was enabled and the updated client provided `wsb.exe`. `windows_sandbox.py` uses one VM per approved command, with networking and redirection disabled. It stages a read-only project copy, skips reparse points and hard-linked files, and exposes a separate result directory.
+- `windows_runner.ps1` runs the approved Windows PowerShell arguments in the guest and returns bounded stdout, stderr and exit status. `execution.py`, `tasks.py`, and `planner.py` route the selected isolation mode through the existing CLI and Qt review flow.
+- A real Windows guest read the project copy, wrote private temporary data, failed to modify the read-only project, saw no outside fixture, and could not connect to the host test endpoint. Both output streams and exit code 7 returned. The active guest cancellation test stopped the VM and removed its exchange directory. The Qt approval smoke test and wheel package check passed. Windows regression passed 44 tests, with the two platform-specific live cases run separately or skipped in the default suite.
+- Debian regression passed 41 tests, including the live Bubblewrap fixture. Five Windows or optional desktop cases were skipped in that container.
 
 ## 2026-12-08 | Linux command isolation
 

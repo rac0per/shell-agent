@@ -76,11 +76,18 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "Use null for unused fields."
     )
     if isolated:
-        instruction += (
-            " The requested execution uses a Linux sandbox. The current folder is mounted read-only "
-            "at /workspace. Use relative project paths. /tmp is private and writable only for the current command. "
-            "Network access and host listener inspection are unavailable, and host workspace writes are unavailable."
-        )
+        if os.name == "nt":
+            instruction += (
+                " The requested execution uses Windows Sandbox with a read-only project copy. "
+                "Use operation command and the guest's built-in powershell with -NoProfile -NonInteractive -Command. "
+                "Use relative project paths. Only guest temporary storage is writable for the current command."
+            )
+        else:
+            instruction += (
+                " The requested execution uses a Linux sandbox. The current folder is mounted read-only "
+                "at /workspace. /tmp is private and writable only for the current command. Use relative project paths."
+            )
+        instruction += " Network access, host listener inspection and host workspace writes are unavailable."
     if observed is None:
         instruction += " No results are supplied here, so do not choose complete."
     else:

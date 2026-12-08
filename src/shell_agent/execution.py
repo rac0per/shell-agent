@@ -11,6 +11,7 @@ from time import monotonic, sleep
 import psutil
 
 from .sandbox import LinuxSandbox
+from .windows_sandbox import WindowsSandbox
 
 
 class PolicyError(ValueError):
@@ -33,15 +34,15 @@ class Proposal:
     policy: str = "restricted"
     mode: str = "direct"
     targets: tuple[str, ...] | None = ()
-    sandbox: LinuxSandbox | None = None
+    sandbox: LinuxSandbox | WindowsSandbox | None = None
 
     def details(self):
         if self.sandbox is not None:
             return {"decision": "approval_required", "reason": "isolated_command",
                     "executable": str(self.executable), "arguments": self.arguments,
-                    "cwd": "/workspace", "workspace_source": str(self.cwd),
+                    "cwd": self.sandbox.guest_workspace, "workspace_source": str(self.cwd),
                     "mode": self.mode, "policy": "isolated", "targets": [],
-                    "effects": "workspace and system runtime read-only; private temporary files; network disabled"}
+                    "effects": self.sandbox.effects}
         return {"decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
                 "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
@@ -104,7 +105,7 @@ TIMEOUT = 10
 
 @dataclass
 class ProcessResult:
-    returncode: int
+    returncode: int | None
     stdout: bytes
     stderr: bytes
     elapsed: float
@@ -167,6 +168,14 @@ def terminate(process):
 
 
 def execute(proposal, run, *, cancelled=None):
+    if isinstance(proposal.sandbox, WindowsSandbox):
+        def mark_cancelling():
+            run.transition("running", "cancelling", "termination_requested")
+
+        result, event = proposal.sandbox.run(
+            [proposal.executable, *proposal.arguments], mark_cancelling, cancelled, OUTPUT_LIMIT,
+        )
+        return ProcessResult(*result), event
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
     if proposal.policy == "host":
         env["PATH"] = os.environ.get("PATH", os.defpath)

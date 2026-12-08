@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Linux also offers an opt-in command sandbox.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Windows and Linux offer opt-in command isolation.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -74,9 +74,13 @@ The verified shells are Windows PowerShell on Windows and Bash on Linux. The CLI
 
 The executor closes stdin, retains up to 64 KiB each of stdout and stderr, reports truncation, exit code and elapsed time, and excludes provider credentials from the child environment. On timeout (10 seconds) or cancellation, Linux signals the launched process group. Windows terminates the parent and descendants found at cancellation time. Detached processes, descendants of already-exited parents, and processes created during the Windows enumeration race are outside the termination guarantee. Normal completion does not wait for background jobs.
 
-## Linux command sandbox
+## Command sandbox
 
-Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** in the desktop app. This mode requires Bubblewrap at `/usr/bin/bwrap`, libseccomp, and kernel support for unprivileged user namespaces. On Debian or Ubuntu, the package names are `bubblewrap` and `libseccomp2`.
+Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** in the desktop app. Capability checks stop the command before launch if the required sandbox is unavailable.
+
+### Linux
+
+Install Bubblewrap at `/usr/bin/bwrap` and libseccomp and ensure the kernel permits unprivileged user namespaces. On Debian or Ubuntu, the package names are `bubblewrap` and `libseccomp2`.
 
 ```sh
 shell-agent run --require-isolation git status --short
@@ -85,7 +89,16 @@ shell-agent run --require-isolation git status --short
 - The project directory is mounted read-only at `/workspace`. Use relative file arguments. The sandbox exposes system runtime files under `/usr` and the system binary and library paths as read-only.
 - A command can write to its private `/tmp`. That directory is discarded on exit and does not carry between steps. Files in the host project are read-only in this mode.
 - The sandbox disables TCP, UDP and Unix socket creation. Host listener inspection and report export are unavailable in this mode.
-- Windows and Linux systems without the required isolation capability stop before the requested command runs. The desktop and CLI never switch to host execution on a capability failure.
+
+### Windows
+
+Enable Windows Sandbox and install the client update that provides `wsb.exe` on Windows 11 24H2 or later. Close any existing Sandbox instance before use. This backend runs the guest's built-in Windows PowerShell in a fresh VM for each approved command.
+
+```powershell
+shell-agent run --require-isolation powershell -NoProfile -NonInteractive -Command 'Get-ChildItem'
+```
+
+The process runs as SYSTEM inside the guest. The VM receives a read-only project copy. Reparse points and hard-linked files are skipped when making the copy. Use relative project paths. Network, clipboard and device redirection are disabled. Guest temporary files are discarded, and only a per-run result directory is writable from the VM. Shell Agent reads bounded stdout and stderr and the exit status from that directory after shutdown. The sandbox does not transfer tools installed on the host or export files back into the project.
 
 ## Stepwise tasks
 

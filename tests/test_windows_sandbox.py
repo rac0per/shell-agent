@@ -1,0 +1,103 @@
+import os
+from pathlib import Path
+import socket
+from tempfile import TemporaryDirectory, mkdtemp
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree
+
+from shell_agent.state import State
+from shell_agent.tasks import run_command
+from shell_agent.windows_sandbox import WindowsSandbox, config_xml, copy_workspace
+
+
+class WindowsSandboxTests(unittest.TestCase):
+    def test_configuration_grants_only_the_result_mapping_write_access(self):
+        config = ElementTree.fromstring(config_xml(Path("test & output")))
+        for name in ("Networking", "ClipboardRedirection", "AudioInput", "VideoInput", "PrinterRedirection"):
+            self.assertEqual(config.findtext(name), "Disable")
+        self.assertEqual([x.findtext("ReadOnly") for x in config.findall("./MappedFolders/MappedFolder")],
+                         ["true", "true", "false"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows path handles are required.")
+    def test_snapshot_skips_files_with_external_hard_links(self):
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            outside = root / "outside.txt"
+            outside.write_text("private")
+            workspace = root / "project"
+            workspace.mkdir()
+            (workspace / "linked.txt").hardlink_to(outside)
+            (workspace / "inside.txt").write_text("project")
+            info = workspace.stat()
+            copy_workspace(workspace, root / "snapshot", (info.st_dev, info.st_ino))
+            self.assertEqual(list((root / "snapshot").iterdir()), [root / "snapshot" / "inside.txt"])
+
+    @unittest.skipUnless(os.name == "nt" and os.getenv("SHELL_AGENT_TEST_WINDOWS_SANDBOX") == "1",
+                         "Requires Windows Sandbox and wsb.exe.")
+    def test_real_sandbox_read_only_network_isolation_and_cancellation(self):
+        with TemporaryDirectory(ignore_cleanup_errors=True) as name, socket.socket() as endpoint:
+            root = Path(name)
+            outside = root / "outside.txt"
+            outside.write_text("private")
+            workspace = root / "project"
+            workspace.mkdir()
+            (workspace / "inside.txt").write_text("project")
+            endpoint.bind(("", 0))
+            endpoint.listen()
+            endpoint.settimeout(0.1)
+            port = endpoint.getsockname()[1]
+            host = socket.gethostbyname(socket.gethostname())
+            state = State(root / "state")
+            self.addCleanup(state.db.close)
+            run = state.start(workspace)
+            sandbox = WindowsSandbox.prepare(run.workspace)
+            script = (
+                "$ErrorActionPreference='Stop'; "
+                "if ((Get-Content -LiteralPath inside.txt) -ne 'project') { exit 11 }; "
+                "$scratch=Join-Path $env:TEMP 'sa-probe.txt'; "
+                "[IO.File]::WriteAllText($scratch,'guest'); "
+                "if ([IO.File]::ReadAllText($scratch) -ne 'guest') { exit 12 }; "
+                "try { [IO.File]::WriteAllText((Join-Path $PWD 'inside.txt'),'changed'); exit 13 } catch {}; "
+                f"if ([IO.File]::Exists('{outside}')) {{ exit 14 }}; "
+                "if ([Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable()) { exit 15 }; "
+                "$client=New-Object Net.Sockets.TcpClient; "
+                f"try {{ $attempt=$client.ConnectAsync('{host}',{port}); "
+                "if ($attempt.Wait(1000) -and $client.Connected) { exit 16 } } catch {} finally {$client.Dispose()}; "
+                "[Console]::WriteLine('windows-isolation-verified'); "
+                "[Console]::Error.WriteLine('stderr-verified'); exit 7"
+            )
+            argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
+            output = []
+            self.assertEqual(run_command(run, argv, lambda _: True, output.append,
+                                         lambda stdout, stderr: output.extend([stdout, stderr]), sandbox=sandbox),
+                             7, output)
+            self.assertIn(b"windows-isolation-verified\r\n", output)
+            self.assertIn(b"stderr-verified\r\n", output)
+            with self.assertRaises(TimeoutError):
+                endpoint.accept()
+            self.assertEqual(outside.read_text(), "private")
+            self.assertEqual((workspace / "inside.txt").read_text(), "project")
+
+            run = state.start(workspace)
+            exchange = None
+
+            def track_exchange(**kwargs):
+                nonlocal exchange
+                exchange = Path(mkdtemp(**kwargs))
+                return str(exchange)
+
+            def cancel_when_child_starts():
+                return exchange is not None and (exchange / "result" / "child-running").is_file()
+
+            command = (
+                "[IO.File]::WriteAllText('C:\\ShellAgent\\result\\child-running', 'ready'); "
+                "Start-Sleep -Seconds 30"
+            )
+            with patch("shell_agent.windows_sandbox.mkdtemp", side_effect=track_exchange):
+                code = run_command(run, ["powershell", "-NoProfile", "-Command", command],
+                                   lambda _: True, output.append, lambda *_: None,
+                                   sandbox=sandbox, cancelled=cancel_when_child_starts)
+                self.assertEqual(code, 130, output)
+                self.assertEqual(state.history(run.session)[-1]["phase"], "cancelled")
+                self.assertFalse(exchange.exists())

@@ -84,7 +84,7 @@ class AuditTests(unittest.TestCase):
             unavailable = (
                 "from unittest.mock import patch; from shell_agent.__main__ import main;"
                 "from shell_agent.sandbox import IsolationUnavailable;"
-                "patch('shell_agent.tasks.LinuxSandbox.prepare', side_effect=IsolationUnavailable('fixture')).start();"
+                "patch('shell_agent.tasks.sandbox_backend').start().return_value.prepare.side_effect=IsolationUnavailable('fixture');"
                 "raise SystemExit(main())"
             )
             result = subprocess.run([sys.executable, "-c", unavailable, "run", "--require-isolation",

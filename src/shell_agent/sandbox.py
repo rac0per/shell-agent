@@ -46,6 +46,8 @@ class LinuxSandbox:
     workspace: Path
     workspace_identity: tuple[int, int]
     launcher: Path = Path("/usr/bin/bwrap")
+    guest_workspace = "/workspace"
+    effects = "workspace and system runtime read-only; private temporary files; network disabled"
 
     @classmethod
     def prepare(cls, workspace):

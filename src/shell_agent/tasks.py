@@ -9,6 +9,7 @@ import psutil
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
 from .listeners import export_report, pinned_workspace, snapshot
 from .sandbox import IsolationUnavailable, LinuxSandbox
+from .windows_sandbox import WindowsSandbox
 
 
 SUPPORTED_TASKS = "Executable tasks: Git version, Git status, and local TCP listeners with optional JSON export."
@@ -20,9 +21,13 @@ def review(run, operation, details, prompt, confirm, show):
     return run.decide(spec, confirm(prompt))
 
 
+def sandbox_backend():
+    return WindowsSandbox if os.name == "nt" else LinuxSandbox
+
+
 def prepare_isolation(run, show):
     try:
-        return LinuxSandbox.prepare(run.workspace)
+        return sandbox_backend().prepare(run.workspace)
     except IsolationUnavailable as error:
         run.transition("planning", "unsupported", "isolation_unavailable", done=True)
         show(f"Required file or network isolation is unavailable. No process started. {error}")
@@ -56,7 +61,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         result, event = (execute(proposal, run) if cancelled is None
                          else execute(proposal, run, cancelled=cancelled))
     except (OSError, Denied, IsolationUnavailable, subprocess.TimeoutExpired) as error:
-        run.transition("running", "failed", "launch_failed", op, done=True)
+        run.transition("running cancelling", "failed", "launch_failed", op, done=True)
         show(str(error))
         return 1
     verification = None

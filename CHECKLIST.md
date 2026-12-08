@@ -130,6 +130,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Distinguish desktop history rows with chat question excerpts, task operations, command identities, and timestamps for older records. Verify that rejected command arguments stay out of history.
 - [x] Let users remove a finished run and its steps from desktop history. Verify that active runs are protected, removal persists, and audit history remains available.
 - [x] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
+- [x] Show when a desktop task is waiting for step approval and let users jump directly from the task overview to the pending step.
 
 ## 6. Reference Workflows and RAG
 

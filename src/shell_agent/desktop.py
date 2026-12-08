@@ -188,6 +188,7 @@ class Desktop(QMainWindow):
         self.job_session = None
         self.run_id = None
         self.pending = None
+        self.pending_review_item = None
         self.live = {}
         self.run_summaries = {}
         self.chat_previews = {}
@@ -357,6 +358,9 @@ class Desktop(QMainWindow):
         self.review_context.setWordWrap(True)
         self.review_context.hide()
         layout.addWidget(self.review_context)
+        self.review_pending_button = button("Review pending step", self.focus_pending_review, primary=True)
+        self.review_pending_button.hide()
+        layout.addWidget(self.review_pending_button, alignment=Qt.AlignmentFlag.AlignLeft)
         self.review_permissions = label("", "reviewPermissions")
         self.review_permissions.hide()
         layout.addWidget(self.review_permissions)
@@ -380,6 +384,10 @@ class Desktop(QMainWindow):
         action.addWidget(self.approve)
         layout.addLayout(action)
         return panel
+
+    def focus_pending_review(self):
+        if self.pending is not None and self.pending_review_item is not None:
+            self.timeline.setCurrentItem(self.pending_review_item)
 
     def remove_run(self):
         item = self.timeline.currentItem()
@@ -640,7 +648,12 @@ class Desktop(QMainWindow):
             return
         if answer is not None and self.session != self.job_session:
             return
+        parent = self.pending_review_item.parent() if self.pending_review_item is not None else None
+        if parent is not None:
+            phase = parent.data(0, Qt.ItemDataRole.UserRole + 2)["phase"]
+            parent.setText(1, phase.replace("_", " ").title())
         self.pending = None
+        self.pending_review_item = None
         self.command_approved = answer is True
         self.answer.put(answer)
         item = self.timeline.currentItem()
@@ -711,6 +724,7 @@ class Desktop(QMainWindow):
                 step_labels.setdefault(run["task_id"], []).extend(labels[run["id"]])
             if run["task_id"] == self.run_id and run["phase"] == "approval":
                 approval_id = run["id"]
+        waiting_for_step = self.pending is not None and approval_id is not None and approval_id != self.run_id
         items = {}
         for run in reversed(history):
             if run["id"] != run["task_id"]:
@@ -730,7 +744,9 @@ class Desktop(QMainWindow):
             if len(summary) > 100:
                 summary = summary[:99].rstrip() + "…"
             title += " · " + summary
-            item = QTreeWidgetItem([title, run["phase"].replace("_", " ").title()])
+            status = ("Awaiting Approval" if waiting_for_step and run["id"] == self.run_id
+                      else run["phase"].replace("_", " ").title())
+            item = QTreeWidgetItem([title, status])
             item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 2, run)
@@ -742,8 +758,9 @@ class Desktop(QMainWindow):
                 items[parent_id].addChild(item)
             else:
                 self.timeline.addTopLevelItem(item)
+        self.pending_review_item = items.get(approval_id) if self.pending is not None else None
         preferred = self.run_id if self.worker and self.job_session == self.session else selected_id
-        if self.pending is not None and approval_id is not None:
+        if self.pending_review_item is not None:
             preferred = approval_id
         if items:
             self.timeline.setCurrentItem(items.get(preferred, self.timeline.topLevelItem(0)))
@@ -806,8 +823,10 @@ class Desktop(QMainWindow):
         run = item.data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
         root = (item.parent() or item).data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
         self.remove_run_button.setEnabled(root is not None and not root["live"])
-        eligible = (self.pending is not None and self.session == self.job_session and run is not None
-                    and run["task_id"] == self.run_id and run["phase"] == "approval")
+        reviewing_task = (self.pending is not None and self.pending_review_item is not None
+                          and self.session == self.job_session and run is not None and run["task_id"] == self.run_id)
+        eligible = reviewing_task and item == self.pending_review_item
+        self.review_pending_button.setVisible(reviewing_task and not eligible)
         self.review_context.setVisible(item is not None)
         if item is None:
             self.review_context.clear()
@@ -829,7 +848,7 @@ class Desktop(QMainWindow):
                 self.review_preview.moveCursor(QTextCursor.MoveOperation.Start)
                 self.rendered_review = preview
         else:
-            self.review_title.setText("Review & output")
+            self.review_title.setText("Waiting for step approval" if reviewing_task else "Review & output")
             self.rendered_review = None
         self.approve.setEnabled(eligible)
         self.decline.setEnabled(eligible)
@@ -837,8 +856,8 @@ class Desktop(QMainWindow):
         if run is not None:
             if run["id"] == run["task_id"]:
                 message = self.live.get(run["id"], "")
-            if eligible:
-                message = message.removesuffix(preview + "\n")
+                if reviewing_task:
+                    message = message.removesuffix(self.pending[1] + "\n")
             last_event = run["events"][-1] if run["events"] else None
             if (last_event and last_event["event"] == "unsupported" and last_event["details"]
                     and json.loads(last_event["details"]).get("reason") == "outside_restricted_scope"):

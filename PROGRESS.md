@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Surface pending step approvals
+
+- `desktop.py` shows **Awaiting Approval** on the parent task and offers **Review pending step** from its overview. The decision controls only become available on the matching step. The overview omits the pending step's raw proposal while it is awaiting review.
+- All 17 Windows desktop and chat-preview tests passed. The stepwise regression verifies navigation from the task overview, exact step review, approval, and decline.
+
 ## 2026-12-09 | Rename desktop sessions
 
 - `desktop.py` adds **Rename session** to the session menu. `state.py` saves the title and clears the pending automatic title in one transaction, keeping the session ID and its history.

@@ -67,6 +67,42 @@ class DesktopTests(unittest.TestCase):
     def wait_done(self):
         self.until(lambda: self.ui.worker is None)
 
+    def test_theme_switch_keeps_the_active_review_and_is_restored(self):
+        from shell_agent.desktop import Desktop
+        from shell_agent.desktop_theme import DARK, LIGHT
+
+        ui = self.ui
+        self.state.save_chat_turn(self.original, "Show Git version.", json.dumps({
+            "command": "git --version", "explanation": "Display the installed version.",
+        }))
+        ui.refresh()
+        ui.question.setText("Unsent draft")
+        ui.command_line.setText("git --version")
+        ui.submit_button.click()
+        self.wait_review()
+        pending = ui.pending
+
+        for name, colors in (("dark", DARK), ("light", LIGHT), ("dark", DARK)):
+            with self.subTest(theme=name):
+                ui.theme_buttons[name].click()
+                self.assertTrue(ui.theme_buttons[name].isChecked())
+                self.assertEqual(ui.palette().window().color().name(), colors["canvas"])
+                self.assertEqual(ui.stepwise.palette().base().color().name(), colors["field"])
+                self.assertIn(colors["code_text"], ui.chat_output.toHtml())
+                self.assertEqual(ui.question.text(), "Unsent draft")
+                self.assertEqual(ui.pending, pending)
+                self.assertTrue(ui.approve.isEnabled())
+                self.assertIn("--version", ui.review_preview.toPlainText())
+        ui.decline.click()
+        self.wait_done()
+        window = Desktop(self.folder, self.state)
+        try:
+            self.assertTrue(window.theme_buttons["dark"].isChecked())
+            self.assertEqual(window.palette().window().color().name(), DARK["canvas"])
+        finally:
+            window.timer.stop()
+            window.close()
+
     def test_empty_desktop_session_list_does_not_create_a_placeholder(self):
         from shell_agent.desktop import Desktop, QMessageBox
 

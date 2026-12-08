@@ -35,9 +35,9 @@ def state_folder():
 
 class State:
     def __init__(self, folder=None):
-        folder = folder or state_folder()
-        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.db = sqlite3.connect(folder / "state.sqlite3", isolation_level=None)
+        self.folder = folder or state_folder()
+        self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.db = sqlite3.connect(self.folder / "state.sqlite3", isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS sessions(

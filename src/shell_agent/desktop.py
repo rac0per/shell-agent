@@ -12,65 +12,19 @@ import sys
 from threading import Event, Thread
 from time import monotonic
 
-from PySide6.QtCore import QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor, QTextOption
+from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
+from PySide6.QtGui import QFontDatabase, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .command_input import parse_command_line
+from .desktop_theme import STYLE, THEMES, widget_palette
 from .output import decode_output
 from .state import State
 from .tasks import natural_task, prepare_isolation, report_filename_valid, run_command
-
-
-STYLE = """
-QWidget { color: #172540; font-size: 14px; }
-QMainWindow, QWidget#workspace { background: #f2f5fa; }
-QFrame#sidebar { background: #14223a; border: none; }
-QFrame#sidebar QLabel { color: #f2f6ff; }
-QFrame#sidebar QLabel#muted { color: #aebdd4; }
-QFrame#sidebar QListWidget { background: transparent; color: #e0e9fa; border: none; }
-QFrame#sidebar QListWidget::item { padding: 10px 9px; border-radius: 7px; }
-QFrame#sidebar QListWidget::item:selected { background: #294469; color: white; }
-QFrame#sidebar QPushButton { background: #263b59; color: white; border-color: #3e5577; }
-QMenu#sessionMenu { background: #1c2e49; color: #f2f6ff; border: 1px solid #486385; padding: 4px; }
-QMenu#sessionMenu::item { color: #f2f6ff; padding: 8px 16px; border-radius: 4px; }
-QMenu#sessionMenu::item:selected { background: #365681; color: #ffffff; }
-QMessageBox, QInputDialog { background: #f2f5fa; }
-QMessageBox QLabel, QInputDialog QLabel { color: #172540; }
-QLabel#brand { font-size: 22px; font-weight: 700; }
-QLabel#title { font-size: 26px; font-weight: 700; }
-QLabel#heading { font-size: 17px; font-weight: 700; }
-QLabel#muted { color: #526480; }
-QFrame#card, QFrame#runPanel, QTabWidget::pane { background: white; border: 1px solid #dce4ef; border-radius: 12px; }
-QWidget#page { background: white; }
-QTabBar::tab { background: transparent; color: #526480; padding: 11px 17px; }
-QTabBar::tab:selected { color: #1d4ed8; font-weight: 700; border-bottom: 2px solid #3867f1; }
-QPushButton { background: white; border: 1px solid #cdd8e8; border-radius: 8px; padding: 8px 12px; }
-QPushButton:hover { background: #edf3ff; }
-QPushButton#primary { background: #2855de; color: white; border-color: #2855de; font-weight: 600; }
-QPushButton#primary:hover { background: #1d46c1; }
-QPushButton:disabled, QPushButton#primary:disabled { background: #edf1f7; color: #74819a; border-color: #e1e7f0; }
-QLineEdit, QPlainTextEdit, QTextBrowser, QTreeWidget { background: #f8fafd; border: 1px solid #dce4ef; border-radius: 8px; padding: 7px; }
-QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #3867f1; }
-QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid #93a7c4; border-radius: 4px; background: white; }
-QCheckBox::indicator:checked { background: #2855de; border-color: #2855de; }
-QCheckBox::indicator:checked:disabled { background: #6984cf; border-color: #6984cf; }
-QTreeWidget::item { padding: 5px; }
-QTreeWidget::item:selected { background: #dce7ff; color: #183472; }
-QHeaderView::section { background: #edf2fa; border: none; padding: 7px; font-weight: 600; }
-QLabel#reviewPermissions { background: #edf3fb; color: #233c62; border-radius: 6px; padding: 8px; }
-QLabel#reviewPermissions[host="true"] { background: #fff4da; color: #694411; }
-QLabel#runFailure { background: #fff0ec; color: #702e23; border-radius: 6px; padding: 8px; }
-#runPanel QScrollBar:vertical { background: #f0f4f9; width: 10px; margin: 2px; }
-#runPanel QScrollBar::handle:vertical { background: #a1b2ca; min-height: 24px; border-radius: 3px; }
-#runPanel QScrollBar::add-line:vertical, #runPanel QScrollBar::sub-line:vertical { height: 0; }
-#runPanel QScrollBar::add-page:vertical, #runPanel QScrollBar::sub-page:vertical { background: none; }
-QSplitter::handle { background: #f2f5fa; }
-"""
 
 
 def label(text, name=""):
@@ -234,10 +188,16 @@ class Desktop(QMainWindow):
         self.setWindowTitle("Shell Agent")
         self.resize(1330, 800)
         self.setMinimumSize(920, 630)
-        self.setStyleSheet(STYLE)
-        palette = self.style().standardPalette()
-        palette.setColor(QPalette.ColorRole.Highlight, QColor("#2855de"))
-        self.setPalette(palette)
+        self.settings = QSettings(str(state.folder / "desktop.ini"), QSettings.Format.IniFormat)
+        scheme = QApplication.styleHints().colorScheme()
+        default_theme = "dark" if scheme == Qt.ColorScheme.Dark else "light"
+        theme = self.settings.value("theme", default_theme, type=str)
+        if theme not in THEMES:
+            theme = default_theme
+        if "Segoe UI Variable Text" in QFontDatabase.families():
+            font = self.font()
+            font.setFamily("Segoe UI Variable Text")
+            self.setFont(font)
         root = QWidget()
         root.setObjectName("workspace")
         self.setCentralWidget(root)
@@ -248,12 +208,13 @@ class Desktop(QMainWindow):
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(194)
         sessions = QVBoxLayout(sidebar)
-        sessions.setContentsMargins(14, 24, 14, 16)
-        sessions.setSpacing(12)
+        sessions.setContentsMargins(16, 22, 16, 16)
+        sessions.setSpacing(9)
         sessions.addWidget(label("Shell Agent", "brand"))
-        sessions.addSpacing(14)
-        sessions.addWidget(label("SESSIONS", "muted"))
+        sessions.addSpacing(15)
+        sessions.addWidget(label("Sessions", "muted"))
         self.session_list = QListWidget()
+        self.session_list.setObjectName("sessions")
         self.session_list.currentItemChanged.connect(self.select_session)
         sessions.addWidget(self.session_list, 1)
         sessions.addWidget(button("New session", self.new_session))
@@ -268,14 +229,20 @@ class Desktop(QMainWindow):
         row.addWidget(sidebar)
 
         content = QVBoxLayout()
-        content.setContentsMargins(22, 19, 22, 18)
-        content.setSpacing(10)
+        content.setContentsMargins(20, 16, 20, 16)
+        content.setSpacing(12)
+        header = QHBoxLayout()
+        heading = QVBoxLayout()
+        heading.setSpacing(3)
         self.session_title = label("", "title")
-        self.session_title.setTextFormat(Qt.TextFormat.PlainText)
-        content.addWidget(self.session_title)
-        content.addWidget(label(f"{platform.system()}  ·  {workspace}", "muted"))
+        heading.addWidget(self.session_title)
+        heading.addWidget(label(f"{platform.system()}  ·  {workspace}", "muted"))
+        header.addLayout(heading, 1)
+        header.addWidget(self.build_theme_picker(), alignment=Qt.AlignmentFlag.AlignTop)
+        content.addLayout(header)
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
+        split.setHandleWidth(12)
         content.addWidget(split, 1)
         row.addLayout(content, 1)
         self.tabs = QTabWidget()
@@ -286,11 +253,45 @@ class Desktop(QMainWindow):
         split.addWidget(self.build_review())
         split.setSizes([690, 405])
 
+        self.apply_theme(theme)
         self.reload_sessions()
         self.refresh()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(35)
+
+    def build_theme_picker(self):
+        picker = QFrame()
+        picker.setObjectName("themePicker")
+        layout = QHBoxLayout(picker)
+        layout.setContentsMargins(3, 3, 3, 3)
+        layout.setSpacing(2)
+        group = QButtonGroup(picker)
+        self.theme_buttons = {}
+        for name in THEMES:
+            choice = button(name.title(), partial(self.change_theme, name))
+            choice.setObjectName("themeChoice")
+            choice.setCheckable(True)
+            choice.setAccessibleName(f"{name.title()} theme")
+            group.addButton(choice)
+            self.theme_buttons[name] = choice
+            layout.addWidget(choice)
+        return picker
+
+    def apply_theme(self, name):
+        self.colors = THEMES[name]
+        palette = widget_palette(self.colors)
+        self.setPalette(palette)
+        self.setStyleSheet(STYLE.substitute(self.colors))
+        for checkbox in self.findChildren(QCheckBox):
+            checkbox.setPalette(palette)
+        self.theme_buttons[name].setChecked(True)
+
+    def change_theme(self, name):
+        self.apply_theme(name)
+        self.settings.setValue("theme", name)
+        self.settings.sync()
+        self.render_chat()
 
     def build_chat(self):
         layout = page(self.tabs, "Chat")
@@ -845,23 +846,24 @@ class Desktop(QMainWindow):
         follow = self.chat_view_session != self.session or scroll.maximum() - position <= 16
         self.chat_view_session = self.session
         turns = []
+        accent = self.colors["accent"]
         draft = self.chat_drafts.get(self.session)
         history = draft.history if draft else self.state.chat_turns(self.session)
         for turn in reversed(history):
             reply = json.loads(turn["answer"])
             question = escape(turn["question"]).replace("\n", "<br>")
             answer = escape(reply["explanation"]).replace("\n", "<br>")
-            turns.append(f'<p style="color:#204dcb"><b>You</b><br>{question}</p>'
+            turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>'
                          f'<p><b>Shell Agent</b><br>{answer}</p>')
             if reply.get("command"):
-                turns.append(f'<pre style="white-space:pre-wrap;background:#e7eefb;color:#173364">'
-                             f'{escape(reply["command"])}</pre>')
+                turns.append(f'<pre style="white-space:pre-wrap;background:{self.colors["code"]};'
+                             f'color:{self.colors["code_text"]}">{escape(reply["command"])}</pre>')
         if draft:
             question = escape(draft.question).replace("\n", "<br>")
-            turns.append(f'<p style="color:#204dcb"><b>You</b><br>{question}</p>')
+            turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>')
             answer = escape(draft.answer).replace("\n", "<br>")
             if not answer and not self.chat_status.get(self.session):
-                answer = '<span style="color:#546884">Waiting for DeepSeek…</span>'
+                answer = f'<span style="color:{self.colors["muted"]}">Waiting for DeepSeek…</span>'
             if answer:
                 turns.append(f'<p><b>Shell Agent</b><br>{answer}</p>')
         self.chat_output.setHtml("".join(turns))

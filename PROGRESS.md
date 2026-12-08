@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Style desktop with light and dark themes
+
+- `desktop_theme.py` defines the Fluent-inspired palettes and widget styles. `desktop.py` adds a header theme switch, uses the system color preference on first launch, and saves the chosen theme in `desktop.ini` alongside the local state database. Chat code blocks, permission notices, dialogs, and disabled states use the active theme.
+- All 28 focused desktop, state, and chat-preview tests passed on both Windows and Debian. The theme regression checks a pending review, an unsent draft and a recreated window. Native Windows captures verified the chat, tasks, approval pane and rename dialog in both themes.
+
 ## 2026-12-09 | Explain desktop task failures
 
 - `desktop.py` shows failure reasons above the output and leaves approval JSON in the review view. `tasks.py` saves verification failure reasons and the missing operation categories without storing expected text or filenames.

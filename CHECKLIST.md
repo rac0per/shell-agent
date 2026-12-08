@@ -115,6 +115,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
 - [x] Use Qt Widgets through PySide6 Essentials after checking installation and native process integration on Windows and Linux.
 - [x] Build the desktop workspace with session controls, chat, tasks, direct commands, a run timeline and an approval panel backed by the CLI engine.
+- [x] Add a Fluent-style desktop theme with light and dark choices. Verify that switching preserves an open review and that the selected theme persists.
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
 - [x] Add desktop conversation using the shared DeepSeek chat and session history. Verify a follow-up, session separation and explicit local review of a generated command.

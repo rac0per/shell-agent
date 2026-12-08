@@ -33,6 +33,8 @@ QFrame#sidebar QPushButton { background: #263b59; color: white; border-color: #3
 QMenu#sessionMenu { background: #1c2e49; color: #f2f6ff; border: 1px solid #486385; padding: 4px; }
 QMenu#sessionMenu::item { color: #f2f6ff; padding: 8px 16px; border-radius: 4px; }
 QMenu#sessionMenu::item:selected { background: #365681; color: #ffffff; }
+QMessageBox, QInputDialog { background: #f2f5fa; }
+QMessageBox QLabel, QInputDialog QLabel { color: #172540; }
 QLabel#brand { font-size: 22px; font-weight: 700; }
 QLabel#title { font-size: 26px; font-weight: 700; }
 QLabel#heading { font-size: 17px; font-weight: 700; }

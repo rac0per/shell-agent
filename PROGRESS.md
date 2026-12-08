@@ -2,6 +2,11 @@
 
 Current phase: Section 5 and the desktop milestone are complete. OS-level isolation and remaining reference workflow verification are open.
 
+## 2026-12-08 | Session dialog contrast
+
+- `desktop.py` sets the background and label color for session confirmation and name-entry dialogs. Dark mode previously supplied a dark dialog background beneath the app's dark text.
+- Verified the Windows confirmation with a dark Qt palette. All three desktop tests passed.
+
 ## 2026-12-08 | Session menu contrast
 
 - `desktop.py` gives the session popup explicit background, text and selection colors. The popup previously combined the operating system's dark menu background with the application's dark text.

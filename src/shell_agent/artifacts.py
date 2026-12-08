@@ -5,7 +5,7 @@ import re
 
 CLAUSES = re.compile(
     r'(?P<quoted>"[^"]*"|`[^`]*`|“[^”]*”|「[^」]*」)'
-    r"|(?P<separator>[,，;；]|\b(?:and\s+then|and|then|as\s+well\s+as)\b|然后|以及|并且|再(?=把|将|导出|归档|打包)"
+    r"|(?P<separator>[,，;；]|\b(?:and\s+then|and|then|plus|as\s+well\s+as)\b|然后|以及|并且|外加|加上|再(?=把|将|导出|归档|打包)"
     r"|和(?=\s*(?:本机|本地|TCP|日志|过去|最近|近)))", re.IGNORECASE,
 )
 CREATE = re.compile(r"\b(?:export|save|generate|create|produce|write|make)\b|导出|保存|存成|生成|写入|输出",
@@ -17,8 +17,17 @@ TCP = re.compile(r"(?<![a-z0-9_])tcp(?![a-z0-9_])|\b(?:listeners?|listening\s+po
                  re.IGNORECASE)
 LOGS = re.compile(r"\b(?:logs?|logfiles?)\b|日志", re.IGNORECASE)
 REPORT_LABEL = re.compile(r"\breport\b|报告|报表", re.IGNORECASE)
-ARCHIVE_LABEL = re.compile(r"(?<![a-z0-9_])zip(?![a-z0-9_])|\barchives?\b|压缩包|归档", re.IGNORECASE)
+ARCHIVE_LABEL = re.compile(r"(?<![a-z0-9_.])zip(?![a-z0-9_])|\barchives?\b|压缩包|归档", re.IGNORECASE)
 DESTINATION = re.compile(r"(?:\b(?:to|as|into|named|called)\s+|(?:为|成|到)\s*)$", re.IGNORECASE)
+OUTPUT_REQUEST = re.compile(
+    r"\b(?:need|want|would like|'d like|deliver|provide|produce|give me)\b|需要|想要|交付|给我", re.IGNORECASE,
+)
+INPUT_CONTEXT = re.compile(r"(?:\b(?:from|using|based on|instead of)\s+|(?:来源于|读取自|来自)\s*)$", re.IGNORECASE)
+READ_ONLY = re.compile(
+    r"^(?:(?:please|i (?:need|want) to)\s+)?(?:read|open|inspect|compare|check|verify|look at)\b"
+    r"|^(?:请|我想|需要)?(?:读取|打开|核对|比较)",
+    re.IGNORECASE,
+)
 FILENAME = re.compile(
     r'["`“「]([^"`”」<>:/\\\r\n]+\.(?:json|zip))["`”」]'
     r'|([^\s<>"`“”「」\'/:\\，。；、,;!?()]+\.(?:json|zip))(?=$|[\s.,;!?，。；、)"`”」])',
@@ -40,15 +49,38 @@ def output_clauses(request):
     yield request[start:].strip()
 
 
+def named_outputs(clause):
+    for match in FILENAME.finditer(clause):
+        prefix = clause[:match.start()]
+        explicit = bool(DESTINATION.search(prefix))
+        if explicit or not (INPUT_CONTEXT.search(prefix) or READ_ONLY.search(prefix) and not CREATE.search(prefix)):
+            yield match[1] or match[2], explicit
+
+
+def required_named_pair(clauses):
+    """Collect named deliverables independently of the imperative clause grammar."""
+    affirmative = [clause for clause in clauses if not NEGATED.search(clause)]
+    text = " ".join(affirmative)
+    if not (TCP.search(text) and LOGS.search(text) and (OUTPUT_REQUEST.search(text) or CREATE.search(text))):
+        return []
+    candidates = []
+    for clause in affirmative:
+        for filename, _ in named_outputs(clause):
+            operation = "export" if filename.casefold().endswith(".json") else "log_archive"
+            candidates.append((operation, filename))
+    return candidates if {operation for operation, _ in candidates} == set(VERIFICATION) else []
+
+
 def requested_artifacts(request):
     """Treat clear output clauses as requirements while leaving execution to the planner."""
     requirements = []
     shared_creation = False
-    for clause in output_clauses(request):
-        if NEGATED.search(clause):
+    clauses = list(output_clauses(request))
+    for clause in clauses:
+        if NEGATED.search(clause) or (READ_ONLY.search(clause) and not CREATE.search(clause)):
             shared_creation = False
             continue
-        creates = bool(CREATE.search(clause))
+        creates = bool(CREATE.search(clause) or OUTPUT_REQUEST.search(clause))
         if TCP.search(clause) and (creates or shared_creation and REPORT_LABEL.search(clause)):
             operation, extension = "export", ".json"
         elif LOGS.search(clause) and (
@@ -64,11 +96,14 @@ def requested_artifacts(request):
                     continue
             shared_creation = creates
             continue
-        names = [(match[1] or match[2], bool(DESTINATION.search(clause[:match.start()])))
-                 for match in FILENAME.finditer(clause) if (match[1] or match[2]).casefold().endswith(extension)]
+        names = [(name, explicit) for name, explicit in named_outputs(clause) if name.casefold().endswith(extension)]
         destinations = [name for name, explicit in names if explicit]
         requirements.extend((operation, name) for name in destinations or [name for name, _ in names] or [None])
         shared_creation = True
+    named_pair = required_named_pair(clauses)
+    if named_pair:
+        # A named output is more specific than the same workflow's generic requirement.
+        requirements = named_pair + [(operation, name) for operation, name in requirements if name is not None]
     unique = list(dict.fromkeys(requirements))
     return unique if len(unique) > 1 else []
 

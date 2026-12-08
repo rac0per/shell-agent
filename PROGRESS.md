@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Named output checks for paraphrased tasks
+
+- `artifacts.py` adds a named TCP report and log ZIP check independent of imperative clause parsing. Existing completion checks require evidence for both outputs, while obvious input filenames remain outside the output contract.
+- Reproduced success after one artifact with the audited “I need … plus …” request. `tests/test_multi_artifact_task.py` now verifies both successful continuation and refusal of premature completion. A real DeepSeek run with a synthetic listener snapshot produced and verified both files for that request.
+- Windows regression passed 74 tests with two skips. All eight targeted multi-artifact tests passed on Windows and Debian.
+
 ## 2026-12-09 | Automatic session titles
 
 - `desktop.py` opens a new chat immediately. `state.py` retains the first message of unnamed sessions, and `chat.py` asks DeepSeek for a title in the same reply. The title persists once per session, and the sidebar refresh preserves the selected session. The CLI accepts an optional explicit title.

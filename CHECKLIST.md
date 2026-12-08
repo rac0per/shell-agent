@@ -118,6 +118,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
 - [x] Add desktop conversation using the shared DeepSeek chat and session history. Verify a follow-up, session separation and explicit local review of a generated command.
 - [x] Show sent messages in the desktop transcript immediately and stream the reply into the originating session. Verify that an incomplete stream cannot save a turn or offer command review.
+- [x] Wrap long chat command previews within the transcript width. Verify that selection and review retain the original command text.
 - [x] Create desktop sessions without a title prompt and use DeepSeek to name the originating session from its first chat message.
 - [x] Start with an empty session list, create a session only when needed, and preserve chat and execution history from older default sessions.
 - [x] Keep desktop input and permission drafts per session. Label each run with its type and operation, and verify that changing draft sessions leaves the originating approval in place.

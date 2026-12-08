@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Wrap long desktop chat commands
+
+- `desktop.py` preserves whitespace in command previews while allowing visual wrapping at the transcript width. Long tokens wrap inside the panel and the original command remains available for selection and review.
+- All 16 Windows desktop and chat-preview tests passed, including a long token, repeated spaces, and shell punctuation at the desktop minimum width.
+
 ## 2026-12-09 | Remove finished desktop runs
 
 - `desktop.py` adds **Remove run** for finished runs. `state.py` persists removal of the parent and all its steps from the desktop list while retaining the audit events and chat transcript.

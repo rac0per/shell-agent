@@ -282,6 +282,30 @@ class DesktopTests(unittest.TestCase):
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
+    def test_long_chat_command_wraps_without_changing_the_text(self):
+        from shell_agent.desktop import QTextCursor
+
+        ui = self.ui
+        ui.resize(ui.minimumWidth(), ui.height())
+        command = 'echo  "' + 'x' * 240 + '" | echo "<value>&"'
+        response = {"command": command, "explanation": "This is a preview."}
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.return_value = nullcontext([chat_chunk(json.dumps(response)), chat_chunk(finish_reason="stop")])
+            ui.question.setText("Show a long command.")
+            ui.send_button.click()
+            self.wait_done()
+
+        transcript = ui.chat_output
+        block = transcript.document().lastBlock()
+        self.assertGreater(block.layout().lineCount(), 1)
+        self.assertEqual(transcript.horizontalScrollBar().maximum(), 0)
+        self.assertIn("This is a preview.", transcript.toPlainText())
+        cursor = QTextCursor(block)
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+        self.assertEqual(cursor.selectedText(), command)
+        self.assertEqual(ui.chat_previews[self.original], command)
+
     def test_unsupported_chat_preview_explains_why_it_stopped(self):
         ui = self.ui
         ui.chat_previews[self.original] = "some-command dummy-private-argument"

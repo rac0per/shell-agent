@@ -12,7 +12,7 @@ import sys
 from threading import Event, Thread
 
 from PySide6.QtCore import QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor
+from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
@@ -259,6 +259,7 @@ class Desktop(QMainWindow):
     def build_chat(self):
         layout = page(self.tabs, "Chat")
         self.chat_output = QTextBrowser()
+        self.chat_output.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.chat_output.setOpenLinks(False)
         self.chat_output.setPlaceholderText("Ask Shell Agent a question to start this conversation.")
         layout.addWidget(self.chat_output, 1)
@@ -764,7 +765,8 @@ class Desktop(QMainWindow):
             turns.append(f'<p style="color:#204dcb"><b>You</b><br>{question}</p>'
                          f'<p><b>Shell Agent</b><br>{answer}</p>')
             if reply.get("command"):
-                turns.append(f'<pre style="background:#e7eefb;color:#173364">{escape(reply["command"])}</pre>')
+                turns.append(f'<pre style="white-space:pre-wrap;background:#e7eefb;color:#173364">'
+                             f'{escape(reply["command"])}</pre>')
         if draft:
             question = escape(draft.question).replace("\n", "<br>")
             turns.append(f'<p style="color:#204dcb"><b>You</b><br>{question}</p>')

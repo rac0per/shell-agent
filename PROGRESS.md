@@ -2,6 +2,11 @@
 
 Current phase: Section 5 and the desktop milestone are complete. OS-level isolation and remaining reference workflow verification are open.
 
+## 2026-12-08 | Session menu contrast
+
+- `desktop.py` gives the session popup explicit background, text and selection colors. The popup previously combined the operating system's dark menu background with the application's dark text.
+- Verified the rendered Windows popup in normal and selected states. All three desktop tests passed.
+
 ## 2026-12-08 | Qt desktop and reviewed tasks
 
 - `desktop.py` replaces Tkinter with Qt Widgets and adds natural-language tasks, step history, expected output and report checks, plus session clearing and deletion. `tasks.py` carries desktop cancellation through planning and command execution. The `desktop` extra packages the UI dependency.

@@ -30,6 +30,9 @@ QFrame#sidebar QListWidget { background: transparent; color: #e0e9fa; border: no
 QFrame#sidebar QListWidget::item { padding: 10px 9px; border-radius: 7px; }
 QFrame#sidebar QListWidget::item:selected { background: #294469; color: white; }
 QFrame#sidebar QPushButton { background: #263b59; color: white; border-color: #3e5577; }
+QMenu#sessionMenu { background: #1c2e49; color: #f2f6ff; border: 1px solid #486385; padding: 4px; }
+QMenu#sessionMenu::item { color: #f2f6ff; padding: 8px 16px; border-radius: 4px; }
+QMenu#sessionMenu::item:selected { background: #365681; color: #ffffff; }
 QLabel#brand { font-size: 22px; font-weight: 700; }
 QLabel#title { font-size: 26px; font-weight: 700; }
 QLabel#heading { font-size: 17px; font-weight: 700; }
@@ -140,6 +143,7 @@ class Desktop(QMainWindow):
         sessions.addWidget(button("New session", self.new_session))
         session_options = QPushButton("Session options")
         menu = QMenu(session_options)
+        menu.setObjectName("sessionMenu")
         menu.addAction("Clear history", lambda: self.forget_session("clear"))
         menu.addAction("Delete session", lambda: self.forget_session("delete"))
         session_options.setMenu(menu)

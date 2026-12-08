@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Remove finished desktop runs
+
+- `desktop.py` adds **Remove run** for finished runs. `state.py` persists removal of the parent and all its steps from the desktop list while retaining the audit events and chat transcript.
+- `tests/test_desktop.py` verifies active-run protection, confirmation, persistence, and audit retention. All 31 Windows desktop, state, audit, and CLI tests passed after clearing an incomplete inherited Git configuration from the test process.
+
 ## 2026-12-09 | Identify desktop runs in history
 
 - `desktop.py` uses saved chat questions, planned operations and executable names for history rows. `state.py` and `chat.py` link new desktop chat turns to their run IDs. Older rows without identifying data show the recorded time. `tasks.py` records the executable basename on policy rejection and keeps arguments out of the audit.

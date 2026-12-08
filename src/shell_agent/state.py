@@ -55,6 +55,7 @@ class State:
             CREATE INDEX IF NOT EXISTS chat_session ON chat_turns(session);
             CREATE TABLE IF NOT EXISTS step_numbers(run_id TEXT PRIMARY KEY, task_id TEXT, step INTEGER);
             CREATE TABLE IF NOT EXISTS run_kinds(run_id TEXT PRIMARY KEY, kind TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS removed_desktop_runs(run_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
         """)
         with self.transaction():
@@ -186,11 +187,25 @@ class State:
             "SELECT run_id,question FROM chat_turns WHERE session=? AND run_id IS NOT NULL", (sid,),
         ))
 
-    def history(self, sid):
-        rows = self.db.execute("""SELECT r.id,workspace,phase,pending,
+    def remove_desktop_run(self, sid, run_id):
+        removed = self.db.execute("""INSERT OR IGNORE INTO removed_desktop_runs(run_id)
+            SELECT r.id FROM runs r LEFT JOIN step_numbers n ON n.run_id=r.id
+            WHERE r.session=? AND r.id=? AND r.live=0 AND COALESCE(n.task_id,r.id)=r.id
+            AND NOT EXISTS (
+                SELECT 1 FROM runs child JOIN step_numbers step ON step.run_id=child.id
+                WHERE step.task_id=r.id AND child.live=1
+            )""", (sid, run_id))
+        if removed.rowcount != 1:
+            raise ValueError("Select a finished run in this session.")
+
+    def history(self, sid, *, include_removed=True):
+        rows = self.db.execute("""SELECT r.id,workspace,phase,pending,r.live,
             COALESCE(n.task_id,r.id) AS task_id,COALESCE(n.step,1) AS step,k.kind
             FROM runs r LEFT JOIN step_numbers n ON n.run_id=r.id
-            LEFT JOIN run_kinds k ON k.run_id=r.id WHERE session=? ORDER BY r.rowid""", (sid,))
+            LEFT JOIN run_kinds k ON k.run_id=r.id
+            LEFT JOIN removed_desktop_runs removed ON removed.run_id=COALESCE(n.task_id,r.id)
+            WHERE r.session=? AND (? OR removed.run_id IS NULL) ORDER BY r.rowid""",
+            (sid, include_removed))
         history = []
         for row in rows:
             pending = json.loads(row["pending"]) if row["pending"] else None

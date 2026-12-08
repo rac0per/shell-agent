@@ -332,7 +332,13 @@ class Desktop(QMainWindow):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(9)
-        layout.addWidget(label("Run history", "heading"))
+        history_header = QHBoxLayout()
+        history_header.addWidget(label("Run history", "heading"))
+        history_header.addStretch()
+        self.remove_run_button = button("Remove run", self.remove_run)
+        self.remove_run_button.setEnabled(False)
+        history_header.addWidget(self.remove_run_button)
+        layout.addLayout(history_header)
         self.timeline = QTreeWidget()
         self.timeline.setHeaderLabels(["Run", "Status"])
         self.timeline.setIndentation(14)
@@ -372,6 +378,30 @@ class Desktop(QMainWindow):
         action.addWidget(self.approve)
         layout.addLayout(action)
         return panel
+
+    def remove_run(self):
+        item = self.timeline.currentItem()
+        if item is None:
+            return
+        item = item.parent() or item
+        run = item.data(0, Qt.ItemDataRole.UserRole + 2)
+        if run["live"]:
+            return
+        choice = QMessageBox.question(
+            self, "Remove run", "Remove this run and any of its steps from desktop history?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if choice != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.state.remove_desktop_run(self.session, run["id"])
+        except ValueError as error:
+            self.statusBar().showMessage(str(error))
+            return
+        self.live.pop(run["id"], None)
+        self.run_summaries.pop(run["id"], None)
+        self.refresh(chat=False)
 
     def reload_sessions(self):
         self.session_list.blockSignals(True)
@@ -651,7 +681,7 @@ class Desktop(QMainWindow):
         selected_id = selected.data(0, Qt.ItemDataRole.UserRole) if selected else None
         self.timeline.blockSignals(True)
         self.timeline.clear()
-        history = self.state.history(self.session)
+        history = self.state.history(self.session, include_removed=False)
         questions = self.state.chat_run_questions(self.session)
         labels = {run["id"]: run_operations(run) for run in history}
         step_labels = {}
@@ -753,6 +783,8 @@ class Desktop(QMainWindow):
     def render_run(self, *_args):
         item = self.timeline.currentItem()
         run = item.data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
+        root = (item.parent() or item).data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
+        self.remove_run_button.setEnabled(root is not None and not root["live"])
         eligible = (self.pending is not None and self.session == self.job_session and run is not None
                     and run["task_id"] == self.run_id and run["phase"] == "approval")
         self.review_context.setVisible(item is not None)

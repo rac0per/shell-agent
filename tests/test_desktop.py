@@ -170,6 +170,41 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Run · git status")
         self.assertEqual(ui.review_context.text(), "Run · git status · Completed")
 
+    def test_remove_finished_run_hides_its_steps_and_keeps_audit(self):
+        from shell_agent.desktop import QMessageBox
+
+        ui = self.ui
+        kept = self.state.start(self.folder, session_id=self.original, kind="command")
+        kept.transition("planning", "completed", "fixture", done=True)
+        task = self.state.start(self.folder, session_id=self.original, kind="task")
+        step = self.state.start(self.folder, session_id=self.original, task_id=task.id, step=1)
+        step.transition("planning", "completed", "fixture", done=True)
+        ui.refresh()
+        ui.timeline.setCurrentItem(ui.timeline.topLevelItem(0).child(0))
+        self.assertFalse(ui.remove_run_button.isEnabled())
+        with self.assertRaises(ValueError):
+            self.state.remove_desktop_run(self.original, task.id)
+
+        task.transition("planning", "completed", "fixture", done=True)
+        ui.refresh()
+        self.assertTrue(ui.remove_run_button.isEnabled())
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+            ui.remove_run_button.click()
+        self.assertEqual(ui.timeline.topLevelItemCount(), 2)
+
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            ui.remove_run_button.click()
+        self.assertEqual(ui.timeline.topLevelItemCount(), 1)
+        self.assertEqual(ui.timeline.topLevelItem(0).childCount(), 0)
+        reopened = State()
+        try:
+            self.assertEqual([run["id"] for run in reopened.history(self.original, include_removed=False)],
+                             [kept.id])
+            self.assertEqual([run["id"] for run in reopened.history(self.original)],
+                             [kept.id, task.id, step.id])
+        finally:
+            reopened.db.close()
+
     def test_edit_and_running_cancellation_across_sessions(self):
         ui = self.ui
         ui.host.setChecked(True)

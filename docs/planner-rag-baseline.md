@@ -24,4 +24,8 @@ Each request ran three times with retrieval off and three times with the matchin
 
 All six incorrect proposals omitted the inferred criteria. An English archive request dropped one trial with retrieval enabled. The improvement on this sample was in criteria completeness. The latency figures include remote model response time and represent these 48 calls.
 
-To repeat the comparison, set `DEEPSEEK_API_KEY` and run `python scripts/compare_planner_rag.py` from an installed checkout. It prints one JSON record per proposal, including the case, arm, plan, scores, and elapsed time.
+To repeat these historical scores, use the script from commit `4b71eb3`. Set `DEEPSEEK_API_KEY` and run `python scripts/compare_planner_rag.py` from an installed checkout. It prints one JSON record per proposal, including the case, arm, plan, scores, and elapsed time.
+
+The current contract allows these single reference steps to omit model-inferred criteria. The executor verifies the specific result from the current step. Without an explicit task-level criterion, the planner receives that evidence and decides whether more steps are needed before summarizing. The current script grades first proposals under this revised contract. Its scores should be interpreted alongside the tool and parameter scores from the historical comparison.
+
+A follow-up on the same eight cases and three trials per arm scored 24/24 in both arms under the revised contract. Both arms also scored 24/24 for tool and parameter selection. This set showed no added planning accuracy from the workflow notes under the revised contract.

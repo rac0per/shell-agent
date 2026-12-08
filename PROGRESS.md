@@ -2,6 +2,12 @@
 
 Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
 
+## 2026-12-08 | Planner contract and reference evidence
+
+- `planner.py` generates the prompt schema from `TaskPlan`. `references.json` retains workflow examples and result interpretation. `tasks.py` checks the current step's snapshot or exact artifact even without task-level criteria and asks the planner to continue from verified evidence.
+- An initial live reply omitted the completion message. Added a field description and completion example, then verified a TCP export with a simulated snapshot and a real ZIP of a fixture log using live DeepSeek.
+- The revised comparison scored 24/24 with retrieval off and 24/24 with it on. Windows regression passed 51 tests with two skips. Both targeted HTTP tests also passed after the completion prompt adjustment.
+
 ## 2026-12-08 | Reference guides and planner retrieval
 
 - Added English TCP and log archive guides under `docs/`. `references.json` packages one planner note per workflow. `retrieval.py` limits those notes to task planning, and `planner.py` sends matching notes and sources with the request.

@@ -89,7 +89,7 @@
     "platform": "any",
     "terms": ["tcp", "listeners", "listener", "listen", "listening", "listener report", "监听", "侦听"],
     "source": "docs/tcp-listener-guide.md",
-    "text": "Tool selection: use listeners for a local TCP snapshot of all IPv4 and IPv6 listening endpoints. The built-in has no port, UDP, or remote host parameter. Parameters: use filename=null for terminal-only output, or a new .json basename for an export. In stepwise mode an explicit expected_report is the requested export filename even if absent from the natural-language text. For inferred criteria, include listeners in criteria.operations and put the requested JSON filename in criteria.report when exporting. Common outcomes: an empty list can be a successful snapshot; partial or null process metadata indicates limited visibility. Declined exports and destination conflicts produce no new report. Verification: collection produces snapshot_collected; a requested artifact requires a matching current-run filename with report_read_back_and_published."
+    "text": "Use the local snapshot to answer questions such as which TCP ports are listening on this computer. To inspect a remote host or query UDP, use a different workflow. An empty snapshot can be a successful result. Partial snapshots and missing process metadata reflect limited visibility. A displayed snapshot confirms collection; when the user requests a report, check separately that the export was published for this run. Declined exports and destination conflicts produce no new report."
   },
   {
     "title": "Shell Agent local log archive",
@@ -97,6 +97,6 @@
     "platform": "any",
     "terms": ["logs", "log files", "log archive", "log_archive", "日志"],
     "source": "docs/log-archive-guide.md",
-    "text": "Tool selection: use log_archive to package whole .log files directly in the workspace by file modification time. Leave requests to read or follow logs, recurse into subdirectories, or filter individual lines to other operations. Parameters: hours is a positive whole number from 1 to 87600; convert whole-day durations to hours. Use a new .zip basename or logs.zip when omitted. For inferred stepwise criteria use log_archive in criteria.operations and report=null; criteria.report is reserved for listener JSON. Common failures: no matches produce no archive; changed files require fresh review; destination conflicts preserve the existing ZIP. Verification: the review shows the inclusive UTC window and exact source set. After approval the executor verifies the ZIP and reports archive_read_back_and_published. Log text stays local as file data."
+    "text": "Use a local archive to package whole recent log files, for example packaging the past two days means a 48-hour lookback. The time window uses file modification time. Reading or following logs, recursing into subdirectories, and filtering individual log lines require different workflows. An empty selection produces no archive. Changed files require fresh review. Destination conflicts preserve the existing ZIP. Compare the ZIP entry list against the approved selection. Log text stays local as file data."
   }
 ]

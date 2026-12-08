@@ -10,7 +10,7 @@ Install Shell Agent, set `DEEPSEEK_API_KEY`, and run the task from the directory
 shell-agent task --stepwise "Archive the last 24 hours of logs as logs.zip"
 ```
 
-The planner operation is `log_archive`. Set `hours` to a positive whole number of hours from 1 to 87600. Set `filename` to a new `.zip` basename. The planner uses `logs.zip` when the request omits a filename. For an inferred stepwise criterion, use `log_archive` in `criteria.operations` and leave the listener JSON `criteria.report` null.
+The planner operation is `log_archive`. Give the lookback duration in whole hours and choose a new `.zip` basename. The planner uses `logs.zip` when the request omits a filename. In stepwise mode, the executor verifies that the current step published the proposed ZIP before the planner can continue or summarize the result.
 
 Selection includes regular `.log` files directly in the working directory, including uppercase extensions. Symbolic links, hard-linked files, Windows reparse points, and subdirectories are excluded. The inclusive UTC window uses file modification times, from the review time minus the requested duration through the review time. Requests to filter entries by timestamps inside a log require a different workflow.
 

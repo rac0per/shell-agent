@@ -116,7 +116,7 @@ For a task that must export a specific report, run `shell-agent task --stepwise 
 
 Use `shell-agent task --stepwise --expect-output "git version" "Show the Git version"` to require a case-sensitive text match in the bounded output of a successful step. If you also specify an expected report, both checks must pass.
 
-Without either flag, the first executable proposal must state which supported operation results or report filename would complete the task. The CLI shows those criteria before execution and completes the task as soon as the results from the current run satisfy them. Later planner responses cannot replace those criteria.
+Without either flag, the first executable proposal can state which supported operation results or report filename would complete the task. The CLI shows those criteria before execution and completes the task when the current run satisfies them. Later planner responses cannot replace them. If a task starts with a TCP snapshot or log archive and supplies no task-level criteria, the executor verifies that step's result and the planner continues from the observed evidence.
 
 ## Interactive questions
 

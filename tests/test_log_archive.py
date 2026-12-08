@@ -130,9 +130,13 @@ class LogArchiveTests(unittest.TestCase):
         path = self.folder / "current.log"
         path.write_bytes(UPLOAD_LINE)
         request = "把过去 24 小时的日志打包"
-        plan = {"operation": "log_archive", "hours": 24, "filename": "logs.zip",
-                "criteria": {"operations": ["log_archive"], "report": None}}
-        with deepseek_http_fixture(lambda _: plan) as (provider, requests):
+        def reply(call):
+            observed = json.loads(call["messages"][-1]["content"])["observed"]
+            if not observed:
+                return {"operation": "log_archive", "hours": 24, "filename": "logs.zip"}
+            return {"operation": "complete", "message": "Archive published."}
+
+        with deepseek_http_fixture(reply) as (provider, requests):
             result = subprocess.run(
                 [sys.executable, "-m", "shell_agent", "task", "--stepwise", request],
                 cwd=self.folder, input="y\n", capture_output=True, encoding="utf-8", timeout=30,
@@ -141,9 +145,13 @@ class LogArchiveTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.count("Archive these files?"), 1)
-        self.assertIn("Verified task completion criteria.", result.stdout)
-        self.assertEqual(len(requests), 1)
+        self.assertIn("Planner summary: Archive published.", result.stdout)
+        self.assertEqual(len(requests), 2)
         self.assertIn("docs/log-archive-guide.md", requests[0]["messages"][0]["content"])
+        self.assertEqual(json.loads(requests[1]["messages"][-1]["content"])["observed"], [{
+            "operation": "log_archive", "artifact": "logs.zip", "file_count": 1,
+            "verification": "archive_read_back_and_published",
+        }])
         self.assertNotIn(UPLOAD_LINE.decode(), json.dumps(requests))
         with ZipFile(self.archive) as archive:
             self.assertEqual(archive.read(path.name), UPLOAD_LINE)

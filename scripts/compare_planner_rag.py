@@ -48,8 +48,9 @@ def compare(item):
             operation, filename, hours, report = expected
             operation_correct = plan.operation == operation
             parameters_correct = (plan.filename, plan.hours, plan.requires_isolation) == (filename, hours, False)
-            criteria_correct = expected_report is not None or (
-                plan.criteria is not None and plan.criteria.operations == [operation] and plan.criteria.report == report
+            # These cases each have one reference step, so the executor can verify it directly.
+            criteria_correct = expected_report is not None or plan.criteria is None or (
+                plan.criteria.operations == [operation] and plan.criteria.report == report
             )
             error_type = None
         rows.append({"case": case, "trial": trial, "rag": enabled, "operation_correct": operation_correct,

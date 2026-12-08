@@ -255,6 +255,16 @@ def missing_results(criteria, observed):
     return missing
 
 
+def verified_reference_step(plan, results):
+    if plan.operation == "listeners":
+        if plan.filename is not None:
+            return has_verified_report(results, plan.filename)
+        return any(result.get("verification") == "snapshot_collected" for result in results)
+    return any(result["operation"] == "log_archive"
+               and result.get("artifact") == plan.filename
+               and result.get("verification") == "archive_read_back_and_published" for result in results)
+
+
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None):
     from openai import OpenAIError
@@ -294,22 +304,34 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
                               criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox)
-        if infer_criteria and criteria is None:
+        reference_step = plan.operation in {"listeners", "log_archive"}
+        if infer_criteria and index == 0:
             criteria = plan.criteria
-            if criteria is None or (criteria.report is not None and not report_filename_valid(criteria.report)):
+            if criteria is not None and criteria.report is not None and not report_filename_valid(criteria.report):
                 run.transition("planning", "failed", "missing_completion_criteria", done=True)
                 show("The planner did not provide verifiable completion criteria. Clarify the desired result.")
                 return 2
-            show("Completion criteria: " + criteria.model_dump_json())
+            if criteria is not None:
+                show("Completion criteria: " + criteria.model_dump_json())
+        if infer_criteria and criteria is None:
+            if (index == 0 and not reference_step) or plan.operation == "command":
+                run.transition("planning", "failed", "missing_completion_criteria", done=True)
+                show("The planner did not provide verifiable completion criteria. Clarify the desired result.")
+                return 2
         if index == 4:
             break
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
+        first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host,
                           cancelled=cancelled, sandbox=sandbox)
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
+        if reference_step and not verified_reference_step(plan, observed[first_result:]):
+            run.transition("planning", "failed", "unverified_step", done=True)
+            show("The reference step did not produce the expected evidence.")
+            return 2
         if criteria is not None and not missing_results(criteria, observed):
             run.transition("planning", "completed", "task_completion_verified", done=True)
             show("Verified task completion criteria.")

@@ -126,6 +126,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Add log selection and archiving as the second workflow. Cover time boundaries, preserving source files, existing output conflicts, and checking the archive contents.
 - [x] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.
 - [x] Retrieve workflow notes during planning and compare the first stepwise proposal with retrieval off and on using existing TCP and archive cases. Record the [planning comparison](docs/planner-rag-baseline.md).
+- [x] Generate the planner schema from the validated model and keep workflow notes focused on usage. Verify the current TCP or archive step even when the planner omits task-level criteria.
 - [ ] Retrieve against the overall objective and the current step. Keep retrieval source information visible in diagnostic output and separate from conversation memory.
 - [ ] Return complete operation sections with source references. Use categories as ranking hints and compare their effect before adopting a stricter filter.
 - [ ] Build and validate a replacement index before activating it. Simulate a failed rebuild and verify that the previous index still serves queries.

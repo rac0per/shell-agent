@@ -1,0 +1,173 @@
+"""Read a bounded selection of workspace files without starting a shell."""
+
+from fnmatch import fnmatchcase
+import json
+import os
+from pathlib import Path
+import stat
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .log_archive import READ_FLAGS, local_file, source_identity
+
+
+TEXT_BYTES = 64 * 1024
+SEARCH_FILES = 100
+OUTPUT_BYTES = 32 * 1024
+
+
+class FileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["list", "largest", "tail", "search"]
+    path: str = "."
+    limit: Annotated[int, Field(strict=True, gt=0, le=100)] = 20
+    pattern: str | None = None
+    query: str | None = None
+
+    @model_validator(mode="after")
+    def validate_action(self):
+        path = Path(self.path)
+        if not self.path or ":" in self.path or "\x00" in self.path or path.anchor or ".." in path.parts:
+            raise ValueError("Choose a relative workspace path without parent traversal.")
+        if self.action == "search":
+            if not self.query or len(self.query) > 256 or any(c in self.query for c in "\r\n\x00"):
+                raise ValueError("Search requires one literal text fragment up to 256 characters.")
+        elif self.query is not None:
+            raise ValueError("Only search accepts a query.")
+        if self.pattern is not None and (
+            not self.pattern or self.action == "tail" or any(c in self.pattern for c in "/\\:\x00")
+        ):
+            raise ValueError("Use a filename pattern only for a directory selection.")
+        return self
+
+
+def local_directory(info):
+    return (stat.S_ISDIR(info.st_mode)
+            and not (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
+def target_directory(workspace, request):
+    parts = Path(request.path).parts
+    target = workspace
+    for part in parts[:-1]:
+        target /= part
+        if not local_directory(target.lstat()):
+            raise ValueError("Choose a workspace directory without links.")
+    if parts:
+        target /= parts[-1]
+    info = target.lstat()
+    if request.action != "tail" and local_directory(info):
+        return target, info, None
+    if request.action in {"tail", "search"} and request.pattern is None and local_file(info):
+        return target.parent, target.parent.stat(), target.name
+    raise ValueError("Choose a regular workspace file or directory for the requested operation.")
+
+
+def identity(info):
+    signature = source_identity(info)
+    return signature[:-1] if os.name == "nt" else signature
+
+
+def select_files(folder, request, single_name):
+    selected = []
+    paths = (folder / single_name,) if single_name is not None else folder.iterdir()
+    for path in paths:
+        if request.pattern and not fnmatchcase(path.name, request.pattern):
+            continue
+        info = path.lstat()
+        is_file = local_file(info)
+        if is_file or (request.action == "list" and local_directory(info)):
+            selected.append((path.name, is_file, identity(info)))
+        elif single_name is not None:
+            raise ValueError("Choose a regular file without links.")
+    if request.action == "largest":
+        selected.sort(key=lambda entry: (-entry[2][2], entry[0]))
+    else:
+        selected.sort(key=lambda entry: entry[0])
+    if request.action == "search" and len(selected) > SEARCH_FILES:
+        raise ValueError("Too many search targets. Choose a filename pattern or a single file.")
+    return selected if request.action == "search" else selected[:request.limit]
+
+
+def open_readonly(path):
+    if os.name != "nt":
+        return os.open(path, READ_FLAGS)
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.restype = wintypes.HANDLE
+    create.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    # Open the reparse point itself so a replacement link cannot redirect the read.
+    handle = create(str(path), 0x80000000, 7, None, 3, 0x00200000, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except OSError:
+        kernel.CloseHandle(wintypes.HANDLE(handle))
+        raise
+
+
+def read_text(path, reviewed, *, tail):
+    with os.fdopen(open_readonly(path), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not local_file(before) or identity(before) != reviewed:
+            raise ValueError("A source file changed after review. Request a new approval.")
+        offset = max(before.st_size - TEXT_BYTES, 0) if tail else 0
+        stream.seek(offset)
+        data = stream.read(TEXT_BYTES)
+        if source_identity(os.fstat(stream.fileno())) != source_identity(before):
+            raise ValueError("A source file changed during reading. Request a new approval.")
+    if b"\x00" in data:
+        raise UnicodeError("Choose a UTF-8 text file.")
+    if offset:
+        data = data.partition(b"\n")[2]
+    truncated = before.st_size > TEXT_BYTES
+    if truncated and not tail:
+        data = data[:data.rfind(b"\n") + 1]
+    return data.decode("utf-8-sig").splitlines(), truncated
+
+
+def file_results(folder, request, selected, *, single_name):
+    rows = []
+    partial = False
+    skipped = 0
+    if request.action in {"list", "largest"}:
+        return [{"name": name, "kind": "file", "size": info[2]} if is_file else
+                {"name": name, "kind": "directory"} for name, is_file, info in selected], partial, skipped
+    for name, _, reviewed in selected:
+        try:
+            lines, truncated = read_text(folder / name, reviewed, tail=request.action == "tail")
+        except UnicodeError:
+            if single_name is not None:
+                raise ValueError("Choose a UTF-8 text file.") from None
+            skipped += 1
+            continue
+        partial |= truncated
+        if request.action == "tail":
+            rows.extend({"file": name, "text": line} for line in lines[-request.limit:])
+        else:
+            rows.extend({"file": name, "line": index, "text": line}
+                        for index, line in enumerate(lines, 1) if request.query in line)
+            if len(rows) >= request.limit:
+                return rows[:request.limit], True, skipped
+    return rows, partial, skipped
+
+
+def format_results(rows, partial, skipped):
+    encoded = []
+    budget = OUTPUT_BYTES - 128
+    for row in rows:
+        item = json.dumps(row)
+        budget -= len(item) + 2
+        if budget < 0:
+            partial = True
+            break
+        encoded.append(item)
+    return ('{"results": [' + ",\n".join(encoded) + '], "partial": ' + json.dumps(partial)
+            + f', "non_utf8_files_skipped": {skipped}' + '}\n')

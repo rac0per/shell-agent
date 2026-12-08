@@ -1,0 +1,86 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from deepseek_fixture import deepseek_http_fixture
+from shell_agent.state import State
+from shell_agent.tasks import workspace_files
+from shell_agent.workspace_files import FileRequest
+
+
+class WorkspaceFileTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name).resolve()
+        self.notes = self.folder / "notes"
+        self.notes.mkdir()
+        (self.notes / "long.txt").write_bytes(b"first\nsecret fixture\nlast\n")
+        (self.notes / "small.txt").write_bytes(b"small\n")
+        (self.notes / "data.bin").write_bytes(b"\x00other")
+
+    def cli(self, args, answers="y\n", **env):
+        return subprocess.run(
+            [sys.executable, "-m", "shell_agent", *args], cwd=self.folder, input=answers,
+            capture_output=True, encoding="utf-8", timeout=30,
+            env=dict(os.environ, LOCALAPPDATA=str(self.folder), XDG_STATE_HOME=str(self.folder),
+                     PYTHONIOENCODING="utf-8", **({"DEEPSEEK_API_KEY": ""} | env)),
+        )
+
+    def results(self, result):
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout[result.stdout.index('{"results"'):])
+
+    def test_cli_lists_ranks_reads_and_searches_without_a_provider(self):
+        listed = self.results(self.cli(["files", "list", "notes"]))
+        self.assertEqual([row["name"] for row in listed["results"]], ["data.bin", "long.txt", "small.txt"])
+        largest = self.results(self.cli(["files", "largest", "notes", "--limit", "1"]))
+        self.assertEqual(largest["results"][0]["name"], "long.txt")
+        tail = self.results(self.cli(["files", "tail", "notes/long.txt", "--limit", "1"]))
+        self.assertEqual(tail["results"], [{"file": "long.txt", "text": "last"}])
+        search = self.results(self.cli(["files", "search", "notes", "--query", "secret"]))
+        self.assertEqual(search["non_utf8_files_skipped"], 1)
+        self.assertEqual(search["results"], [{"file": "long.txt", "line": 2, "text": "secret fixture"}])
+
+    def test_decline_and_target_change_do_not_read(self):
+        state = State(self.folder / "state")
+        self.addCleanup(state.db.close)
+        request = FileRequest(action="tail", path="notes/long.txt")
+        outputs = []
+        with patch("shell_agent.workspace_files.open_readonly", side_effect=AssertionError("Read before approval")):
+            self.assertEqual(workspace_files(state.start(self.folder), request, lambda _: False, lambda _: None,
+                                             lambda *_: self.fail("Unexpected output")), 1)
+
+            def replace(_):
+                file = self.notes / "long.txt"
+                file.unlink()
+                file.write_text("replacement", encoding="utf-8")
+                return True
+
+            self.assertEqual(workspace_files(state.start(self.folder), request, replace, outputs.append,
+                                             lambda *_: self.fail("Unexpected output")), 1)
+        self.assertTrue(any("changed after review" in message for message in outputs))
+
+    def test_workspace_escape_and_linked_files_stop_before_review(self):
+        outside = self.folder / "elsewhere.txt"
+        outside.write_bytes(b"outside")
+        os.link(outside, self.notes / "linked.txt")
+        for path in ("../elsewhere.txt", "notes/linked.txt", str(outside.resolve())):
+            with self.subTest(path=path):
+                result = self.cli(["files", "tail", path])
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("Read these workspace files?", result.stdout)
+                self.assertNotIn('{"results"', result.stdout)
+
+    def test_natural_language_uses_the_same_preview(self):
+        plan = {"operation": "files", "files": {"action": "largest", "path": "notes", "limit": 1}}
+        with deepseek_http_fixture(lambda _: plan) as (provider, requests):
+            result = self.cli(["task", "找出 notes 目录最大的文件"], **provider)
+        self.assertEqual(self.results(result)["results"][0]["name"], "long.txt")
+        self.assertEqual(result.stdout.count("Read these workspace files?"), 1)
+        self.assertEqual(len(requests), 1)

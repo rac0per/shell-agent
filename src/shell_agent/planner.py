@@ -8,6 +8,7 @@ from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .retrieval import planner_index, retrieve
+from .workspace_files import FileRequest
 
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
@@ -16,7 +17,7 @@ DEEPSEEK_MODEL = "deepseek-flash"
 
 class CompletionCriteria(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operations: list[Literal["git_version", "git_status", "listeners", "log_archive"]]
+    operations: list[Literal["git_version", "git_status", "listeners", "log_archive", "files"]]
     report: str | None
 
     @model_validator(mode="after")
@@ -28,7 +29,7 @@ class CompletionCriteria(BaseModel):
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["command", "git_version", "git_status", "listeners", "log_archive",
+    operation: Literal["command", "git_version", "git_status", "listeners", "log_archive", "files",
                        "clarify", "complete", "unsupported"]
     argv: list[str] | None = None
     requires_isolation: bool = False
@@ -45,6 +46,7 @@ class TaskPlan(BaseModel):
                     "Otherwise use null.",
     )
     criteria: CompletionCriteria | None = None
+    files: FileRequest | None = None
 
     @model_validator(mode="after")
     def validate_payload(self):
@@ -53,6 +55,8 @@ class TaskPlan(BaseModel):
                 raise ValueError("A command requires an executable and valid arguments.")
         elif self.argv is not None:
             raise ValueError("Only command proposals accept argv.")
+        if (self.operation == "files") != (self.files is not None):
+            raise ValueError("Only files proposals require a structured file request.")
         if self.operation == "log_archive":
             if not self.filename or self.hours is None:
                 raise ValueError("Log archiving requires a ZIP filename and a time window in hours.")
@@ -88,6 +92,9 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "Use log_archive for packaging regular .log files directly in the current directory "
         "by file modification time. "
         "Do not use log_archive for a different directory or for filtering individual log lines. "
+        "Use files for read-only workspace operations: list directory entries, find the largest files, "
+        "tail a UTF-8 text file, or search for a literal text fragment in UTF-8 files. "
+        "Supply the matching action and its arguments in files. Directory selection is not recursive. "
         "For other command requests, use operation command with argv containing the executable "
         "and each literal argument separately. Use command for Git status with options; git_status is only "
         "for plain git status. Only command accepts argv. For command, leave message and filename null. "
@@ -126,7 +133,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         if criteria is None:
             instruction += (
                 ' For the first executable proposal, include criteria when the request has multiple required results. '
-                ' A single listeners or log_archive step can be verified directly by the executor. '
+                ' A single listeners, log_archive, or files step can be verified directly by the executor. '
                 'Example: {"operations":["git_version","git_status"],"report":null}. '
                 'For other tasks, include verifiable criteria or clarify and ask for expected output. '
                 'Set report to the requested local JSON filename when applicable. '

@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-08 | Reviewed workspace file queries
+
+- `workspace_files.py` adds bounded nonrecursive listing, size ranking, UTF-8 tailing and literal search. `tasks.py` uses the shared approval and rechecks the selected targets before reading. `planner.py` and the provider-free `shell-agent files` entry both route to it. Desktop tasks use the same review.
+- Windows CLI and Qt fixtures verified approval, declines, changed targets and link/path scope. A live Chinese DeepSeek request ranked two fixture files and returned the approved largest file. General sandbox routing remains separate.
+- Windows regression passed 64 tests with two skips, and the desktop preview test passed after showing exact query arguments. Debian passed all four installed-package workspace file tests.
 ## 2026-12-08 | Product scope audit
 
 - The current Windows checkout passed 14 focused retrieval, archive, and multi-artifact tests. A separate scripted run phrased the same two outputs as “I need … plus …” and returned exit 0 after writing only the JSON. The completion gate recognized no requirements for that phrasing. Added the reproduction to the release checklist.

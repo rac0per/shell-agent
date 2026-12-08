@@ -6,7 +6,7 @@ import platform
 import sys
 
 from .state import State
-from .tasks import listeners, natural_task, prepare_isolation, report_filename_valid, run_command
+from .tasks import listeners, natural_task, prepare_isolation, report_filename_valid, run_command, workspace_files
 from .terminal import confirm, write
 
 
@@ -35,6 +35,12 @@ def main():
     task.add_argument("--model", help="Override the DeepSeek planning model")
     inspect = commands.add_parser("listeners", help="Inspect local TCP listeners")
     inspect.add_argument("--export", metavar="NAME.json")
+    files = commands.add_parser("files", help="Review a read-only workspace file operation")
+    files.add_argument("action", choices=("list", "largest", "tail", "search"))
+    files.add_argument("path", nargs="?", default=".", help="Relative workspace file or directory")
+    files.add_argument("--limit", type=int, default=20, help="Maximum entries, lines or matches")
+    files.add_argument("--pattern", help="Filename glob for directory selection")
+    files.add_argument("--query", help="Literal text fragment for search")
     sessions = commands.add_parser("session", help="Manage sessions and inspect run history")
     actions = sessions.add_subparsers(dest="action", required=True)
     for action in ("list", "history", "new", "use", "clear", "delete"):
@@ -80,6 +86,16 @@ def main():
               f"Platform {platform.system()}", flush=True)
         if args.mode == "listeners":
             return listeners(run, args.export, confirm, print)
+        if args.mode == "files":
+            from .workspace_files import FileRequest
+
+            try:
+                request = FileRequest(action=args.action, path=args.path, limit=args.limit,
+                                      pattern=args.pattern, query=args.query)
+            except ValueError as error:
+                run.transition("planning", "invalid", "invalid", "files", done=True)
+                raise error
+            return workspace_files(run, request, confirm, print, write)
         sandbox = None
         if args.require_isolation:
             sandbox = prepare_isolation(run, lambda message: print(message, file=sys.stderr))

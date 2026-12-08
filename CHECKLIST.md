@@ -84,6 +84,8 @@ Work through these milestones in order. The numbered sections below track detail
 
 ## 3. Policy, Approval, and Audit
 
+- [x] Route file listing, size ranking, text tailing and literal search through the common review on Windows and Linux. Verify exact workspace targets, decline, path scope, and review invalidation after a file changes.
+- [ ] Evaluate routing eligible general commands to an isolation preview in default mode. Verify missing-isolation behavior and preserve explicit host access.
 - [x] Replace whole-string blacklists and first-token allowlists with structured decisions based on operation, mode, target, and workspace. Return stable reasons for allowed, approval-required, denied, and unsupported actions.
 - [x] Bind a single-use approval to the run, step, and reviewed proposal revision. Consume it once before launch. Test a double click, a stale approval after editing, and approval from another session. Each case must launch at most one process, with stale and cross-session approvals launching zero.
 - [x] Build previews from the execution specification and supported inspection operations. A preview must never evaluate model-generated shell text or modify the target.

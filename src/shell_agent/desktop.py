@@ -90,6 +90,7 @@ def review_text(spec):
     fields = (
         ("Executable", "executable"), ("Arguments", "arguments"), ("Workspace", "cwd"),
         ("Workspace source", "workspace_source"), ("Permissions", "policy"), ("Mode", "mode"), ("Effects", "effects"),
+        ("Directory", "directory"), ("File query", "request"), ("Bytes per file", "bytes_per_file"),
         ("Output", "output"), ("Destination", "destination"), ("Targets", "targets"),
         ("Policy reason", "reason"),
     )

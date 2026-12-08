@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection with JSON export, and local log archives. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Windows and Linux offer opt-in command isolation.
+The default CLI policy supports reviewed Git checks, workspace file queries, local TCP listener inspection with JSON export, and local log archives. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Windows and Linux offer opt-in command isolation.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -50,6 +50,19 @@ sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 li
 - **Commands** lets you enter an executable and a JSON argument list. The initial fields show a Git status example. Direct commands work without a model key.
 
 The right panel shows task and step history, the exact pending review and live run output. Direct commands and tasks can opt in to current-account permissions. One command, task or chat request can be active at a time per window.
+
+## Reviewing workspace file queries
+
+Use the desktop **Tasks** tab or `shell-agent task` to describe a file query. Plain CLI file queries work without a provider key.
+
+```sh
+shell-agent files list .
+shell-agent files largest . --limit 10
+shell-agent files tail logs/service.log --limit 20
+shell-agent files search logs --pattern "*.log" --query "error"
+```
+
+Each query previews the directory, selected entries, requested operation and limits before reading file contents. List and largest queries use filesystem metadata. Directory selection is nonrecursive. Use workspace-relative paths. Text reads use UTF-8, and directory searches skip files that cannot be decoded in the scanned range. The output reports partial reads when it reaches its byte or result limits. A declined review or a changed selection stops the read.
 
 ## Running other programs
 

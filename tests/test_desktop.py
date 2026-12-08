@@ -131,6 +131,27 @@ class DesktopTests(unittest.TestCase):
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
+    def test_file_task_waits_for_workspace_read_approval(self):
+        from shell_agent.planner import TaskPlan
+        from shell_agent.workspace_files import FileRequest
+
+        ui = self.ui
+        (self.folder / "sample.txt").write_bytes(b"first\ndesktop fixture\n")
+        ui.tabs.setCurrentIndex(1)
+        ui.stepwise.setChecked(False)
+        ui.request.setPlainText("Show the last line of sample.txt.")
+        plan = TaskPlan(operation="files", files=FileRequest(action="tail", path="sample.txt", limit=1))
+        with patch("shell_agent.planner.plan_task", return_value=plan):
+            ui.task_button.click()
+            self.wait_review()
+            self.assertIn("sample.txt", ui.review_preview.toPlainText())
+            self.assertIn('"action": "tail"', ui.review_preview.toPlainText())
+            self.assertIn('"limit": 1', ui.review_preview.toPlainText())
+            self.assertNotIn("desktop fixture", ui.output.toPlainText())
+            ui.approve.click()
+            self.wait_done()
+        self.assertIn("desktop fixture", ui.output.toPlainText())
+
     def test_stepwise_success_and_decline_show_separate_reviews(self):
         ui = self.ui
         ui.tabs.setCurrentIndex(1)

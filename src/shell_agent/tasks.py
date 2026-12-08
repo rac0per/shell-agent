@@ -14,11 +14,12 @@ from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .sandbox import IsolationUnavailable, LinuxSandbox
+from .workspace_files import SEARCH_FILES, TEXT_BYTES, file_results, format_results, select_files, target_directory
 from .windows_sandbox import WindowsSandbox
 
 
 SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners with optional JSON export, "
-                   "and workspace log archives.")
+                   "workspace log archives, and read-only workspace file operations.")
 
 
 def review(run, operation, details, prompt, confirm, show):
@@ -190,6 +191,59 @@ def has_verified_report(observed, filename: str) -> bool:
     )
 
 
+def workspace_files(run, request, confirm, show, write, *, observed=None, cancelled=None):
+    operation = "files"
+    try:
+        directory, reviewed_directory, single_name = target_directory(run.workspace, request)
+        with pinned_workspace(directory, reviewed_directory) as pinned:
+            selection = select_files(pinned, request, single_name)
+    except (OSError, ValueError) as error:
+        run.transition("planning", "failed", "file_selection_failed", operation, done=True)
+        show(str(error))
+        return 2
+    details = {
+        "decision": "approval_required", "reason": "read_workspace_files", "mode": "builtin",
+        "policy": "restricted",
+        "cwd": str(run.workspace), "effects": "read workspace entries; no file writes or network access",
+        "output": "bounded JSON", "directory": str(directory),
+        "directory_id": [reviewed_directory.st_dev, reviewed_directory.st_ino],
+        "request": request.model_dump(exclude_none=True),
+        "targets": [str(directory / name) for name, _, _ in selection],
+        "source_ids": [info for _, _, info in selection],
+    }
+    if request.action in {"search", "tail"}:
+        details["bytes_per_file"] = TEXT_BYTES
+    if request.action == "search":
+        details["max_files"] = SEARCH_FILES
+    if not review(run, operation, details, "Read these workspace files? [y/N] ", confirm, show):
+        show("Cancelled.")
+        return 1
+    try:
+        if cancelled is not None and cancelled():
+            raise KeyboardInterrupt
+        with pinned_workspace(directory, reviewed_directory) as pinned:
+            if select_files(pinned, request, single_name) != selection:
+                raise ValueError("File selection changed after review. Request a new approval.")
+            rows, partial, skipped = file_results(pinned, request, selection, single_name=single_name)
+        if cancelled is not None and cancelled():
+            raise KeyboardInterrupt
+    except KeyboardInterrupt:
+        run.transition("running", "cancelled", "cancelled", operation, done=True, result=130)
+        show("Cancelled.")
+        return 130
+    except (OSError, ValueError) as error:
+        run.transition("running", "failed", "file_read_failed", operation, done=True)
+        show(str(error))
+        return 1
+    output = format_results(rows, partial, skipped)
+    run.transition("running", "completed", "workspace_files_read", operation, done=True, context=operation)
+    if observed is not None:
+        observed.append({"operation": operation, "verification": "workspace_files_read",
+                         "stdout": output[:4096], "output_truncated": len(output) > 4096 or partial})
+    write(output.encode(), b"")
+    return 0
+
+
 def archive_logs(run, filename, hours, confirm, show, *, observed=None, cancelled=None):
     operation = "log_archive"
     if not filename_valid(filename, ".zip"):
@@ -257,6 +311,8 @@ def missing_results(criteria, observed):
 
 
 def verified_reference_step(plan, results):
+    if plan.operation == "files":
+        return any(result.get("verification") == "workspace_files_read" for result in results)
     if plan.operation == "listeners":
         if plan.filename is not None:
             return has_verified_report(results, plan.filename)
@@ -315,7 +371,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
                               criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox)
-        reference_step = plan.operation in {"listeners", "log_archive"}
+        reference_step = plan.operation in {"listeners", "log_archive", "files"}
         if infer_criteria and index == 0:
             criteria = plan.criteria
             if criteria is not None and criteria.report is not None and not report_filename_valid(criteria.report):
@@ -411,6 +467,12 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             show("Writing a workspace archive is unavailable under the selected isolation profile.")
             return 2
         return archive_logs(run, plan.filename, plan.hours, confirm, show, observed=observed, cancelled=cancelled)
+    if plan.operation == "files":
+        if sandbox is not None:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("The built-in workspace file reader is unavailable under the selected OS isolation profile.")
+            return 2
+        return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox)

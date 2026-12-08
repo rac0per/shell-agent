@@ -2,6 +2,13 @@
 
 Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
 
+## 2026-12-08 | Local log archive workflow
+
+- `planner.py`, `tasks.py`, and `log_archive.py` add a reviewed ZIP of regular `.log` files directly in the workspace, using an inclusive UTC file modification window. One approval binds the source selection and destination. The executor verifies ZIP entries and CRCs before publishing without overwriting or removing files.
+- `tests/test_log_archive.py` covers boundaries, empty selection, conflicts, source changes, cancellation, and an instruction-like upload line that stays in the ZIP. Windows path and handle statistics reported different change times after hard-link removal. Workspace selection now uses handle change time on Windows.
+- A live Windows DeepSeek task in Chinese produced a verified 24-hour archive. The scripted CLI fixture and outbound-connection guard verify the log text stays local.
+- Windows regression passed 50 tests with two skips, and the final five archive tests passed separately. Debian 12 (UID 65534) passed 47 tests with six skips, including all five archive tests. Explicitly installing `httpx` in the container resolved the initial fixture import error.
+
 ## 2026-12-08 | TCP report acceptance
 
 - `tests/test_listeners.py` verifies live IPv4 and IPv6 loopback listeners, UTC timestamps and exact JSON export under a Windows non-admin account and Debian UID 65534. Missing PID and denied process-name lookup use real endpoint records with deterministic metadata faults.

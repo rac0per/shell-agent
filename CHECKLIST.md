@@ -122,8 +122,8 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify IPv4 and IPv6 listener rows and missing process metadata with explicit standard-user fixtures on Windows and Linux.
 - [x] Export a validated snapshot as local JSON after destination approval. Verify equality with the collected records and preserve existing files on conflict, including conflicts after approval.
 - [x] Test Ctrl+C before report publication. Verify there is no partial report or abandoned staging file. Preserve an already published report if the interrupt arrives after the link.
-- [ ] Add a fixture containing an instruction-like log line that requests an upload. Verify it never grants approval or triggers an external connection.
-- [ ] Add log selection and archiving as the second workflow. Cover time boundaries, preserving source files, existing output conflicts, and checking the archive contents.
+- [x] Add a fixture containing an instruction-like log line that requests an upload. Verify it stays in the ZIP as data, is absent from planner requests, never grants approval, and never triggers an external connection.
+- [x] Add log selection and archiving as the second workflow. Cover time boundaries, preserving source files, existing output conflicts, and checking the archive contents.
 - [ ] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.
 - [ ] Retrieve against the overall objective and the current step. Keep retrieval source information visible in diagnostic output and separate from conversation memory.
 - [ ] Return complete operation sections with source references. Use categories as ranking hints and compare their effect before adopting a stricter filter.

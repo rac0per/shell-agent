@@ -1,18 +1,23 @@
 """Run local tasks with a caller-supplied review and output interface."""
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import subprocess
+from time import time_ns
+from zipfile import BadZipFile
 
 import psutil
 
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
+from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .windows_sandbox import WindowsSandbox
 
 
-SUPPORTED_TASKS = "Executable tasks: Git version, Git status, and local TCP listeners with optional JSON export."
+SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners with optional JSON export, "
+                   "and workspace log archives.")
 
 
 def review(run, operation, details, prompt, confirm, show):
@@ -97,11 +102,15 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     return {"cancelled": 130, "timed_out": 124}.get(event, status)
 
 
-def report_filename_valid(filename):
-    return (Path(filename).name == filename and Path(filename).suffix.lower() == ".json"
+def filename_valid(filename, extension):
+    return (Path(filename).name == filename and Path(filename).suffix.lower() == extension
             and not (os.name == "nt" and (os.path.isreserved(filename) if hasattr(os.path, "isreserved")
                                          else Path(filename).is_reserved()))
             and not any(c in filename for c in "/\\:\x00"))
+
+
+def report_filename_valid(filename):
+    return filename_valid(filename, ".json")
 
 
 def listeners(run, filename, confirm, show, *, observed=None):
@@ -178,6 +187,64 @@ def has_verified_report(observed, filename: str) -> bool:
         and result.get("verification") == "report_read_back_and_published"
         for result in observed
     )
+
+
+def archive_logs(run, filename, hours, confirm, show, *, observed=None, cancelled=None):
+    operation = "log_archive"
+    if not filename_valid(filename, ".zip"):
+        run.transition("planning", "invalid", "invalid", operation, done=True)
+        show("Choose a new .zip filename in the current directory.")
+        return 2
+    destination = run.workspace / filename
+    if os.path.lexists(destination):
+        run.transition("planning", "denied", "denied", operation, done=True, details={"reason": "target_exists"})
+        show("Destination already exists. Choose a new filename.")
+        return 1
+    end_ns = time_ns()
+    start_ns = end_ns - hours * 3600 * 10**9
+    try:
+        directory = run.workspace.stat()
+        with pinned_workspace(run.workspace, directory) as pinned:
+            sources = select_logs(pinned, start_ns, end_ns)
+    except (OSError, ValueError) as error:
+        run.transition("planning", "failed", "selection_failed", operation, done=True)
+        show(str(error))
+        return 1
+    window = [datetime.fromtimestamp(value / 10**9, timezone.utc).isoformat() for value in (start_ns, end_ns)]
+    show(f"Log modification time (UTC, inclusive): {window[0]} to {window[1]}")
+    if not sources:
+        run.transition("planning", "stopped", "no_matching_logs", operation, done=True, result=1)
+        show("No matching .log files. No archive created.")
+        return 1
+    details = {"decision": "approval_required", "reason": "new_workspace_archive", "mode": "builtin",
+               "cwd": str(run.workspace), "effects": "create one ZIP and keep all source files",
+               "destination": str(destination), "targets": [str(destination)],
+               "directory_id": [directory.st_dev, directory.st_ino],
+               "mtime_ns": [start_ns, end_ns], "sources": sources}
+    if not review(run, operation, details, "Archive these files? [y/N] ", confirm, show):
+        show("Cancelled.")
+        return 1
+    try:
+        with pinned_workspace(run.workspace, directory) as pinned:
+            publish_archive(pinned, filename, sources, start_ns, end_ns, cancelled)
+    except ArchiveCancelled:
+        run.transition("running", "cancelled", "cancelled", operation, done=True, result=130)
+        show("Archive cancelled before publication.")
+        return 130
+    except FileExistsError:
+        run.transition("running", "failed", "target_conflict", operation, done=True)
+        show("Destination appeared after review. Choose a new filename and review again.")
+        return 1
+    except (OSError, ValueError, BadZipFile) as error:
+        run.transition("running", "failed", "archive_failed", operation, done=True)
+        show(str(error))
+        return 1
+    run.transition("running", "completed", "archived", operation, done=True, context=operation)
+    if observed is not None:
+        observed.append({"operation": operation, "artifact": filename, "file_count": len(sources),
+                         "verification": "archive_read_back_and_published"})
+    show(f"Archived {len(sources)} log file(s) in {json.dumps(filename)}.")
+    return 0
 
 
 def missing_results(criteria, observed):
@@ -304,6 +371,12 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             show("Host listener inspection is unavailable in the network-isolated workspace.")
             return 2
         return listeners(run, plan.filename, confirm, show, observed=observed)
+    if plan.operation == "log_archive":
+        if sandbox is not None:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("Writing a workspace archive is unavailable under the selected isolation profile.")
+            return 2
+        return archive_logs(run, plan.filename, plan.hours, confirm, show, observed=observed, cancelled=cancelled)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox)

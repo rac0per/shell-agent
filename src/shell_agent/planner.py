@@ -2,10 +2,10 @@
 
 import json
 import os
-from typing import Literal
+from typing import Annotated, Literal
 
 from openai import OpenAI
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
@@ -14,7 +14,7 @@ DEEPSEEK_MODEL = "deepseek-flash"
 
 class CompletionCriteria(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operations: list[Literal["git_version", "git_status", "listeners"]]
+    operations: list[Literal["git_version", "git_status", "listeners", "log_archive"]]
     report: str | None
 
     @model_validator(mode="after")
@@ -26,10 +26,12 @@ class CompletionCriteria(BaseModel):
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["command", "git_version", "git_status", "listeners", "clarify", "complete", "unsupported"]
+    operation: Literal["command", "git_version", "git_status", "listeners", "log_archive",
+                       "clarify", "complete", "unsupported"]
     argv: list[str] | None = None
     requires_isolation: bool = False
     filename: str | None = None
+    hours: Annotated[int, Field(strict=True, gt=0, le=87600)] | None = None
     message: str | None = None
     criteria: CompletionCriteria | None = None
 
@@ -40,8 +42,11 @@ class TaskPlan(BaseModel):
                 raise ValueError("A command requires an executable and valid arguments.")
         elif self.argv is not None:
             raise ValueError("Only command proposals accept argv.")
-        if self.filename is not None and self.operation != "listeners":
-            raise ValueError("Only listener proposals accept a filename.")
+        if self.operation == "log_archive":
+            if not self.filename or self.hours is None:
+                raise ValueError("Log archiving requires a ZIP filename and a time window in hours.")
+        elif self.hours is not None or (self.filename is not None and self.operation != "listeners"):
+            raise ValueError("Unexpected filename or time window.")
         if self.operation in {"clarify", "complete"}:
             if not self.message or not self.message.strip():
                 raise ValueError("Clarification and completion require a message.")
@@ -65,6 +70,10 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "and visible process names. For listeners, set filename only when the user explicitly "
         "names a JSON file in the current directory. Otherwise use null. If required details "
         "are missing for a supported request, use clarify and ask one question in message. "
+        "Use log_archive for packaging regular .log files directly in the current directory "
+        "by file modification time. Set hours to the requested positive whole number of hours "
+        "(up to 87600) and filename to a new ZIP basename. If no filename was given, use logs.zip. "
+        "Do not use log_archive for a different directory or for filtering individual log lines. "
         "For other command requests, use operation command with argv containing the executable "
         "and each literal argument separately. Use command for Git status with options; git_status is only "
         "for plain git status. Only command accepts argv. For command, leave message and filename null. "
@@ -101,7 +110,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
             instruction += (
                 ' For the first executable proposal, include criteria covering the full request. '
                 'Example: {"operations":["git_version","git_status"],"report":null}. '
-                'Allowed operations are git_version, git_status, and listeners. '
+                'Allowed operations are git_version, git_status, listeners, and log_archive. '
                 'If these criteria cannot verify a command task, clarify and ask for expected output. '
                 'Set report to the requested local JSON filename when applicable. '
                 'If the requested result or filename is ambiguous, ask for clarification.'
@@ -131,7 +140,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     if first_proposal:
         example["criteria"] = {"operations": ["git_version"], "report": None}
     messages[0]["content"] += (
-        " Return a JSON object with fields operation, filename, message, criteria and optional argv. "
+        " Return a JSON object with fields operation, filename, message, criteria and optional argv and hours. "
         'Command example: {"operation":"command","argv":["git","status","--short"],"filename":null}. '
         "The criteria field must be a JSON object or null. "
         f"Executable example: {json.dumps(example)}. "

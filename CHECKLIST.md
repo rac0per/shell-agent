@@ -136,7 +136,8 @@ Work through these milestones in order. The numbered sections below track detail
 
 - [x] Document CLI and desktop installation and startup on Windows and Linux in the README.
 - [x] Verify the desktop wheel in a fresh Windows Python environment and a clean Linux environment. Cover conversation, task review, denial and cancellation.
-- [x] Cover the two-workflow case where an inferred criterion names only the first requested artifact and the run reports success early. Verify that a multi-artifact task only reports success after all required artifacts are present.
+- [x] Verify the covered TCP and log archive request forms wait for both current-run artifacts even when the planner initially names only one.
+- [ ] Close the remaining multi-artifact completion gap for natural paraphrases. Reproduce with `I need a TCP listener report at ports.json plus a log archive at logs.zip for the past 24 hours.` and a first-step criterion naming only the report. Require confirmation or independent verification of both outputs before success.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.

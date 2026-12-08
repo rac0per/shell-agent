@@ -2,6 +2,10 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-08 | Product scope audit
+
+- The current Windows checkout passed 14 focused retrieval, archive, and multi-artifact tests. A separate scripted run phrased the same two outputs as “I need … plus …” and returned exit 0 after writing only the JSON. The completion gate recognized no requirements for that phrasing. Added the reproduction to the release checklist.
+
 ## 2026-12-08 | Multi-artifact completion gate
 
 - `artifacts.py` recognizes affirmative output requests for built-in reports and archives. `tasks.py` retains the resulting requirements independently of planner criteria and checks current-run publication evidence and file presence before success. `planner.py` receives the requirements at each step.

@@ -120,6 +120,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Create desktop sessions without a title prompt and use DeepSeek to name the originating session from its first chat message.
 - [x] Keep desktop input and permission drafts per session. Label each run with its type and operation, and verify that changing draft sessions leaves the originating approval in place.
 - [x] Decode UTF-16 command output in the desktop and stepwise results. Verify Chinese WSL help and separately encoded stdout and stderr.
+- [x] Accept a plain command line in the desktop. Verify that quoted paths, spaces, empty arguments and explicit shell scripts reach exact-argument review.
 - [x] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 
 ## 6. Reference Workflows and RAG

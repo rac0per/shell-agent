@@ -1,0 +1,35 @@
+import unittest
+
+from shell_agent.command_input import parse_command_line
+
+
+class CommandInputTests(unittest.TestCase):
+    def test_normal_command_and_literal_arguments(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.assertEqual(parse_command_line("git status --short", windows=windows),
+                                 ["git", "status", "--short"])
+                self.assertEqual(parse_command_line('tool "two words" "" "中文" "|" "$name"', windows=windows),
+                                 ["tool", "two words", "", "中文", "|", "$name"])
+
+    def test_windows_paths_and_explicit_powershell_script(self):
+        command = r'"C:\Program Files\Tool\tool.exe" "C:\Users\Felix\My Notes\" C:\Temp\note.txt'
+        self.assertEqual(parse_command_line(command, windows=True),
+                         [r"C:\Program Files\Tool\tool.exe", "C:\\Users\\Felix\\My Notes\\",
+                          r"C:\Temp\note.txt"])
+        script = "powershell -NoProfile -Command 'Get-ChildItem | Select-Object Name'"
+        self.assertEqual(parse_command_line(script, windows=True),
+                         ["powershell", "-NoProfile", "-Command", "Get-ChildItem | Select-Object Name"])
+        self.assertEqual(parse_command_line("tool 'Felix''s file' \"quoted `\"word`\"\"", windows=True),
+                         ["tool", "Felix's file", 'quoted "word"'])
+
+    def test_linux_escapes_and_explicit_bash_script(self):
+        self.assertEqual(parse_command_line(r'cat two\ words.txt "path\part"', windows=False),
+                         ["cat", "two words.txt", r"path\part"])
+        self.assertEqual(parse_command_line("bash -c 'printf x | cat'", windows=False),
+                         ["bash", "-c", "printf x | cat"])
+
+    def test_bad_syntax_stops_before_review(self):
+        for line in ("", "tool 'unclosed", "git status | cat", "tool > output", "tool\x00arg"):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                parse_command_line(line)

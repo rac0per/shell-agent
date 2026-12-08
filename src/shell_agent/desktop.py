@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .command_input import parse_command_line
 from .output import decode_output
 from .state import State
 from .tasks import natural_task, prepare_isolation, report_filename_valid, run_command
@@ -112,7 +113,7 @@ class ChatDraft:
 DRAFT_DEFAULTS = {
     "question": "", "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
     "task_host": False, "task_isolation": False,
-    "program": "git", "arguments": '["status", "--short"]', "host": False, "isolation": False,
+    "command_line": "git status --short", "host": False, "isolation": False,
 }
 RUN_OPERATIONS = {
     "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
@@ -266,18 +267,21 @@ class Desktop(QMainWindow):
         layout = page(self.tabs, "Commands")
         layout.addWidget(label("Review a command", "heading"))
         fields = QFormLayout()
-        self.program = QLineEdit(DRAFT_DEFAULTS["program"])
-        self.arguments = QLineEdit(DRAFT_DEFAULTS["arguments"])
-        fields.addRow("Executable", self.program)
-        fields.addRow("Arguments (JSON list)", self.arguments)
+        self.command_line = QLineEdit(DRAFT_DEFAULTS["command_line"])
+        self.command_line.setPlaceholderText("git status --short")
+        self.command_line.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.command_line.returnPressed.connect(self.submit_command)
+        fields.addRow("Command", self.command_line)
         layout.addLayout(fields)
+        shell = "PowerShell" if os.name == "nt" else "Bash"
+        layout.addWidget(label(f"Quote paths with spaces. For pipes or redirects, use {shell} explicitly.", "muted"))
         self.host = QCheckBox("Use current account permissions")
         self.isolation = QCheckBox("Require OS isolation")
         self.isolation.toggled.connect(lambda checked: checked and self.host.setChecked(False))
         self.host.toggled.connect(lambda checked: checked and self.isolation.setChecked(False))
         layout.addWidget(self.host)
         layout.addWidget(self.isolation)
-        for signal in (self.program.textChanged, self.arguments.textChanged, self.host.toggled, self.isolation.toggled):
+        for signal in (self.command_line.textChanged, self.host.toggled, self.isolation.toggled):
             signal.connect(self.edited)
         layout.addStretch()
         self.submit_button = button("Review command", self.submit_command, primary=True)
@@ -400,16 +404,12 @@ class Desktop(QMainWindow):
     def submit_command(self):
         if self.worker is not None:
             return
-        command = self.program.text().strip()
         try:
-            arguments = json.loads(self.arguments.text())
-            if (not command or "\x00" in command or not isinstance(arguments, list)
-                    or any(not isinstance(arg, str) or "\x00" in arg for arg in arguments)):
-                raise ValueError
-        except ValueError:
-            self.statusBar().showMessage("Enter an executable and a JSON list of argument strings.")
+            argv = parse_command_line(self.command_line.text())
+        except ValueError as error:
+            self.statusBar().showMessage(str(error))
             return
-        self.start_command([command, *arguments], host=self.host.isChecked(), kind="direct",
+        self.start_command(argv, host=self.host.isChecked(), kind="direct",
                            require_isolation=self.isolation.isChecked())
 
     def start_command(self, argv, *, host, kind, require_isolation=False):

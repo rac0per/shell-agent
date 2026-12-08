@@ -1,0 +1,57 @@
+"""Split a desktop command line into literal arguments without a shell."""
+
+import os
+
+
+def parse_command_line(text: str, *, windows: bool = os.name == "nt") -> list[str]:
+    if any(char in text for char in "\x00\r\n"):
+        raise ValueError("Enter a single command line.")
+
+    arguments = []
+    token = []
+    started = False
+    quote = None
+    escape = "`" if windows else "\\"
+    index = 0
+    while index < len(text):
+        char = text[index]
+        index += 1
+        if char == escape and quote != "'":
+            if index == len(text):
+                raise ValueError("Finish the escape at the end of the command.")
+            following = text[index]
+            if windows or quote is None or following in {'"', "\\", "$", "`"}:
+                token.append(following)
+                index += 1
+            else:
+                token.append(char)
+            started = True
+        elif quote is not None:
+            if char != quote:
+                token.append(char)
+            elif windows and text[index:index + 1] == quote:
+                token.append(quote)
+                index += 1
+            else:
+                quote = None
+        elif char in {"'", '"'}:
+            quote = char
+            started = True
+        elif char.isspace():
+            if started:
+                arguments.append("".join(token))
+                token.clear()
+                started = False
+        elif char in "|&;<>":
+            raise ValueError("Quote literal operators or pass your script as an argument to PowerShell or Bash.")
+        else:
+            token.append(char)
+            started = True
+
+    if quote is not None:
+        raise ValueError("Close the quoted argument before review.")
+    if started:
+        arguments.append("".join(token))
+    if not arguments or not arguments[0]:
+        raise ValueError("Enter an executable and any arguments.")
+    return arguments

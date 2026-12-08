@@ -48,7 +48,7 @@ sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 li
 
 - **Chat** shows your message in the conversation immediately and streams the DeepSeek reply below it. It shares the recent session history and default reference retrieval with `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. Once a reply and its command preview are validated, **Review latest command** sends the preview to local review. Supported Git commands require approval before launch.
 - **Tasks** accepts a natural-language request. Enable stepwise planning to see individual steps and approve each one. Enter expected output or an expected report filename when the run needs a specific result.
-- **Commands** lets you enter an executable and a JSON argument list. The initial fields show a Git status example. Direct commands work without a model key.
+- **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
 
 The right panel shows the selected run's type, operation and status, along with its pending review or available output. A task's live output is shown on its parent run. Chat, task and command drafts, including permission selections, stay with their session while the window is open. Direct commands and tasks can opt in to current-account permissions. One command, task or chat request can be active at a time per window.
 

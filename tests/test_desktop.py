@@ -2,6 +2,7 @@ from contextlib import ExitStack, nullcontext
 import json
 import os
 from pathlib import Path
+import shlex
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -74,8 +75,7 @@ class DesktopTests(unittest.TestCase):
         script = (f"import sys; sys.stdout.buffer.write(bytes.fromhex('{stdout.hex()}'));"
                   f"sys.stderr.buffer.write(bytes.fromhex('{stderr.hex()}')); sys.exit(7)")
         ui.tabs.setCurrentIndex(2)
-        ui.program.setText(sys.executable)
-        ui.arguments.setText(json.dumps(["-c", script]))
+        ui.command_line.setText(shlex.join([sys.executable, "-c", script]))
         ui.host.setChecked(True)
         ui.submit_button.click()
         self.wait_review()
@@ -92,8 +92,7 @@ class DesktopTests(unittest.TestCase):
         ui.request.setPlainText("Make both artifacts.")
         ui.task_host.setChecked(True)
         ui.expected_report.setText("ports.json")
-        ui.program.setText("git")
-        ui.arguments.setText('["--version"]')
+        ui.command_line.setText("git --version")
         ui.submit_button.click()
         self.wait_review()
 
@@ -101,13 +100,13 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(ui.request.toPlainText(), "")
         self.assertFalse(ui.task_host.isChecked())
         self.assertEqual(ui.expected_report.text(), "")
-        self.assertEqual(ui.arguments.text(), '["status", "--short"]')
+        self.assertEqual(ui.command_line.text(), "git status --short")
         self.assertEqual(ui.review_context.text(), "")
         self.assertFalse(ui.review_context.isVisible())
         ui.request.setPlainText("Second session draft")
         ui.task_isolation.setChecked(True)
         ui.stepwise.setChecked(False)
-        ui.program.setText("other-command")
+        ui.command_line.setText("other-command")
         self.assertFalse(ui.cancelled.is_set())
 
         ui.session_list.setCurrentRow(0)
@@ -116,7 +115,7 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(ui.task_isolation.isChecked())
         self.assertTrue(ui.stepwise.isChecked())
         self.assertEqual(ui.expected_report.text(), "ports.json")
-        self.assertEqual(ui.arguments.text(), '["--version"]')
+        self.assertEqual(ui.command_line.text(), "git --version")
         self.assertTrue(ui.approve.isEnabled())
         ui.approve.click()
         self.wait_done()
@@ -130,7 +129,7 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(ui.task_isolation.isChecked())
         self.assertFalse(ui.task_host.isChecked())
         self.assertFalse(ui.stepwise.isChecked())
-        self.assertEqual(ui.program.text(), "other-command")
+        self.assertEqual(ui.command_line.text(), "other-command")
         self.assertNotIn("Second session draft", "\n".join(self.state.db.iterdump()))
 
         legacy = self.state.start(self.folder, session_id=self.other)
@@ -141,13 +140,12 @@ class DesktopTests(unittest.TestCase):
 
     def test_edit_and_running_cancellation_across_sessions(self):
         ui = self.ui
-        ui.program.setText(sys.executable)
         ui.host.setChecked(True)
-        ui.arguments.setText(json.dumps(["-c", "from pathlib import Path; Path('unexpected').touch()"]))
+        ui.command_line.setText(shlex.join([sys.executable, "-c", "from pathlib import Path; Path('unexpected').touch()"]))
         ui.submit_button.click()
         self.wait_review()
         self.assertIn("unexpected", ui.review_preview.toPlainText())
-        ui.arguments.setText(json.dumps(["--version"]))
+        ui.command_line.setText(shlex.join([sys.executable, "--version"]))
         self.wait_done()
         self.assertFalse((self.folder / "unexpected").exists())
         self.assertEqual(self.state.history(self.original)[0]["phase"], "cancelled")

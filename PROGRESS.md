@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Desktop command entry
+
+- `desktop.py` replaces the executable and JSON fields with a single command line. `command_input.py` preserves quoted arguments and Windows path separators, and requires an explicit shell for pipe or redirection syntax.
+- A real `git status --short` run reached exact-argument review and completed in the Windows desktop. All 13 Windows desktop and parser tests passed. Debian passed all four parser tests.
+
 ## 2026-12-09 | Native command output decoding
 
 - `output.py` decodes UTF-8 and UTF-16, including BOM-less WSL help. `desktop.py` decodes stdout and stderr separately. `tasks.py` uses the same decoder for bounded step evidence. The CLI retains raw output bytes.

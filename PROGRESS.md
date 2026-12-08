@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Refresh active desktop run phases
+
+- `desktop.py` checks persisted phases during quiet periods, and `state.py` exposes a lightweight phase query for the active task and its steps. The review panel keeps the selected row and reflects running or cancelling without waiting for process output.
+- The reported run's audit showed approval and a successful command exit, followed by failed task verification. The isolated command inspected the guest temporary directory, while the task required host file evidence. The scope mismatch is tracked in `CHECKLIST.md`.
+- All 26 Windows desktop, state, and chat-preview tests passed, including a command held in execution with no output.
+
 ## 2026-12-09 | Surface pending step approvals
 
 - `desktop.py` shows **Awaiting Approval** on the parent task and offers **Review pending step** from its overview. The decision controls only become available on the matching step. The overview omits the pending step's raw proposal while it is awaiting review.

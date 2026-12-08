@@ -106,6 +106,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Use DeepSeek with schema validation for natural-language planning. Keep the provider and credentials out of execution policy.
 - [x] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [x] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
+- [ ] Detect when a proposed isolated command only inspects guest data for a task that needs host data. Verify that the planner requests clarification before approval and that a generic command cannot satisfy built-in file evidence.
 
 ## 5. CLI and Desktop App
 
@@ -131,6 +132,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Let users remove a finished run and its steps from desktop history. Verify that active runs are protected, removal persists, and audit history remains available.
 - [x] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 - [x] Show when a desktop task is waiting for step approval and let users jump directly from the task overview to the pending step.
+- [x] Refresh an approved step and its parent while the command is still running without output. Verify that the selected step stays selected and approval controls stay disabled.
 
 ## 6. Reference Workflows and RAG
 

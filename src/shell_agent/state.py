@@ -208,6 +208,11 @@ class State:
         if removed.rowcount != 1:
             raise ValueError("Select a finished run in this session.")
 
+    def run_phases(self, task_id):
+        return dict(self.db.execute("""SELECT r.id,r.phase FROM runs r
+            LEFT JOIN step_numbers n ON n.run_id=r.id WHERE r.id=? OR n.task_id=?""",
+            (task_id, task_id)))
+
     def history(self, sid, *, include_removed=True):
         rows = self.db.execute("""SELECT r.id,workspace,phase,pending,r.live,
             COALESCE(n.task_id,r.id) AS task_id,COALESCE(n.step,1) AS step,k.kind

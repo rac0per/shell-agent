@@ -10,6 +10,7 @@ import platform
 from queue import Empty, Queue
 import sys
 from threading import Event, Thread
+from time import monotonic
 
 from PySide6.QtCore import QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor, QTextOption
@@ -187,6 +188,8 @@ class Desktop(QMainWindow):
         self.job_kind = None
         self.job_session = None
         self.run_id = None
+        self.active_run_phases = {}
+        self.next_phase_check = 0.0
         self.pending = None
         self.pending_review_item = None
         self.live = {}
@@ -708,13 +711,20 @@ class Desktop(QMainWindow):
             self.refresh(chat=changed_chat)
         elif changed_chat:
             self.render_chat()
+        elif self.worker is not None and self.run_id is not None and self.job_session == self.session:
+            now = monotonic()
+            if now >= self.next_phase_check:
+                self.next_phase_check = now + 0.25
+                if self.state.run_phases(self.run_id) != self.active_run_phases:
+                    self.refresh(chat=False, keep_selection=True)
 
-    def refresh(self, *, chat=True):
+    def refresh(self, *, chat=True, keep_selection=False):
         selected = self.timeline.currentItem()
         selected_id = selected.data(0, Qt.ItemDataRole.UserRole) if selected else None
         self.timeline.blockSignals(True)
         self.timeline.clear()
         history = self.state.history(self.session, include_removed=False)
+        self.active_run_phases = {run["id"]: run["phase"] for run in history if run["task_id"] == self.run_id}
         questions = self.state.chat_run_questions(self.session)
         labels = {run["id"]: run_operations(run) for run in history}
         step_labels = {}
@@ -724,7 +734,13 @@ class Desktop(QMainWindow):
                 step_labels.setdefault(run["task_id"], []).extend(labels[run["id"]])
             if run["task_id"] == self.run_id and run["phase"] == "approval":
                 approval_id = run["id"]
-        waiting_for_step = self.pending is not None and approval_id is not None and approval_id != self.run_id
+        active_step_status = next(
+            (phase.title() for run_id, phase in self.active_run_phases.items()
+             if run_id != self.run_id and phase in {"running", "cancelling"}),
+            None,
+        )
+        if self.pending is not None and approval_id is not None and approval_id != self.run_id:
+            active_step_status = "Awaiting Approval"
         items = {}
         for run in reversed(history):
             if run["id"] != run["task_id"]:
@@ -744,8 +760,8 @@ class Desktop(QMainWindow):
             if len(summary) > 100:
                 summary = summary[:99].rstrip() + "…"
             title += " · " + summary
-            status = ("Awaiting Approval" if waiting_for_step and run["id"] == self.run_id
-                      else run["phase"].replace("_", " ").title())
+            status = (active_step_status if active_step_status and run["id"] == self.run_id
+                      and run["phase"] == "planning" else run["phase"].replace("_", " ").title())
             item = QTreeWidgetItem([title, status])
             item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
@@ -759,7 +775,9 @@ class Desktop(QMainWindow):
             else:
                 self.timeline.addTopLevelItem(item)
         self.pending_review_item = items.get(approval_id) if self.pending is not None else None
-        preferred = self.run_id if self.worker and self.job_session == self.session else selected_id
+        preferred = selected_id
+        if not keep_selection and self.worker and self.job_session == self.session:
+            preferred = self.run_id
         if self.pending_review_item is not None:
             preferred = approval_id
         if items:

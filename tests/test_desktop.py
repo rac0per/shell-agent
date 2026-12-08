@@ -485,6 +485,41 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("desktop fixture", ui.output.toPlainText())
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Task · Query workspace files")
 
+    def test_stepwise_status_updates_while_an_approved_command_has_no_output(self):
+        from shell_agent.execution import ProcessResult
+        from shell_agent.planner import TaskPlan
+
+        ui = self.ui
+        ui.request.setPlainText("Check the Git version.")
+        ui.expected_output.setText("git version")
+        started = Event()
+        release = Event()
+
+        def execute(*_args, **_kwargs):
+            started.set()
+            release.wait(timeout=10)
+            return ProcessResult(0, b"git version fixture", b"", 0.0, False), "exited"
+
+        plans = [TaskPlan(operation="git_version"), TaskPlan(operation="complete", message="Git reported its version.")]
+        with patch("shell_agent.planner.plan_task", side_effect=plans), patch(
+            "shell_agent.tasks.execute", side_effect=execute
+        ):
+            try:
+                ui.task_button.click()
+                self.wait_review()
+                ui.approve.click()
+                ui.timeline.setCurrentItem(ui.timeline.topLevelItem(0).child(0))
+                self.until(started.is_set)
+                self.until(lambda: ui.timeline.currentItem().text(1) == "Running")
+                self.assertTrue(ui.timeline.currentItem().text(0).startswith("Step 1"))
+                self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Running")
+                self.assertFalse(ui.approve.isEnabled())
+                self.assertNotIn("git version fixture", ui.output.toPlainText())
+            finally:
+                release.set()
+            self.wait_done()
+        self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Completed")
+
     def test_stepwise_success_and_decline_show_separate_reviews(self):
         ui = self.ui
         ui.tabs.setCurrentIndex(1)

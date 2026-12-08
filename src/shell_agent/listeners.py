@@ -12,6 +12,10 @@ from tempfile import NamedTemporaryFile
 import psutil
 
 
+class ReportInterrupted(Exception):
+    """The export was interrupted before the report became visible."""
+
+
 def snapshot() -> dict:
     observed = datetime.now(timezone.utc).isoformat()
     partial = sys.platform.startswith("linux") and os.geteuid() != 0
@@ -74,5 +78,12 @@ def export_report(report: dict, destination: Path) -> None:
         if json.loads(staged.read_text(encoding="utf-8")) != report:
             raise ValueError("Staged report failed verification.")
         os.link(staged, destination)
+    except KeyboardInterrupt as error:
+        try:
+            published = destination.samefile(staged)
+        except FileNotFoundError:
+            published = False
+        if not published:
+            raise ReportInterrupted from error
     finally:
         staged.unlink(missing_ok=True)

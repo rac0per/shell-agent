@@ -7,7 +7,7 @@ import subprocess
 import psutil
 
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
-from .listeners import export_report, pinned_workspace, snapshot
+from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .windows_sandbox import WindowsSandbox
 
@@ -151,6 +151,10 @@ def listeners(run, filename, confirm, show, *, observed=None):
     try:
         with pinned_workspace(run.workspace, directory) as pinned:
             export_report(report, pinned / filename)
+    except ReportInterrupted:
+        run.transition("running", "cancelled", "cancelled", "export", done=True, result=130)
+        show("Export cancelled before publication.")
+        return 130
     except FileExistsError:
         run.transition("running", "failed", "target_conflict", "export", done=True)
         show("Destination appeared after review. Choose a new filename and review again.")

@@ -119,9 +119,9 @@ Work through these milestones in order. The numbered sections below track detail
 ## 6. Reference Workflows and RAG
 
 - [x] Implement TCP snapshots with UTC observation time, address family, local address, port, and available process metadata. Distinguish an empty snapshot from collection failure.
-- [ ] Verify IPv4 and IPv6 listener rows and missing process metadata with explicit standard-user fixtures on Windows and Linux.
+- [x] Verify IPv4 and IPv6 listener rows and missing process metadata with explicit standard-user fixtures on Windows and Linux.
 - [x] Export a validated snapshot as local JSON after destination approval. Verify equality with the collected records and preserve existing files on conflict, including conflicts after approval.
-- [ ] Test interruption before report publication and check for partial or abandoned files.
+- [x] Test Ctrl+C before report publication. Verify there is no partial report or abandoned staging file. Preserve an already published report if the interrupt arrives after the link.
 - [ ] Add a fixture containing an instruction-like log line that requests an upload. Verify it never grants approval or triggers an external connection.
 - [ ] Add log selection and archiving as the second workflow. Cover time boundaries, preserving source files, existing output conflicts, and checking the archive contents.
 - [ ] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.

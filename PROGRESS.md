@@ -2,6 +2,12 @@
 
 Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
 
+## 2026-12-08 | TCP report acceptance
+
+- `tests/test_listeners.py` verifies live IPv4 and IPv6 loopback listeners, UTC timestamps and exact JSON export under a Windows non-admin account and Debian UID 65534. Missing PID and denied process-name lookup use real endpoint records with deterministic metadata faults.
+- `listeners.py` and `tasks.py` record a pre-publication Ctrl+C as a cancelled export with exit 130. The staged file is removed and the target stays absent. A separate fixture interrupts immediately after the hard link and verifies that the complete published report remains. These tests cover handled interrupts. Forced process termination can leave a staging file.
+- All six listener tests passed on both platforms. Full regression passed 46 tests on Windows and 42 on Debian. The remaining cases were skipped for platform or optional dependencies.
+
 ## 2026-12-08 | Windows sandbox CI fixture
 
 - GitHub Actions CLI #7 failed in the hard-link snapshot fixture. A Windows 8.3 path reproduced the rejection locally even though the directory handles had the same identity. The fixture now resolves its workspace like `State.start` does. The production directory identity check remains intact.

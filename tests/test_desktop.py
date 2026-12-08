@@ -93,6 +93,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_switching_sessions_restores_each_draft_without_cancelling_approval(self):
         ui = self.ui
+        self.assertEqual(ui.command_line.text(), "")
         ui.request.setPlainText("Make both artifacts.")
         ui.task_host.setChecked(True)
         ui.expected_report.setText("ports.json")
@@ -104,7 +105,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(ui.request.toPlainText(), "")
         self.assertFalse(ui.task_host.isChecked())
         self.assertEqual(ui.expected_report.text(), "")
-        self.assertEqual(ui.command_line.text(), "git status --short")
+        self.assertEqual(ui.command_line.text(), "")
         self.assertEqual(ui.review_context.text(), "")
         self.assertFalse(ui.review_context.isVisible())
         ui.request.setPlainText("Second session draft")

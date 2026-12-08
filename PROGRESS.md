@@ -2,6 +2,10 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Blank desktop command drafts
+
+- `desktop.py` opens the command field empty and uses a neutral placeholder. The desktop tests verify that new sessions start blank and each existing session restores its own draft. All nine Windows desktop tests passed.
+
 ## 2026-12-09 | Desktop approval panel readability
 
 - `desktop.py` separates permissions from executable details and renders one argument per line. Paths remain readable, unknown targets have a plain-language label, and the approval view uses the output space until the decision. The history column keeps more width for the operation name.

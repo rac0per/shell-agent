@@ -150,7 +150,7 @@ class ChatDraft:
 DRAFT_DEFAULTS = {
     "question": "", "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
     "task_host": False, "task_isolation": False,
-    "command_line": "git status --short", "host": False, "isolation": False,
+    "command_line": "", "host": False, "isolation": False,
 }
 RUN_OPERATIONS = {
     "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
@@ -305,7 +305,7 @@ class Desktop(QMainWindow):
         layout.addWidget(label("Review a command", "heading"))
         fields = QFormLayout()
         self.command_line = QLineEdit(DRAFT_DEFAULTS["command_line"])
-        self.command_line.setPlaceholderText("git status --short")
+        self.command_line.setPlaceholderText("Enter a command")
         self.command_line.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.command_line.returnPressed.connect(self.submit_command)
         fields.addRow("Command", self.command_line)

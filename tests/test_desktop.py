@@ -362,6 +362,49 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.state.active()["title"], answer["title"])
         self.assertNotIn("title", json.loads(self.state.chat_turns(new_session)[0]["answer"]))
 
+    def test_renaming_session_preserves_manual_title_during_first_reply(self):
+        from shell_agent.desktop import QInputDialog
+
+        ui = self.ui
+        ui.new_session()
+        sid = ui.session
+        started = Event()
+        finish = Event()
+        reply = {"title": "Automatic title", "explanation": "Hello.", "command": None}
+
+        def chunks():
+            started.set()
+            if finish.wait(timeout=10):
+                yield chat_chunk(json.dumps(reply))
+                yield chat_chunk(finish_reason="stop")
+
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.return_value = nullcontext(chunks())
+            try:
+                ui.question.setText("Hello.")
+                ui.send_button.click()
+                self.until(started.is_set)
+                with patch.object(QInputDialog, "getText", return_value=("ignored", False)):
+                    ui.rename_session_action.trigger()
+                self.assertEqual(ui.session_title.text(), "New session")
+                with patch.object(QInputDialog, "getText", return_value=("   ", True)):
+                    ui.rename_session_action.trigger()
+                self.assertEqual(ui.statusBar().currentMessage(), "Enter a session title.")
+                with patch.object(QInputDialog, "getText", return_value=("  我的项目  ", True)) as dialog:
+                    ui.rename_session_action.trigger()
+                self.assertEqual(dialog.call_args.kwargs["text"], "New session")
+                self.assertEqual(ui.session_list.currentItem().text(), "我的项目")
+                self.assertEqual(ui.session_title.text(), "我的项目")
+            finally:
+                finish.set()
+            self.wait_done()
+
+        self.assertEqual(ui.session, sid)
+        self.assertEqual(ui.session_title.text(), "我的项目")
+        self.assertEqual(self.state.active()["title"], "我的项目")
+        self.assertEqual(self.state.chat_turns(sid)[0]["question"], "Hello.")
+
     def test_chat_shows_user_and_streamed_text_before_completion(self):
         ui = self.ui
         start = Event()

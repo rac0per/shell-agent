@@ -14,7 +14,7 @@ from threading import Event, Thread
 from PySide6.QtCore import QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel,
+    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -38,8 +38,8 @@ QFrame#sidebar QPushButton { background: #263b59; color: white; border-color: #3
 QMenu#sessionMenu { background: #1c2e49; color: #f2f6ff; border: 1px solid #486385; padding: 4px; }
 QMenu#sessionMenu::item { color: #f2f6ff; padding: 8px 16px; border-radius: 4px; }
 QMenu#sessionMenu::item:selected { background: #365681; color: #ffffff; }
-QMessageBox { background: #f2f5fa; }
-QMessageBox QLabel { color: #172540; }
+QMessageBox, QInputDialog { background: #f2f5fa; }
+QMessageBox QLabel, QInputDialog QLabel { color: #172540; }
 QLabel#brand { font-size: 22px; font-weight: 700; }
 QLabel#title { font-size: 26px; font-weight: 700; }
 QLabel#heading { font-size: 17px; font-weight: 700; }
@@ -225,6 +225,7 @@ class Desktop(QMainWindow):
         session_options = QPushButton("Session options")
         menu = QMenu(session_options)
         menu.setObjectName("sessionMenu")
+        self.rename_session_action = menu.addAction("Rename session", self.rename_session)
         menu.addAction("Clear history", lambda: self.forget_session("clear"))
         menu.addAction("Delete session", lambda: self.forget_session("delete"))
         session_options.setMenu(menu)
@@ -414,6 +415,7 @@ class Desktop(QMainWindow):
             if session["id"] == self.session:
                 self.session_list.setCurrentItem(item)
         self.session_list.blockSignals(False)
+        self.rename_session_action.setEnabled(self.session is not None)
 
     def select_session(self, item, _previous=None):
         if item is not None:
@@ -452,6 +454,23 @@ class Desktop(QMainWindow):
         self.refresh()
         self.tabs.setCurrentIndex(0)
         self.question.setFocus()
+
+    def rename_session(self):
+        sid = self.session
+        item = self.session_list.currentItem()
+        if item is None:
+            return
+        title, accepted = QInputDialog.getText(self, "Rename session", "Session title", text=item.text())
+        if not accepted:
+            return
+        try:
+            self.state.rename_session(sid, title)
+        except ValueError as error:
+            self.statusBar().showMessage(str(error))
+            return
+        self.statusBar().clearMessage()
+        self.reload_sessions()
+        self.refresh(chat=False)
 
     def forget_session(self, action):
         sid = self.session

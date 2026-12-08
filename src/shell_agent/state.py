@@ -151,6 +151,16 @@ class State:
                     self.db.execute("UPDATE sessions SET active=1 WHERE id=?", (ids[min(index, len(ids) - 1)],))
             return self.active_session_id()
 
+    def rename_session(self, sid, title):
+        title = title.strip()
+        if not title:
+            raise ValueError("Enter a session title.")
+        with self.transaction():
+            updated = self.db.execute("UPDATE sessions SET title=? WHERE id=?", (title, sid))
+            if updated.rowcount != 1:
+                raise ValueError("Unknown session ID.")
+            self.db.execute("DELETE FROM untitled_sessions WHERE session=?", (sid,))
+
     def start(self, workspace, *, session_id=None, task_id=None, step=1, kind=None):
         with self.transaction():
             sid = session_id or self.active_session_id() or self._new(None)

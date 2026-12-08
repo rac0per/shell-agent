@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .output import decode_output
 from .state import State
 from .tasks import natural_task, prepare_isolation, report_filename_valid, run_command
 
@@ -504,7 +505,7 @@ class Desktop(QMainWindow):
             return self.answer.get()
 
         def write(stdout, stderr):
-            self.events.put(("output", (stdout + stderr).decode(errors="replace") + "\n"))
+            self.events.put(("output", decode_output(stdout) + decode_output(stderr) + "\n"))
 
         state = State()
         try:

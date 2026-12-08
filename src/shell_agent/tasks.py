@@ -13,6 +13,7 @@ from .artifacts import missing_artifacts, requested_artifacts
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
+from .output import decode_output
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .workspace_files import SEARCH_FILES, TEXT_BYTES, file_results, format_results, select_files, target_directory
 from .windows_sandbox import WindowsSandbox
@@ -105,8 +106,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     if phase == "completed" and observed is not None:
         observed.append({
             "operation": op, "exit_code": result.returncode, "verification": verification,
-            "stdout": result.stdout[:4096].decode(errors="replace"),
-            "stderr": result.stderr[:4096].decode(errors="replace"),
+            "stdout": decode_output(result.stdout[:4096]),
+            "stderr": decode_output(result.stderr[:4096]),
             "elapsed_seconds": result.elapsed,
             "output_truncated": result.truncated or max(len(result.stdout), len(result.stderr)) > 4096,
         })

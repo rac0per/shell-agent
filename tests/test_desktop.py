@@ -66,6 +66,27 @@ class DesktopTests(unittest.TestCase):
     def wait_done(self):
         self.until(lambda: self.ui.worker is None)
 
+    def test_command_output_decodes_mixed_stream_encodings(self):
+        ui = self.ui
+        help_text = "用法: wsl.exe [Argument]"
+        stdout = (help_text + "\r\n").encode("utf-16-le")
+        stderr = "UTF-8 错误输出\n".encode("utf-8")
+        script = (f"import sys; sys.stdout.buffer.write(bytes.fromhex('{stdout.hex()}'));"
+                  f"sys.stderr.buffer.write(bytes.fromhex('{stderr.hex()}')); sys.exit(7)")
+        ui.tabs.setCurrentIndex(2)
+        ui.program.setText(sys.executable)
+        ui.arguments.setText(json.dumps(["-c", script]))
+        ui.host.setChecked(True)
+        ui.submit_button.click()
+        self.wait_review()
+        ui.approve.click()
+        self.wait_done()
+        shown = ui.output.toPlainText()
+        self.assertIn(help_text, shown)
+        self.assertIn("UTF-8 错误输出", shown)
+        self.assertNotIn("\x00", shown)
+        self.assertIn("Exit 7", shown)
+
     def test_switching_sessions_restores_each_draft_without_cancelling_approval(self):
         ui = self.ui
         ui.request.setPlainText("Make both artifacts.")

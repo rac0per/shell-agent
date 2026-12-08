@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Native command output decoding
+
+- `output.py` decodes UTF-8 and UTF-16, including BOM-less WSL help. `desktop.py` decodes stdout and stderr separately. `tasks.py` uses the same decoder for bounded step evidence. The CLI retains raw output bytes.
+- The Windows desktop displayed the actual Chinese `wsl.exe --help` output without embedded NULs or replacement characters. The native exit code was preserved. All 17 focused decoding, desktop and host-execution tests passed.
+
 ## 2026-12-09 | Session drafts and run labels
 
 - `desktop.py` keeps chat, task and command drafts per session in memory. Draft restoration blocks edit signals so a pending command stays with its originating session. The run panel identifies the selected record and binds review controls to the pending step.

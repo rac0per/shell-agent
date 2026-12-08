@@ -169,7 +169,7 @@ def missing_results(criteria, observed):
 
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
-                 expected_report=None, expected_output=None, host=False):
+                 expected_report=None, expected_output=None, host=False, cancelled=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -178,6 +178,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     infer_criteria = stepwise and expected_report is None and expected_output is None
     criteria = None
     for index in range(5):
+        if cancelled is not None and cancelled():
+            return cancel_planning(run, show)
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
@@ -195,6 +197,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
             return 2
+        if cancelled is not None and cancelled():
+            return cancel_planning(run, show)
         if plan.requires_isolation:
             run.transition("planning", "unsupported", "isolation_unavailable", done=True)
             show("Required file or network isolation is unavailable. No process started.")
@@ -202,7 +206,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
-                              criteria=criteria, host=host)
+                              criteria=criteria, host=host, cancelled=cancelled)
         if infer_criteria and criteria is None:
             criteria = plan.criteria
             if criteria is None or (criteria.report is not None and not report_filename_valid(criteria.report)):
@@ -214,7 +218,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             break
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
-        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host)
+        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, cancelled=cancelled)
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
@@ -227,8 +231,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     return 2
 
 
+def cancel_planning(run, show):
+    run.transition("planning", "cancelled", "cancelled", done=True)
+    show("Cancelled.")
+    return 130
+
+
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               expected_report=None, expected_output=None, criteria=None, host=False):
+               expected_report=None, expected_output=None, criteria=None, host=False, cancelled=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -270,6 +280,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
     if plan.operation == "listeners":
         return listeners(run, plan.filename, confirm, show, observed=observed)
     if plan.operation == "command":
-        return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host)
+        return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
+                           cancelled=cancelled)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
-                       confirm, show, write, observed=observed)
+                       confirm, show, write, observed=observed, cancelled=cancelled)

@@ -12,6 +12,7 @@ Group related changes into a coherent, verified milestone before committing. Use
 - `chat.py` handles conversation and previews. All natural-language entry points use DeepSeek and require `DEEPSEEK_API_KEY`. Automated tests use scripted responses. `state.py` stores session state in SQLite. `tasks.py` and `execution.py` govern reviewed execution.
 - `retrieval.py` reads the bundled `references.json`. Keyword retrieval is the default. The hybrid extra builds a local embedding index from the same corpus. V2 runs independently of the V1 archive.
 - `README.md` covers installation and usage. `docs/project-overview.md` records the product scope and architecture.
+- `desktop.py` uses Qt Widgets through the optional `desktop` dependency group and shares the CLI execution engine.
 
 Host execution requires an explicit user-selected CLI mode and a separate confirmation for every command. The planner cannot grant host privileges. A request that requires unavailable OS isolation stops before execution.
 

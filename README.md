@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The desktop interface supports conversation and direct command review. OS sandboxing remains planned.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. OS sandboxing remains planned.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -30,14 +30,28 @@ shell-agent listeners --export report.json
 
 `shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model can propose a command for the current OS or select a built-in operation. The local application validates the proposal and asks for approval when execution is supported. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
 
-## Running other programs
+## Desktop
 
-Run `shell-agent desktop` from the intended workspace. The interface needs a graphical session and Python with Tcl/Tk support.
+Install the desktop extra from the checkout on Windows or Linux, then launch from the intended workspace.
+
+```sh
+python -m pip install -e ".[desktop]"
+shell-agent desktop
+```
+
+On a minimal Debian or Ubuntu system using X11 or XWayland, install the Qt runtime libraries if they are missing.
+
+```sh
+sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
+```
 
 - **Chat** uses the same DeepSeek configuration, recent session history and default reference retrieval as `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. When the reply includes a command preview, **Review latest command** sends it to local review. Supported Git commands require approval before launch.
+- **Tasks** accepts a natural-language request. Enable stepwise planning to see individual steps and approve each one. Enter expected output or an expected report filename when the run needs a specific result.
 - **Commands** lets you enter an executable and a JSON argument list. The initial fields show a Git status example. Direct commands work without a model key.
 
-One task or chat request can be active at a time in the desktop window. Natural-language task execution and stepwise planning are available through the CLI.
+The right panel shows task and step history, the exact pending review and live run output. Direct commands and tasks can opt in to current-account permissions. One command, task or chat request can be active at a time per window.
+
+## Running other programs
 
 Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode. Use `--require-isolation` when file or network restrictions are mandatory. Both platforms currently stop before planning or launch in that mode.
 

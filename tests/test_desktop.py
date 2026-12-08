@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -12,102 +13,155 @@ from shell_agent.state import State
 
 
 class DesktopTests(unittest.TestCase):
-    def test_chat_and_command_review_across_sessions(self):
+    def setUp(self):
         try:
-            from shell_agent.desktop import Desktop, tk
+            from shell_agent.desktop import Desktop, QApplication
         except ModuleNotFoundError as error:
-            if error.name not in {"tkinter", "_tkinter"}:
+            if error.name != "PySide6":
                 raise
-            self.skipTest(str(error))
-        try:
-            root = tk.Tk()
-        except tk.TclError as error:
-            self.skipTest(str(error))
-        root.withdraw()
+            self.skipTest("Install the desktop extra to run Qt tests.")
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        platform = os.getenv("QT_QPA_PLATFORM", "offscreen")
+        stack.enter_context(patch.dict(os.environ, {"QT_QPA_PLATFORM": platform, "DEEPSEEK_API_KEY": "fixture"}))
+        self.app = QApplication.instance() or QApplication([])
+        folder = stack.enter_context(TemporaryDirectory())
+        stack.enter_context(patch.dict(os.environ, {"LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}))
+        self.folder = Path(folder).resolve()
+        self.state = State()
+        self.addCleanup(self.state.db.close)
+        self.original = self.state.active()["id"]
+        self.other = self.state.manage("new", "Other")
+        self.state.manage("use", self.original)
+        self.ui = Desktop(self.folder, self.state)
+        self.ui.show()
+        self.addCleanup(self.close_window)
 
-        with TemporaryDirectory() as name, patch.dict(os.environ, {"LOCALAPPDATA": name, "XDG_STATE_HOME": name}):
-            folder = Path(name).resolve()
-            state = State()
-            original = state.active()["id"]
-            other = state.manage("new", "Other")
-            state.manage("use", original)
-            ui = Desktop(root, folder, state)
+    def close_window(self):
+        if self.ui.worker is not None:
+            self.ui.cancel()
+            self.until(lambda: self.ui.worker is None)
+        self.ui.timer.stop()
+        self.ui.close()
 
-            def until(predicate):
-                deadline = monotonic() + 10
-                while monotonic() < deadline:
-                    root.update()
-                    if predicate():
-                        return
-                    sleep(0.01)
-                self.fail("Desktop state did not advance.")
+    def until(self, predicate):
+        deadline = monotonic() + 15
+        while monotonic() < deadline:
+            self.app.processEvents()
+            if predicate():
+                return
+            sleep(0.01)
+        self.fail("Desktop state did not advance.")
 
-            def review(script):
-                ui.program.set(sys.executable)
-                ui.arguments.set(json.dumps(["-c", script]))
-                ui.host.set(True)
-                ui.submit_button.invoke()
-                until(lambda: ui.pending)
-                self.assertIn(script, ui.output.get("1.0", "end"))
+    def wait_review(self):
+        self.until(lambda: self.ui.pending is not None)
 
-            try:
-                review("from pathlib import Path; Path('unexpected').touch()")
-                ui.arguments.set(json.dumps(["--version"]))
-                until(lambda: ui.worker is None)
-                self.assertFalse((folder / "unexpected").exists())
-                self.assertEqual(state.history(original)[0]["phase"], "cancelled")
+    def wait_done(self):
+        self.until(lambda: self.ui.worker is None)
 
-                review("print(42)")
-                ui.approve.invoke()
-                until(lambda: ui.worker is None)
-                self.assertIn("42", ui.live[ui.run_id])
+    def test_edit_and_running_cancellation_across_sessions(self):
+        ui = self.ui
+        ui.program.setText(sys.executable)
+        ui.host.setChecked(True)
+        ui.arguments.setText(json.dumps(["-c", "from pathlib import Path; Path('unexpected').touch()"]))
+        ui.submit_button.click()
+        self.wait_review()
+        self.assertIn("unexpected", ui.review_preview.toPlainText())
+        ui.arguments.setText(json.dumps(["--version"]))
+        self.wait_done()
+        self.assertFalse((self.folder / "unexpected").exists())
+        self.assertEqual(self.state.history(self.original)[0]["phase"], "cancelled")
 
-                review("from pathlib import Path; import time; Path('ready').touch(); time.sleep(15)")
-                ui.approve.invoke()
-                until(lambda: (folder / "ready").exists())
-                ui.session_list.selection_clear(0, "end")
-                ui.session_list.selection_set(1)
-                ui.select_session(None)
-                self.assertEqual(ui.session, other)
-                self.assertEqual(ui.timeline.get_children(), ())
-                ui.cancel_button.invoke()
-                until(lambda: ui.worker is None)
-                self.assertEqual(state.history(original)[-1]["phase"], "cancelled")
-                self.assertEqual(state.history(other), [])
+        ui.tabs.setCurrentIndex(1)
+        ui.request.setPlainText("Start a temporary local fixture.")
+        ui.stepwise.setChecked(False)
+        ui.task_host.setChecked(True)
+        from shell_agent.planner import TaskPlan
+        command = [sys.executable, "-c", "from pathlib import Path; import time; Path('ready').touch(); time.sleep(20)"]
+        with patch("shell_agent.planner.plan_task", return_value=TaskPlan(operation="command", argv=command)):
+            ui.task_button.click()
+            self.wait_review()
+            ui.approve.click()
+            self.until(lambda: (self.folder / "ready").exists())
+            ui.session_list.setCurrentRow(1)
+            self.assertEqual(ui.session, self.other)
+            self.assertEqual(ui.timeline.topLevelItemCount(), 0)
+            ui.cancel_button.click()
+            self.wait_done()
+        self.assertEqual(self.state.history(self.original)[-1]["phase"], "cancelled")
+        self.assertEqual(self.state.history(self.other), [])
+        ui.session_list.setCurrentRow(0)
+        self.assertIn("cancelled", ui.output.toPlainText())
 
-                with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture"}), patch("shell_agent.chat.OpenAI") as client:
-                    create = client.return_value.__enter__.return_value.chat.completions.create
-                    responses = [
-                        {"command": None, "explanation": "Git tracks changes."},
-                        {"command": "git --version", "explanation": "Display the Git version."},
-                    ]
-                    create.side_effect = [
-                        SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(reply)))])
-                        for reply in responses
-                    ]
-                    ui.tabs.select(0)
-                    for question in ("What does Git do?", "How do I check its version?"):
-                        ui.question.set(question)
-                        ui.send_button.invoke()
-                        until(lambda: ui.worker is None)
-                    messages = create.call_args.kwargs["messages"]
-                    self.assertEqual(messages[-3]["content"], "What does Git do?")
-                    self.assertIn("Git tracks changes.", ui.chat_output.get("1.0", "end"))
-                    self.assertIn("git --version", ui.chat_output.get("1.0", "end"))
-                    self.assertEqual(len(state.chat_turns(other)), 2)
-                    self.assertEqual(state.chat_turns(original), [])
-                    self.assertFalse(any(event["event"] == "launch_requested"
-                                         for run in state.history(other) for event in run["events"]))
-                    ui.review_chat_button.invoke()
-                    until(lambda: ui.pending)
-                    self.assertIn('"--version"', ui.output.get("1.0", "end"))
-                    self.assertIn('"policy": "restricted"', ui.output.get("1.0", "end"))
-                    ui.approve.invoke()
-                    until(lambda: ui.worker is None)
-                    self.assertIn("git version", ui.live[ui.run_id])
-            finally:
-                if ui.worker is not None:
-                    ui.cancel()
-                    until(lambda: ui.worker is None)
-                root.destroy()
-                state.db.close()
+    def test_chat_history_and_generated_command_approval(self):
+        ui = self.ui
+        ui.session_list.setCurrentRow(1)
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            responses = [
+                {"command": None, "explanation": "Git tracks changes."},
+                {"command": "git --version", "explanation": "Display the Git version."},
+            ]
+            create.side_effect = [
+                SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(reply)))])
+                for reply in responses
+            ]
+            for question in ("What does Git do?", "How do I check its version?"):
+                ui.question.setText(question)
+                ui.send_button.click()
+                self.wait_done()
+        self.assertEqual(create.call_args.kwargs["messages"][-3]["content"], "What does Git do?")
+        self.assertIn("Git tracks changes.", ui.chat_output.toPlainText())
+        self.assertIn("git --version", ui.chat_output.toPlainText())
+        self.assertEqual(len(self.state.chat_turns(self.other)), 2)
+        self.assertEqual(self.state.chat_turns(self.original), [])
+        self.assertFalse(any(event["event"] == "launch_requested"
+                             for run in self.state.history(self.other) for event in run["events"]))
+        ui.review_chat_button.click()
+        self.wait_review()
+        self.assertIn('Permissions  "restricted"', ui.review_preview.toPlainText())
+        ui.approve.click()
+        self.wait_done()
+        self.assertIn("git version", ui.output.toPlainText())
+        from shell_agent.desktop import QMessageBox
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            ui.forget_session("clear")
+            self.assertEqual(self.state.chat_turns(self.other), [])
+            self.assertNotIn("git version", ui.output.toPlainText())
+            ui.forget_session("delete")
+        self.assertEqual(ui.session, self.original)
+
+    def test_stepwise_success_and_decline_show_separate_reviews(self):
+        ui = self.ui
+        ui.tabs.setCurrentIndex(1)
+        ui.request.setPlainText("Check Git version, then run a local calculation.")
+        ui.expected_output.setText("42")
+        ui.task_host.setChecked(True)
+        from shell_agent.planner import TaskPlan
+        first = TaskPlan(operation="git_version")
+        second = TaskPlan(operation="command", argv=[sys.executable, "-c", "print(6 * 7)"])
+        complete = TaskPlan(operation="complete", message="The calculation returned 42.")
+        for accepted in (False, True):
+            with self.subTest(accepted=accepted), patch(
+                "shell_agent.planner.plan_task", side_effect=[first, second, complete]
+            ) as planner:
+                ui.task_button.click()
+                self.wait_review()
+                self.assertIn("--version", ui.review_preview.toPlainText())
+                ui.approve.click()
+                self.wait_review()
+                self.assertIn("print(6 * 7)", ui.review_preview.toPlainText())
+                self.assertIn("git version", planner.call_args.kwargs["observed"][0]["stdout"])
+                (ui.approve if accepted else ui.decline).click()
+                self.wait_done()
+                parent, first_run, second_run = self.state.history(self.original)[-3:]
+                self.assertEqual([first_run["step"], second_run["step"]], [1, 2])
+                self.assertEqual(first_run["phase"], "completed")
+                self.assertEqual(second_run["phase"], "completed" if accepted else "declined")
+                self.assertEqual(parent["phase"], "completed" if accepted else "stopped")
+                self.assertEqual(planner.call_count, 3 if accepted else 2)
+                self.assertEqual(ui.timeline.topLevelItem(0).childCount(), 2)
+                if accepted:
+                    self.assertIn("Verified expected output.", ui.output.toPlainText())
+                else:
+                    self.assertNotIn("launch_requested", [event["event"] for event in second_run["events"]])

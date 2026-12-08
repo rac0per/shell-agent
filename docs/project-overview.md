@@ -25,7 +25,7 @@ The [current priority](../CHECKLIST.md#current-priority) lists the next acceptan
 
 ## Current State
 
-- V2 development is on `main`. The CLI supports approved Git checks, DeepSeek planning for bilingual requests, reference retrieval, and local TCP listener inspection with separately approved JSON export. Explicit host-mode execution supports installed programs and named interpreters on Windows and Linux. The Tkinter desktop interface supports DeepSeek conversation, session history and command review. OS isolation and desktop natural-language task execution remain planned.
+- V2 development is on `main`. The CLI and Qt desktop app support DeepSeek conversation, direct commands, and reviewed single-step and multi-step tasks. The shared engine supports Git checks, reference retrieval, local TCP listener reports and explicit host execution on Windows and Linux. OS isolation remains planned.
 - The `v1-archive` branch preserves the V1 code, thesis, documentation, and 46 commits through `bb35a7c`. The original checkout also has an ignored local archive at `archive/v1/`, including its local edits.
 - New project content uses English. When useful V1 code moves into V2, migrate the relevant tests with it and adapt both to the new interfaces.
 - The [implementation checklist](../CHECKLIST.md) tracks work that is complete, acceptance criteria, and decisions that are still open.
@@ -88,4 +88,4 @@ For the reference demo, the agent proposes a platform-appropriate read-only oper
 
 Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. Verify each release on both Windows and Linux.
 
-DeepSeek Flash is the default model. Natural-language requests require a DeepSeek key. The desktop toolkit, platform isolation mechanisms, and installer formats remain open. Select them against the reference workflow and platform tests.
+DeepSeek Flash is the default model. Natural-language requests require a DeepSeek key. The desktop extra supplies Qt Widgets through PySide6 Essentials. Platform isolation mechanisms and standalone installer formats remain open.

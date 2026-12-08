@@ -4,7 +4,7 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-The CLI matrix is verified. Desktop integration is the next milestone. OS-level isolation remains an open capability.
+The CLI matrix baseline and Qt desktop milestone are verified. OS-level isolation and the remaining reference workflow acceptance are open.
 
 - [x] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix. [CLI #5](https://github.com/rac0per/shell-agent/actions/runs/47795994289)
 
@@ -46,7 +46,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] **3. RAG.** Compare the same platform-specific questions and command requests with retrieval off and on. Check the answers against the source documents and record improvements and regressions.
 - [x] **4. Reviewed Git execution.** Route supported Git proposals through policy review and single-use approval. Verify the executed command and its effects in a temporary workspace. Verify that a declined proposal never starts.
 - [x] **5. Multi-step CLI.** Plan from observed results and verify completion and failure paths through the CLI.
-- [ ] **6. Desktop app.** Verify equivalent task, session, and approval behavior through the desktop interface.
+- [x] **6. Desktop app.** Verify equivalent task, session, and approval behavior through the desktop interface.
 
 ## 0. Repository and Baseline
 
@@ -108,12 +108,12 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Expose session controls, task commands, and the active session and workspace in the CLI.
 - [x] Include the target platform in the CLI run header.
 - [x] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
-- [x] Select Tkinter after checking package installation, command review and native process integration on Windows and Linux.
-- [x] Build the initial desktop view for direct commands with a session list, run timeline and approval panel backed by the CLI engine.
+- [x] Use Qt Widgets through PySide6 Essentials after checking installation and native process integration on Windows and Linux.
+- [x] Build the desktop workspace with session controls, chat, tasks, direct commands, a run timeline and an approval panel backed by the CLI engine.
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
 - [x] Add desktop conversation using the shared DeepSeek chat and session history. Verify a follow-up, session separation and explicit local review of a generated command.
-- [ ] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
+- [x] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 
 ## 6. Reference Workflows and RAG
 

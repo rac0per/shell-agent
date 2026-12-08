@@ -1,4 +1,5 @@
-"""Desktop chat and local command review."""
+"""Qt desktop workspace for chat, planning, and reviewed local execution."""
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -6,325 +7,585 @@ import platform
 from queue import Empty, Queue
 import sys
 from threading import Event, Thread
-import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
-from tkinter.scrolledtext import ScrolledText
+
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QColor, QFontDatabase, QPalette, QTextCursor
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+    QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+)
 
 from .state import State
-from .tasks import run_command
+from .tasks import natural_task, report_filename_valid, run_command
 
 
-class Desktop:
-    def __init__(self, root, workspace, state):
-        self.root = root
+STYLE = """
+QWidget { color: #172540; font-size: 14px; }
+QMainWindow, QWidget#workspace { background: #f2f5fa; }
+QFrame#sidebar { background: #14223a; border: none; }
+QFrame#sidebar QLabel { color: #f2f6ff; }
+QFrame#sidebar QLabel#muted { color: #aebdd4; }
+QFrame#sidebar QListWidget { background: transparent; color: #e0e9fa; border: none; }
+QFrame#sidebar QListWidget::item { padding: 10px 9px; border-radius: 7px; }
+QFrame#sidebar QListWidget::item:selected { background: #294469; color: white; }
+QFrame#sidebar QPushButton { background: #263b59; color: white; border-color: #3e5577; }
+QLabel#brand { font-size: 22px; font-weight: 700; }
+QLabel#title { font-size: 26px; font-weight: 700; }
+QLabel#heading { font-size: 17px; font-weight: 700; }
+QLabel#muted { color: #526480; }
+QFrame#card, QTabWidget::pane { background: white; border: 1px solid #dce4ef; border-radius: 12px; }
+QWidget#page { background: white; }
+QTabBar::tab { background: transparent; color: #526480; padding: 11px 17px; }
+QTabBar::tab:selected { color: #1d4ed8; font-weight: 700; border-bottom: 2px solid #3867f1; }
+QPushButton { background: white; border: 1px solid #cdd8e8; border-radius: 8px; padding: 8px 12px; }
+QPushButton:hover { background: #edf3ff; }
+QPushButton#primary { background: #2855de; color: white; border-color: #2855de; font-weight: 600; }
+QPushButton#primary:hover { background: #1d46c1; }
+QPushButton:disabled, QPushButton#primary:disabled { background: #edf1f7; color: #74819a; border-color: #e1e7f0; }
+QLineEdit, QPlainTextEdit, QTextBrowser, QTreeWidget { background: #f8fafd; border: 1px solid #dce4ef; border-radius: 8px; padding: 7px; }
+QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #3867f1; }
+QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid #93a7c4; border-radius: 4px; background: white; }
+QCheckBox::indicator:checked { background: #2855de; border-color: #2855de; }
+QCheckBox::indicator:checked:disabled { background: #6984cf; border-color: #6984cf; }
+QTreeWidget::item { padding: 5px; }
+QTreeWidget::item:selected { background: #dce7ff; color: #183472; }
+QHeaderView::section { background: #edf2fa; border: none; padding: 7px; font-weight: 600; }
+QSplitter::handle { background: #f2f5fa; }
+"""
+
+
+def label(text, name=""):
+    widget = QLabel(text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setObjectName(name)
+    widget.setWordWrap(True)
+    return widget
+
+
+def button(text, callback, *, primary=False):
+    widget = QPushButton(text)
+    widget.clicked.connect(callback)
+    if primary:
+        widget.setObjectName("primary")
+    return widget
+
+
+def page(notebook, title):
+    widget = QWidget()
+    widget.setObjectName("page")
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(10)
+    notebook.addTab(widget, title)
+    return layout
+
+
+def review_text(spec):
+    fields = (
+        ("Executable", "executable"), ("Arguments", "arguments"), ("Workspace", "cwd"),
+        ("Permissions", "policy"), ("Mode", "mode"), ("Effects", "effects"),
+        ("Output", "output"), ("Destination", "destination"), ("Targets", "targets"),
+        ("Policy reason", "reason"),
+    )
+    return "\n".join(
+        f"{title}  {json.dumps(spec[key], ensure_ascii=False)}"
+        for title, key in fields if key in spec
+    )
+
+
+class Desktop(QMainWindow):
+    def __init__(self, workspace, state):
+        super().__init__()
         self.workspace = workspace
         self.state = state
+        self.session = state.active()["id"]
         self.events = Queue()
         self.answer = Queue()
         self.cancelled = Event()
         self.worker = None
-        self.pending = False
-        self.review_open = False
+        self.job_kind = None
+        self.job_session = None
         self.run_id = None
+        self.pending = None
         self.live = {}
-        self.chat_session = None
         self.chat_previews = {}
         self.chat_status = {}
-        self.sessions = []
-        self.session = state.active()["id"]
 
-        root.title("Shell Agent")
-        root.geometry("960x650")
-        root.minsize(720, 520)
-        layout = ttk.Panedwindow(root, orient="horizontal")
-        layout.pack(fill="both", expand=True, padx=16, pady=16)
-        sidebar = ttk.Frame(layout, padding=(0, 0, 12, 0))
-        main = ttk.Frame(layout, padding=(12, 0, 0, 0))
-        layout.add(sidebar, weight=1)
-        layout.add(main, weight=4)
+        self.setWindowTitle("Shell Agent")
+        self.resize(1330, 800)
+        self.setMinimumSize(920, 630)
+        self.setStyleSheet(STYLE)
+        palette = self.style().standardPalette()
+        palette.setColor(QPalette.ColorRole.Highlight, QColor("#2855de"))
+        self.setPalette(palette)
+        root = QWidget()
+        root.setObjectName("workspace")
+        self.setCentralWidget(root)
+        row = QHBoxLayout(root)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(194)
+        sessions = QVBoxLayout(sidebar)
+        sessions.setContentsMargins(14, 24, 14, 16)
+        sessions.setSpacing(12)
+        sessions.addWidget(label("Shell Agent", "brand"))
+        sessions.addSpacing(14)
+        sessions.addWidget(label("SESSIONS", "muted"))
+        self.session_list = QListWidget()
+        self.session_list.currentItemChanged.connect(self.select_session)
+        sessions.addWidget(self.session_list, 1)
+        sessions.addWidget(button("New session", self.new_session))
+        session_options = QPushButton("Session options")
+        menu = QMenu(session_options)
+        menu.addAction("Clear history", lambda: self.forget_session("clear"))
+        menu.addAction("Delete session", lambda: self.forget_session("delete"))
+        session_options.setMenu(menu)
+        sessions.addWidget(session_options)
+        row.addWidget(sidebar)
 
-        ttk.Label(sidebar, text="Sessions", font=("TkDefaultFont", 12, "bold")).pack(anchor="w")
-        self.session_list = tk.Listbox(sidebar, width=20, exportselection=False)
-        self.session_list.pack(fill="both", expand=True, pady=8)
-        self.session_list.bind("<<ListboxSelect>>", self.select_session)
-        ttk.Button(sidebar, text="New session", command=self.new_session).pack(fill="x")
+        content = QVBoxLayout()
+        content.setContentsMargins(22, 19, 22, 18)
+        content.setSpacing(10)
+        self.session_title = label("", "title")
+        content.addWidget(self.session_title)
+        content.addWidget(label(f"{platform.system()}  ·  {workspace}", "muted"))
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
+        content.addWidget(split, 1)
+        row.addLayout(content, 1)
+        self.tabs = QTabWidget()
+        split.addWidget(self.tabs)
+        self.build_chat()
+        self.build_task()
+        self.build_command()
+        split.addWidget(self.build_review())
+        split.setSizes([690, 405])
 
-        ttk.Label(main, text=f"{platform.system()}  ·  {workspace}", wraplength=580).pack(anchor="w", pady=(3, 12))
-        self.tabs = ttk.Notebook(main)
-        self.tabs.pack(fill="both", expand=True)
-        chat_tab = ttk.Frame(self.tabs, padding=10)
-        command_tab = ttk.Frame(self.tabs, padding=10)
-        self.tabs.add(chat_tab, text="Chat")
-        self.tabs.add(command_tab, text="Commands")
-        self.chat_output = ScrolledText(chat_tab, wrap="word", state="disabled")
-        self.chat_output.pack(fill="both", expand=True)
-        self.chat_notice = ttk.Label(chat_tab, wraplength=540)
-        self.chat_notice.pack(anchor="w", pady=6)
-        chat_controls = ttk.Frame(chat_tab)
-        chat_controls.pack(fill="x")
-        self.question = tk.StringVar()
-        question_entry = ttk.Entry(chat_controls, textvariable=self.question)
-        question_entry.pack(side="left", fill="x", expand=True)
-        question_entry.bind("<Return>", lambda _: self.send_chat())
-        self.send_button = ttk.Button(chat_controls, text="Send", command=self.send_chat)
-        self.send_button.pack(side="left", padx=6)
-        self.review_chat_button = ttk.Button(chat_tab, text="Review latest command", command=self.review_chat)
-        self.review_chat_button.pack(anchor="e", pady=(8, 0))
-        main = command_tab
-        self.program = tk.StringVar(value="git")
-        self.arguments = tk.StringVar(value='["status", "--short"]')
-        self.host = tk.BooleanVar()
-        for label, variable in (("Executable", self.program), ("Arguments (JSON list)", self.arguments)):
-            row = ttk.Frame(main)
-            row.pack(fill="x", pady=3)
-            ttk.Label(row, text=label, width=22).pack(side="left")
-            ttk.Entry(row, textvariable=variable).pack(side="left", fill="x", expand=True)
-        controls = ttk.Frame(main)
-        controls.pack(fill="x", pady=8)
-        ttk.Checkbutton(controls, text="Use current account permissions", variable=self.host).pack(side="left")
-        self.submit_button = ttk.Button(controls, text="Review command", command=self.submit)
-        self.submit_button.pack(side="left", padx=8)
-        self.cancel_button = ttk.Button(controls, text="Cancel run", command=self.cancel, state="disabled")
-        self.cancel_button.pack(side="left")
-
-        self.timeline = ttk.Treeview(main, columns=("state",), show="tree headings", height=4, selectmode="browse")
-        self.timeline.heading("#0", text="Run")
-        self.timeline.heading("state", text="Status")
-        self.timeline.column("state", width=130, stretch=False)
-        self.timeline.pack(fill="x", pady=(2, 8))
-        self.timeline.bind("<<TreeviewSelect>>", lambda _: self.render_output())
-        self.output = ScrolledText(main, height=10, wrap="word", state="disabled")
-        self.output.pack(fill="both", expand=True)
-        decisions = ttk.Frame(main)
-        decisions.pack(fill="x", pady=(8, 0))
-        self.approve = ttk.Button(decisions, text="Approve once", command=lambda: self.decide(True))
-        self.decline = ttk.Button(decisions, text="Decline", command=lambda: self.decide(False))
-        self.approve.pack(side="right")
-        self.decline.pack(side="right", padx=6)
-        for variable in (self.program, self.arguments, self.host):
-            variable.trace_add("write", self.edited)
-        root.protocol("WM_DELETE_WINDOW", self.close)
         self.reload_sessions()
         self.refresh()
-        root.after(30, self.poll)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.poll)
+        self.timer.start(35)
+
+    def build_chat(self):
+        layout = page(self.tabs, "Chat")
+        self.chat_output = QTextBrowser()
+        self.chat_output.setOpenLinks(False)
+        self.chat_output.setPlaceholderText("Ask Shell Agent a question to start this conversation.")
+        layout.addWidget(self.chat_output, 1)
+        self.chat_notice = label("", "muted")
+        layout.addWidget(self.chat_notice)
+        controls = QHBoxLayout()
+        self.question = QLineEdit()
+        self.question.setPlaceholderText("Ask a question or request a command preview")
+        self.question.returnPressed.connect(self.send_chat)
+        self.send_button = button("Send", self.send_chat, primary=True)
+        controls.addWidget(self.question, 1)
+        controls.addWidget(self.send_button)
+        layout.addLayout(controls)
+        self.review_chat_button = button("Review latest command", self.review_chat)
+        layout.addWidget(self.review_chat_button, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def build_task(self):
+        layout = page(self.tabs, "Tasks")
+        layout.addWidget(label("Describe a task", "heading"))
+        self.request = QPlainTextEdit()
+        self.request.setPlaceholderText("For example, show the Git version and then check the repository status.")
+        layout.addWidget(self.request, 1)
+        self.stepwise = QCheckBox("Plan and review one step at a time")
+        self.stepwise.setChecked(True)
+        self.task_host = QCheckBox("Use current account permissions")
+        layout.addWidget(self.stepwise)
+        layout.addWidget(self.task_host)
+        evidence = QFormLayout()
+        self.expected_output = QLineEdit()
+        self.expected_report = QLineEdit()
+        self.expected_report.setPlaceholderText("report.json")
+        evidence.addRow("Expected output", self.expected_output)
+        evidence.addRow("Expected report", self.expected_report)
+        layout.addLayout(evidence)
+        self.stepwise.toggled.connect(self.expected_output.setEnabled)
+        self.stepwise.toggled.connect(self.expected_report.setEnabled)
+        self.task_button = button("Plan task", self.submit_task, primary=True)
+        layout.addWidget(self.task_button, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def build_command(self):
+        layout = page(self.tabs, "Commands")
+        layout.addWidget(label("Review a command", "heading"))
+        fields = QFormLayout()
+        self.program = QLineEdit("git")
+        self.arguments = QLineEdit('["status", "--short"]')
+        fields.addRow("Executable", self.program)
+        fields.addRow("Arguments (JSON list)", self.arguments)
+        layout.addLayout(fields)
+        self.host = QCheckBox("Use current account permissions")
+        layout.addWidget(self.host)
+        for signal in (self.program.textChanged, self.arguments.textChanged, self.host.toggled):
+            signal.connect(self.edited)
+        layout.addStretch()
+        self.submit_button = button("Review command", self.submit_command, primary=True)
+        layout.addWidget(self.submit_button, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def build_review(self):
+        panel = QFrame()
+        panel.setObjectName("card")
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(9)
+        layout.addWidget(label("Run history", "heading"))
+        self.timeline = QTreeWidget()
+        self.timeline.setHeaderLabels(["Run", "Status"])
+        self.timeline.setMaximumHeight(165)
+        self.timeline.currentItemChanged.connect(self.render_run)
+        layout.addWidget(self.timeline)
+
+        self.review_title = label("Review & output", "heading")
+        layout.addWidget(self.review_title)
+        self.review_preview = QPlainTextEdit()
+        self.review_preview.setReadOnly(True)
+        self.review_preview.setMaximumHeight(220)
+        self.review_preview.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        layout.addWidget(self.review_preview)
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setPlaceholderText("Select a run to see its status and available output.")
+        self.output.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        layout.addWidget(self.output, 1)
+        action = QHBoxLayout()
+        self.cancel_button = button("Cancel run", self.cancel)
+        self.decline = button("Decline", lambda: self.decide(False))
+        self.approve = button("Approve once", lambda: self.decide(True), primary=True)
+        action.addWidget(self.cancel_button)
+        action.addStretch()
+        action.addWidget(self.decline)
+        action.addWidget(self.approve)
+        layout.addLayout(action)
+        return panel
 
     def reload_sessions(self):
-        self.sessions = list(self.state.sessions())
-        self.session_list.delete(0, "end")
-        for index, session in enumerate(self.sessions):
-            self.session_list.insert("end", session["title"])
+        self.session_list.blockSignals(True)
+        self.session_list.clear()
+        for session in self.state.sessions():
+            item = QListWidgetItem(session["title"])
+            item.setData(Qt.ItemDataRole.UserRole, session["id"])
+            self.session_list.addItem(item)
             if session["id"] == self.session:
-                self.session_list.selection_set(index)
+                self.session_list.setCurrentItem(item)
+        self.session_list.blockSignals(False)
 
-    def select_session(self, _event):
-        selected = self.session_list.curselection()
-        if selected:
-            self.session = self.state.manage("use", self.sessions[selected[0]]["id"])
+    def select_session(self, item, _previous=None):
+        if item is not None:
+            self.session = self.state.manage("use", item.data(Qt.ItemDataRole.UserRole))
             self.refresh()
 
     def new_session(self):
-        title = simpledialog.askstring("New session", "Session name", parent=self.root)
-        if title and title.strip():
+        title, accepted = QInputDialog.getText(self, "New session", "Session name")
+        if accepted and title.strip():
             self.session = self.state.manage("new", title.strip())
             self.reload_sessions()
             self.refresh()
 
-    def submit(self):
-        if self.worker is not None:
+    def forget_session(self, action):
+        sid = self.session
+        if self.worker is not None and sid == self.job_session:
+            self.statusBar().showMessage("Finish or cancel the active run first.")
+            return
+        session = self.session_list.currentItem()
+        operation = "Clear history for" if action == "clear" else "Delete"
+        choice = QMessageBox.question(self, "Confirm session change",
+                                      f'{operation} "{session.text()}"?',
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if choice != QMessageBox.StandardButton.Yes:
             return
         try:
-            args = json.loads(self.arguments.get())
-            if not isinstance(args, list) or any(not isinstance(arg, str) or "\x00" in arg for arg in args):
-                raise ValueError("Enter a JSON list of argument strings.")
-            program = self.program.get().strip()
-            if not program or "\x00" in program:
-                raise ValueError("Enter an executable name or path.")
+            self.session = self.state.manage(action, sid)
         except ValueError as error:
-            messagebox.showerror("Invalid command", str(error), parent=self.root)
+            self.statusBar().showMessage(str(error))
             return
-        self.start_command([program, *args], self.host.get())
-
-    def start_command(self, command, host):
-        self.tabs.select(1)
-        self.cancelled.clear()
-        self.review_open = True
-        self.timeline.selection_remove(*self.timeline.selection())
-        self.worker = Thread(target=self.run, args=(self.session, command, host))
-        self.worker.start()
+        self.chat_previews.pop(sid, None)
+        self.chat_status.pop(sid, None)
+        for run in self.state.history(sid):
+            self.live.pop(run["task_id"], None)
+        self.reload_sessions()
         self.refresh()
 
+    def submit_command(self):
+        if self.worker is not None:
+            return
+        command = self.program.text().strip()
+        try:
+            arguments = json.loads(self.arguments.text())
+            if (not command or "\x00" in command or not isinstance(arguments, list)
+                    or any(not isinstance(arg, str) or "\x00" in arg for arg in arguments)):
+                raise ValueError
+        except ValueError:
+            self.statusBar().showMessage("Enter an executable and a JSON list of argument strings.")
+            return
+        self.start_command([command, *arguments], host=self.host.isChecked(), kind="direct")
+
+    def start_command(self, argv, *, host, kind):
+        def work(run, confirm, show, write):
+            return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set)
+
+        self.start_job(kind, work)
+
+    def submit_task(self):
+        if self.worker is not None:
+            return
+        request = self.request.toPlainText().strip()
+        if not request:
+            self.statusBar().showMessage("Enter a task to plan.")
+            return
+        stepwise = self.stepwise.isChecked()
+        output = (self.expected_output.text().strip() or None) if stepwise else None
+        report = (self.expected_report.text().strip() or None) if stepwise else None
+        if report is not None and not report_filename_valid(report):
+            self.statusBar().showMessage("Enter a new workspace .json filename for the expected report.")
+            return
+        options = dict(stepwise=stepwise, expected_output=output, expected_report=report,
+                       host=self.task_host.isChecked(), cancelled=self.cancelled.is_set)
+        self.start_job("task", partial(natural_task, request=request, model=None, **options))
+
     def send_chat(self):
-        question = self.question.get().strip()
+        question = self.question.text().strip()
         if not question or self.worker is not None:
             return
         self.chat_previews.pop(self.session, None)
         key = os.getenv("DEEPSEEK_API_KEY")
         if not key:
-            self.chat_status[self.session] = "Set DEEPSEEK_API_KEY before starting the desktop app."
+            self.chat_status[self.session] = "Set DEEPSEEK_API_KEY before opening the desktop app."
             self.render_chat()
             return
-        self.question.set("")
-        self.chat_session = self.session
+        self.question.clear()
         self.chat_status[self.session] = f"You: {question}\nWaiting for DeepSeek…"
-        self.worker = Thread(target=self.run_chat, args=(self.session, key, question))
-        self.worker.start()
-        self.refresh()
+        self.start_job("chat", partial(self.ask, question=question, key=key))
 
-    def run_chat(self, session, key, question):
+    def ask(self, run, *, question, key):
         from openai import OpenAIError
+
         from .chat import ask, chat_client
 
-        state = State()
+        response = None
         try:
-            run = state.start(self.workspace, session_id=session)
-            try:
-                with chat_client(key) as client:
-                    response, notes = ask(state, session, client, question)
-            except (OpenAIError, ValueError) as error:
-                run.transition("planning", "failed", "chat_failed", done=True)
-                response = None
-                notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
-            else:
-                run.transition("planning", "completed", "chat_closed", done=True)
-                notice = "\n".join(f"Retrieved: {note['title']} ({note['source']})" for note in notes)
-            self.events.put(("chat_reply", (session, response, notice)))
-        finally:
-            state.db.close()
-            self.events.put(("done", None))
+            with chat_client(key) as client:
+                response, notes = ask(run.state, run.session, client, question)
+        except (OpenAIError, ValueError) as error:
+            run.transition("planning", "failed", "chat_failed", done=True)
+            notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
+        else:
+            run.transition("planning", "completed", "chat_closed", done=True)
+            notice = "\n".join(f"Retrieved: {note['title']} ({note['source']})" for note in notes)
+        self.events.put(("chat", (run.session, response, notice)))
 
     def review_chat(self):
         from .chat import preview_arguments
 
         if self.worker is None and self.session in self.chat_previews:
-            command = self.chat_previews.pop(self.session)
-            self.start_command(preview_arguments(command), host=False)
+            argv = preview_arguments(self.chat_previews.pop(self.session))
+            self.start_command(argv, host=False, kind="preview")
 
-    def run(self, session, command, host):
+    def start_job(self, kind, work):
+        self.cancelled.clear()
+        self.command_approved = False
+        self.job_kind = kind
+        self.job_session = self.session
+        self.run_id = None
+        self.statusBar().clearMessage()
+        self.worker = Thread(target=self.run_work, args=(self.session, kind, work))
+        self.worker.start()
+        self.refresh()
+
+    def run_work(self, session, kind, work):
+        last_message = ""
+
         def show(message):
+            nonlocal last_message
+            last_message = message
             self.events.put(("output", message + "\n"))
 
-        def confirm(_prompt):
-            self.events.put(("review", None))
+        def confirm(prompt):
+            if self.cancelled.is_set():
+                return None
+            self.events.put(("review", (prompt.removesuffix(" [y/N] "), last_message)))
             return self.answer.get()
 
         def write(stdout, stderr):
-            self.events.put(("output", (stdout + stderr).decode(errors="replace")))
+            self.events.put(("output", (stdout + stderr).decode(errors="replace") + "\n"))
 
         state = State()
         try:
             run = state.start(self.workspace, session_id=session)
             self.events.put(("started", run.id))
-            run_command(run, command, confirm, show, write, host=host, cancelled=self.cancelled.is_set)
+            if kind == "chat":
+                work(run)
+            else:
+                work(run, confirm=confirm, show=show, write=write)
         finally:
             state.db.close()
             self.events.put(("done", None))
 
-    def edited(self, *_args):
-        if self.review_open:
+    def edited(self):
+        if self.job_kind == "direct" and self.worker is not None and not self.command_approved:
+            self.statusBar().showMessage("Command changed. Review the new command to execute it.")
             self.cancel()
 
     def decide(self, answer):
-        if not self.pending:
+        if self.pending is None:
             return
-        self.pending = False
-        self.review_open = False
+        if answer is not None and self.session != self.job_session:
+            return
+        self.pending = None
+        self.command_approved = answer is True
         self.answer.put(answer)
-        self.render_output()
+        self.render_run()
 
     def cancel(self):
         self.cancelled.set()
         self.decide(None)
+        self.cancel_button.setEnabled(False)
 
     def poll(self):
+        changed = False
+        changed_chat = False
         try:
             while True:
                 event, value = self.events.get_nowait()
+                changed = True
                 if event == "started":
                     self.run_id = value
                     self.live[value] = ""
                 elif event == "output":
                     self.live[self.run_id] += value
                 elif event == "review":
-                    self.pending = True
+                    self.pending = value
                     if self.cancelled.is_set():
                         self.decide(None)
-                elif event == "chat_reply":
+                elif event == "chat":
                     session, response, notice = value
                     self.chat_status[session] = notice
                     if response is not None and response.command:
                         self.chat_previews[session] = response.command
+                    changed_chat |= session == self.session
                 else:
                     self.worker.join()
                     self.worker = None
-                    self.chat_session = None
-                    self.review_open = False
-                self.refresh()
+                    self.job_kind = None
         except Empty:
-            self.root.after(30, self.poll)
+            pass
+        if changed:
+            self.refresh(chat=changed_chat)
 
-    def refresh(self):
-        selected = self.timeline.selection()
-        rows = self.state.history(self.session)
-        self.timeline.delete(*self.timeline.get_children())
-        for run in reversed(rows):
-            self.timeline.insert("", "end", iid=run["id"], text=run["id"][:12], values=(run["phase"],))
-        available = self.timeline.get_children()
-        if available:
-            item = selected[0] if selected and selected[0] in available else available[0]
-            if self.pending and self.run_id in available:
-                item = self.run_id
-            self.timeline.selection_set(item)
-        self.submit_button.configure(state="disabled" if self.worker else "normal")
-        self.cancel_button.configure(state="normal" if self.worker and self.chat_session is None else "disabled")
-        self.render_output()
-        self.render_chat()
+    def refresh(self, *, chat=True):
+        selected = self.timeline.currentItem()
+        selected_id = selected.data(0, Qt.ItemDataRole.UserRole) if selected else None
+        self.timeline.blockSignals(True)
+        self.timeline.clear()
+        items = {}
+        for run in reversed(self.state.history(self.session)):
+            title = f"Step {run['step']}" if run["id"] != run["task_id"] else run["id"][:12]
+            item = QTreeWidgetItem([title, run["phase"].replace("_", " ").title()])
+            item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
+            item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
+            item.setData(0, Qt.ItemDataRole.UserRole + 2, run)
+            item.setToolTip(0, run["id"])
+            items[run["id"]] = item
+        for run_id, item in items.items():
+            parent_id = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            if parent_id != run_id and parent_id in items:
+                items[parent_id].addChild(item)
+            else:
+                self.timeline.addTopLevelItem(item)
+        preferred = self.run_id if self.worker and self.job_session == self.session else selected_id
+        if items:
+            self.timeline.setCurrentItem(items.get(preferred, self.timeline.topLevelItem(0)))
+        self.timeline.expandAll()
+        self.timeline.resizeColumnToContents(0)
+        self.timeline.blockSignals(False)
+        session = self.session_list.currentItem()
+        self.session_title.setText(session.text() if session else "Shell Agent")
+        self.render_run()
+        self.update_controls()
+        if chat:
+            self.render_chat()
+
+    def update_controls(self):
+        idle = self.worker is None
+        for widget in (self.send_button, self.submit_button, self.task_button, self.request,
+                       self.task_host, self.stepwise):
+            widget.setEnabled(idle)
+        self.expected_output.setEnabled(idle and self.stepwise.isChecked())
+        self.expected_report.setEnabled(idle and self.stepwise.isChecked())
+        self.review_chat_button.setEnabled(idle and self.session in self.chat_previews)
+        self.cancel_button.setEnabled(not idle and self.job_kind != "chat" and not self.cancelled.is_set())
 
     def render_chat(self):
-        self.chat_output.configure(state="normal")
-        self.chat_output.delete("1.0", "end")
+        from html import escape
+
+        turns = []
         for turn in reversed(self.state.chat_turns(self.session)):
             reply = json.loads(turn["answer"])
-            self.chat_output.insert("end", f"You\n{turn['question']}\n\nShell Agent\n{reply['explanation']}\n")
+            question = escape(turn["question"]).replace("\n", "<br>")
+            answer = escape(reply["explanation"]).replace("\n", "<br>")
+            turns.append(f'<p style="color:#204dcb"><b>You</b><br>{question}</p>'
+                         f'<p><b>Shell Agent</b><br>{answer}</p>')
             if reply.get("command"):
-                self.chat_output.insert("end", f"Command preview\n{reply['command']}\n")
-            self.chat_output.insert("end", "\n")
-        self.chat_output.configure(state="disabled")
-        self.chat_output.see("end")
-        self.chat_notice.configure(text=self.chat_status.get(self.session, ""))
-        self.send_button.configure(state="disabled" if self.worker else "normal")
-        eligible = self.worker is None and self.session in self.chat_previews
-        self.review_chat_button.configure(state="normal" if eligible else "disabled")
+                turns.append(f'<pre style="background:#e7eefb;color:#173364">{escape(reply["command"])}</pre>')
+        self.chat_output.setHtml("".join(turns))
+        self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
+        self.chat_notice.setText(self.chat_status.get(self.session, ""))
 
-    def render_output(self):
-        selection = self.timeline.selection()
-        run_id = selection[0] if selection else None
-        eligible = self.pending and run_id == self.run_id
-        for button in (self.approve, self.decline):
-            button.configure(state="normal" if eligible else "disabled")
-        message = self.live.get(run_id, "")
-        self.output.configure(state="normal")
-        self.output.delete("1.0", "end")
-        self.output.insert("1.0", message)
-        self.output.configure(state="disabled")
-
-    def close(self):
-        if self.worker is not None:
-            self.cancel()
-            self.root.after(30, self.close)
+    def render_run(self, *_args):
+        item = self.timeline.currentItem()
+        run = item.data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
+        eligible = (self.pending is not None and self.session == self.job_session and run is not None
+                    and run["task_id"] == self.run_id)
+        self.review_preview.setVisible(eligible)
+        if eligible:
+            prompt, preview = self.pending
+            self.review_title.setText(prompt)
+            self.review_preview.setPlainText(review_text(json.loads(preview)))
         else:
-            self.root.destroy()
+            self.review_title.setText("Review & output")
+        self.approve.setEnabled(eligible)
+        self.decline.setEnabled(eligible)
+        message = ""
+        if run is not None:
+            message = self.live.get(run["task_id"], "")
+            if eligible:
+                message = message.removesuffix(preview + "\n")
+            if not message:
+                message = "\n".join(
+                    f'{event["time"]}  {event["event"].replace("_", " ")}' for event in run["events"]
+                )
+        if self.output.toPlainText() != message:
+            self.output.setPlainText(message)
+            self.output.moveCursor(QTextCursor.MoveOperation.End)
+
+    def closeEvent(self, event):
+        if self.worker is not None:
+            event.ignore()
+            self.cancel()
+            QTimer.singleShot(80, self.close)
+        else:
+            super().closeEvent(event)
 
 
 def main():
-    try:
-        root = tk.Tk()
-    except tk.TclError as error:
-        print(f"Desktop needs a graphical session: {error}", file=sys.stderr)
+    if sys.platform.startswith("linux") and not any(
+        os.getenv(name) for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
+    ):
+        print("Desktop needs a graphical session.", file=sys.stderr)
         return 2
+    app = QApplication(sys.argv[:1])
+    app.setStyle("Fusion")
     state = State()
     try:
-        Desktop(root, Path.cwd().resolve(), state)
-        root.mainloop()
+        window = Desktop(Path.cwd().resolve(), state)
+        window.show()
+        return app.exec()
     finally:
         state.db.close()
-    return 0

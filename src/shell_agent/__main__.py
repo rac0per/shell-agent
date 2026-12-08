@@ -57,10 +57,9 @@ def main():
         try:
             from .desktop import main as desktop_main
         except ModuleNotFoundError as error:
-            if error.name not in {"tkinter", "_tkinter"}:
+            if error.name != "PySide6":
                 raise
-            print("Desktop needs Python Tcl/Tk support. Install the Tkinter package for your Python distribution.",
-                  file=sys.stderr)
+            print('Install desktop support with python -m pip install "shell-agent[desktop]".', file=sys.stderr)
             return 2
         return desktop_main()
     state = State()

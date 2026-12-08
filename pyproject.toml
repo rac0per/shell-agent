@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = ["psutil>=6.0", "openai>=2,<3", "pydantic>=2,<3"]
 
 [project.optional-dependencies]
+desktop = ["PySide6-Essentials>=6.8,<7"]
 hybrid = ["sentence-transformers>=3,<7"]
 
 [project.scripts]

@@ -1,6 +1,12 @@
 # Progress
 
-Current phase: desktop conversation and direct-command review are implemented. Desktop natural-language task execution and stepwise tasks remain in Section 5. OS-level isolation remains open.
+Current phase: Section 5 and the desktop milestone are complete. OS-level isolation and remaining reference workflow verification are open.
+
+## 2026-12-08 | Qt desktop and reviewed tasks
+
+- `desktop.py` replaces Tkinter with Qt Widgets and adds natural-language tasks, step history, expected output and report checks, plus session clearing and deletion. `tasks.py` carries desktop cancellation through planning and command execution. The `desktop` extra packages the UI dependency.
+- `tests/test_desktop.py` covers chat, stale review after edits, step approval and decline, cancellation across sessions, and session history controls. A live DeepSeek Windows run completed Git version and status with two approved steps. Debian needed the Qt X11 libraries listed in the README. The Windows and Debian desktop tests passed.
+- Windows and Debian 12 each passed 42 regression tests. Debian was tested with the installed desktop extra and Xvfb. The Actions matrix installs the desktop extra for future runs.
 
 ## 2026-12-07 | Desktop conversation
 

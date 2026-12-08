@@ -64,6 +64,7 @@ QTreeWidget::item:selected { background: #dce7ff; color: #183472; }
 QHeaderView::section { background: #edf2fa; border: none; padding: 7px; font-weight: 600; }
 QLabel#reviewPermissions { background: #edf3fb; color: #233c62; border-radius: 6px; padding: 8px; }
 QLabel#reviewPermissions[host="true"] { background: #fff4da; color: #694411; }
+QLabel#runFailure { background: #fff0ec; color: #702e23; border-radius: 6px; padding: 8px; }
 #runPanel QScrollBar:vertical { background: #f0f4f9; width: 10px; margin: 2px; }
 #runPanel QScrollBar::handle:vertical { background: #a1b2ca; min-height: 24px; border-radius: 3px; }
 #runPanel QScrollBar::add-line:vertical, #runPanel QScrollBar::sub-line:vertical { height: 0; }
@@ -173,6 +174,36 @@ def run_operations(run):
     if "export" in operations:
         operations.pop("listeners", None)
     return list(operations.values())
+
+
+def failure_summary(run):
+    if run["phase"] != "failed" or not run["events"]:
+        return ""
+    event = run["events"][-1]
+    if event["event"] == "exited":
+        return f'The command exited with code {event["result"]}. See the output below.'
+    if event["event"] != "unverified_completion":
+        return {
+            "launch_failed": "The execution environment failed while starting or running the command.",
+            "planning_failed": "The planner could not produce a usable plan.",
+            "missing_completion_criteria": "The planner did not specify how to verify the requested result.",
+            "unverified_step": "A step ran but did not produce the evidence required for this task.",
+            "verification_failed": "The command exited successfully, but its output did not match the expected result.",
+        }.get(event["event"], "")
+
+    details = json.loads(event["details"]) if event["details"] else {}
+    explanation = {
+        "artifacts_missing": "The required output files were not verified.",
+        "no_step_results": "There were no step results to check.",
+        "report_missing": "The required report was not verified.",
+        "expected_output_missing": "The expected text did not appear in the command output.",
+    }.get(details.get("reason"), "")
+    if details.get("reason") == "criteria_not_met":
+        checks = [RUN_OPERATIONS[operation] for operation in details["operations"]]
+        if details["report_missing"]:
+            checks.append("Verify the required report")
+        return "The task result could not be verified.\nStill required\n" + "\n".join(f"• {check}" for check in checks)
+    return "The task result could not be verified." + (" " + explanation if explanation else "")
 
 
 class Desktop(QMainWindow):
@@ -361,6 +392,9 @@ class Desktop(QMainWindow):
         self.review_context.setWordWrap(True)
         self.review_context.hide()
         layout.addWidget(self.review_context)
+        self.run_failure = label("", "runFailure")
+        self.run_failure.hide()
+        layout.addWidget(self.run_failure)
         self.review_pending_button = button("Review pending step", self.focus_pending_review, primary=True)
         self.review_pending_button.hide()
         layout.addWidget(self.review_pending_button, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -689,6 +723,7 @@ class Desktop(QMainWindow):
                     self.live[self.run_id] += value
                 elif event == "review":
                     self.pending = value
+                    self.live[self.run_id] = self.live[self.run_id].removesuffix(value[1] + "\n")
                     if self.cancelled.is_set():
                         self.decide(None)
                 elif event == "chat":
@@ -845,6 +880,9 @@ class Desktop(QMainWindow):
                           and self.session == self.job_session and run is not None and run["task_id"] == self.run_id)
         eligible = reviewing_task and item == self.pending_review_item
         self.review_pending_button.setVisible(reviewing_task and not eligible)
+        failure = failure_summary(run) if run is not None else ""
+        self.run_failure.setText(failure)
+        self.run_failure.setVisible(bool(failure))
         self.review_context.setVisible(item is not None)
         if item is None:
             self.review_context.clear()
@@ -874,8 +912,7 @@ class Desktop(QMainWindow):
         if run is not None:
             if run["id"] == run["task_id"]:
                 message = self.live.get(run["id"], "")
-                if reviewing_task:
-                    message = message.removesuffix(self.pending[1] + "\n")
+
             last_event = run["events"][-1] if run["events"] else None
             if (last_event and last_event["event"] == "unsupported" and last_event["details"]
                     and json.loads(last_event["details"]).get("reason") == "outside_restricted_scope"):

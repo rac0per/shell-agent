@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Explain desktop task failures
+
+- `desktop.py` shows failure reasons above the output and leaves approval JSON in the review view. `tasks.py` saves verification failure reasons and the missing operation categories without storing expected text or filenames.
+- All 36 focused Windows desktop, state, chat-preview, and planner tests passed. The regression covers a successful command followed by failed task verification and reopening the failed result from saved history.
+
 ## 2026-12-09 | Refresh active desktop run phases
 
 - `desktop.py` checks persisted phases during quiet periods, and `state.py` exposes a lightweight phase query for the active task and its steps. The review panel keeps the selected row and reflects running or cancelling without waiting for process output.

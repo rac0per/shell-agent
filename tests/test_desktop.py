@@ -485,6 +485,33 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("desktop fixture", ui.output.toPlainText())
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Task · Query workspace files")
 
+    def test_task_verification_failure_explains_missing_results_above_output(self):
+        from shell_agent.planner import CompletionCriteria, TaskPlan
+
+        ui = self.ui
+        ui.request.setPlainText("Measure the workspace files.")
+        plans = [
+            TaskPlan(operation="git_version", criteria=CompletionCriteria(operations=["files"], report=None)),
+            TaskPlan(operation="complete", message="The command finished."),
+        ]
+        with patch("shell_agent.planner.plan_task", side_effect=plans):
+            ui.task_button.click()
+            self.wait_review()
+            self.assertIn("--version", ui.review_preview.toPlainText())
+            ui.approve.click()
+            self.wait_done()
+        self.assertTrue(ui.run_failure.isVisible())
+        self.assertIn("task result could not be verified", ui.run_failure.text())
+        self.assertIn("Query workspace files", ui.run_failure.text())
+        self.assertIn("git version", ui.output.toPlainText())
+        self.assertIn("Exit 0", ui.output.toPlainText())
+        self.assertNotIn('"decision": "approval_required"', ui.output.toPlainText())
+        ui.live.clear()
+        ui.refresh()
+        self.assertIn("Query workspace files", ui.run_failure.text())
+        ui.timeline.setCurrentItem(ui.timeline.topLevelItem(0).child(0))
+        self.assertFalse(ui.run_failure.isVisible())
+
     def test_stepwise_status_updates_while_an_approved_command_has_no_output(self):
         from shell_agent.execution import ProcessResult
         from shell_agent.planner import TaskPlan

@@ -383,7 +383,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if plan.operation == "complete":
             missing = missing_artifacts(required_artifacts, observed, run.workspace)
             if missing:
-                run.transition("planning", "failed", "unverified_completion", done=True)
+                run.transition("planning", "failed", "unverified_completion", done=True,
+                               details={"reason": "artifacts_missing"})
                 show("Required artifacts not verified: " + ", ".join(missing))
                 return 2
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
@@ -442,23 +443,31 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return 2
     if plan.operation == "complete":
         if not observed:
-            run.transition("planning", "failed", "unverified_completion", done=True)
+            run.transition("planning", "failed", "unverified_completion", done=True,
+                           details={"reason": "no_step_results"})
             show("Cannot verify task completion without observed step results.")
             return 2
         if expected_report is not None and not has_verified_report(observed, expected_report):
-            run.transition("planning", "failed", "unverified_completion", done=True)
+            run.transition("planning", "failed", "unverified_completion", done=True,
+                           details={"reason": "report_missing"})
             show(f"Expected report was not verified: {expected_report}")
             return 2
         if expected_output is not None and not any(
             expected_output in result.get("stdout", "") for result in observed
         ):
-            run.transition("planning", "failed", "unverified_completion", done=True)
+            run.transition("planning", "failed", "unverified_completion", done=True,
+                           details={"reason": "expected_output_missing"})
             show("Expected text was not found in verified step output.")
             return 2
         event = "completion_proposed"
         if criteria is not None:
-            run.transition("planning", "failed", "unverified_completion", done=True)
-            show("Completion criteria not met: " + ", ".join(missing_results(criteria, observed)))
+            missing = missing_results(criteria, observed)
+            run.transition("planning", "failed", "unverified_completion", done=True, details={
+                "reason": "criteria_not_met",
+                "operations": [operation for operation in criteria.operations if operation in missing],
+                "report_missing": criteria.report in missing,
+            })
+            show("Completion criteria not met: " + ", ".join(missing))
             return 2
         if expected_output is not None:
             event = "output_completion_verified"

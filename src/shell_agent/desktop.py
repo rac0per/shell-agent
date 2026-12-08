@@ -770,6 +770,12 @@ class Desktop(QMainWindow):
                 message = self.live.get(run["id"], "")
             if eligible:
                 message = message.removesuffix(preview + "\n")
+            last_event = run["events"][-1] if run["events"] else None
+            if (last_event and last_event["event"] == "unsupported" and last_event["details"]
+                    and json.loads(last_event["details"]).get("reason") == "outside_restricted_scope"):
+                self.review_title.setText("Command blocked")
+                message = ("This command is outside the restricted execution policy.\n\n"
+                           "No approval was requested and no process was started.")
             if not message:
                 message = "\n".join(
                     f'{event["time"]}  {event["event"].replace("_", " ")}' for event in run["events"]

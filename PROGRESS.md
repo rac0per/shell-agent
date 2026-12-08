@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Explain restricted command rejections
+
+- `desktop.py` shows why a command was blocked and whether it started, using the saved rejection reason in run history. The CLI and execution policy keep their existing behavior.
+- All 14 focused Windows desktop and CLI chat-preview tests passed. The rejection test covers disabled approval, absence of a launch event, and rendering from saved history.
+
 ## 2026-12-09 | Remove the default session
 
 - `state.py` supports an empty session list and creates an unnamed session when work starts. The one-time migration removes the old empty placeholder and retains existing history under `Previous session`. `desktop.py` and the CLI handle an empty list, including after deleting the last session.

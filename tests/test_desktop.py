@@ -242,6 +242,24 @@ class DesktopTests(unittest.TestCase):
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
+    def test_unsupported_chat_preview_explains_why_it_stopped(self):
+        ui = self.ui
+        ui.chat_previews[self.original] = "git --version | git --version"
+        ui.update_controls()
+        ui.review_chat_button.click()
+        self.wait_done()
+        self.assertEqual(ui.review_title.text(), "Command blocked")
+        self.assertIn("outside the restricted execution policy", ui.output.toPlainText())
+        self.assertIn("no process was started", ui.output.toPlainText())
+        self.assertNotIn("Requested command:", ui.output.toPlainText())
+        self.assertFalse(ui.approve.isEnabled())
+        run = self.state.history(self.original)[-1]
+        self.assertEqual(run["phase"], "unsupported")
+        self.assertFalse(any(event["event"] == "launch_requested" for event in run["events"]))
+        ui.live.clear()
+        ui.refresh()
+        self.assertIn("no process was started", ui.output.toPlainText())
+
     def test_new_session_uses_first_chat_as_its_title(self):
         ui = self.ui
         ui.new_session()

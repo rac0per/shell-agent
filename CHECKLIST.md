@@ -124,6 +124,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Decode UTF-16 command output in the desktop and stepwise results. Verify Chinese WSL help and separately encoded stdout and stderr.
 - [x] Accept a plain command line in the desktop. Verify that quoted paths, spaces, empty arguments and explicit shell scripts reach exact-argument review.
 - [x] Make the desktop approval panel readable at normal window widths. Show permission scope and literal arguments clearly, and keep run output available in history.
+- [x] Explain restricted command rejections in desktop run history. Verify that the rejected chat preview offers no approval and starts no process.
 - [x] Connect desktop natural-language and stepwise tasks to the shared planner and approval flow. Verify each step, decline and cancellation on both platforms.
 
 ## 6. Reference Workflows and RAG

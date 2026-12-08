@@ -45,7 +45,7 @@ On a minimal Debian or Ubuntu system using X11 or XWayland, install the Qt runti
 sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
 ```
 
-- **Chat** uses the same DeepSeek configuration, recent session history and default reference retrieval as `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. When the reply includes a command preview, **Review latest command** sends it to local review. Supported Git commands require approval before launch.
+- **Chat** shows your message in the conversation immediately and streams the DeepSeek reply below it. It shares the recent session history and default reference retrieval with `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. Once a reply and its command preview are validated, **Review latest command** sends the preview to local review. Supported Git commands require approval before launch.
 - **Tasks** accepts a natural-language request. Enable stepwise planning to see individual steps and approve each one. Enter expected output or an expected report filename when the run needs a specific result.
 - **Commands** lets you enter an executable and a JSON argument list. The initial fields show a Git status example. Direct commands work without a model key.
 

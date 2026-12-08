@@ -1,4 +1,5 @@
 """Qt desktop workspace for chat, planning, and reviewed local execution."""
+from dataclasses import dataclass
 from functools import partial
 import json
 import os
@@ -100,6 +101,13 @@ def review_text(spec):
     )
 
 
+@dataclass
+class ChatDraft:
+    question: str
+    history: list
+    answer: str = ""
+
+
 class Desktop(QMainWindow):
     def __init__(self, workspace, state):
         super().__init__()
@@ -117,6 +125,8 @@ class Desktop(QMainWindow):
         self.live = {}
         self.chat_previews = {}
         self.chat_status = {}
+        self.chat_drafts = {}
+        self.chat_view_session = None
 
         self.setWindowTitle("Shell Agent")
         self.resize(1330, 800)
@@ -323,6 +333,7 @@ class Desktop(QMainWindow):
             return
         self.chat_previews.pop(sid, None)
         self.chat_status.pop(sid, None)
+        self.chat_drafts.pop(sid, None)
         for run in self.state.history(sid):
             self.live.pop(run["task_id"], None)
         self.reload_sessions()
@@ -379,8 +390,10 @@ class Desktop(QMainWindow):
             self.render_chat()
             return
         self.question.clear()
-        self.chat_status[self.session] = f"You: {question}\nWaiting for DeepSeek…"
+        self.chat_status.pop(self.session, None)
+        self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
         self.start_job("chat", partial(self.ask, question=question, key=key))
+        self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
     def ask(self, run, *, question, key):
         from openai import OpenAIError
@@ -390,7 +403,9 @@ class Desktop(QMainWindow):
         response = None
         try:
             with chat_client(key) as client:
-                response, notes = ask(run.state, run.session, client, question)
+                response, notes = ask(run.state, run.session, client, question, on_text=lambda text: self.events.put(
+                    ("chat_delta", (run.session, text))
+                ))
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)
             notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
@@ -474,6 +489,11 @@ class Desktop(QMainWindow):
         try:
             while True:
                 event, value = self.events.get_nowait()
+                if event == "chat_delta":
+                    session, text = value
+                    self.chat_drafts[session].answer = text
+                    changed_chat |= session == self.session
+                    continue
                 changed = True
                 if event == "started":
                     self.run_id = value
@@ -487,8 +507,10 @@ class Desktop(QMainWindow):
                 elif event == "chat":
                     session, response, notice = value
                     self.chat_status[session] = notice
-                    if response is not None and response.command:
-                        self.chat_previews[session] = response.command
+                    if response is not None:
+                        self.chat_drafts.pop(session)
+                        if response.command:
+                            self.chat_previews[session] = response.command
                     changed_chat |= session == self.session
                 else:
                     self.worker.join()
@@ -498,6 +520,8 @@ class Desktop(QMainWindow):
             pass
         if changed:
             self.refresh(chat=changed_chat)
+        elif changed_chat:
+            self.render_chat()
 
     def refresh(self, *, chat=True):
         selected = self.timeline.currentItem()
@@ -545,8 +569,14 @@ class Desktop(QMainWindow):
     def render_chat(self):
         from html import escape
 
+        scroll = self.chat_output.verticalScrollBar()
+        position = scroll.value()
+        follow = self.chat_view_session != self.session or scroll.maximum() - position <= 16
+        self.chat_view_session = self.session
         turns = []
-        for turn in reversed(self.state.chat_turns(self.session)):
+        draft = self.chat_drafts.get(self.session)
+        history = draft.history if draft else self.state.chat_turns(self.session)
+        for turn in reversed(history):
             reply = json.loads(turn["answer"])
             question = escape(turn["question"]).replace("\n", "<br>")
             answer = escape(reply["explanation"]).replace("\n", "<br>")
@@ -554,8 +584,19 @@ class Desktop(QMainWindow):
                          f'<p><b>Shell Agent</b><br>{answer}</p>')
             if reply.get("command"):
                 turns.append(f'<pre style="background:#e7eefb;color:#173364">{escape(reply["command"])}</pre>')
+        if draft:
+            question = escape(draft.question).replace("\n", "<br>")
+            turns.append(f'<p style="color:#204dcb"><b>You</b><br>{question}</p>')
+            answer = escape(draft.answer).replace("\n", "<br>")
+            if not answer and not self.chat_status.get(self.session):
+                answer = '<span style="color:#546884">Waiting for DeepSeek…</span>'
+            if answer:
+                turns.append(f'<p><b>Shell Agent</b><br>{answer}</p>')
         self.chat_output.setHtml("".join(turns))
-        self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
+        if follow:
+            self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
+        else:
+            scroll.setValue(position)
         self.chat_notice.setText(self.chat_status.get(self.session, ""))
 
     def render_run(self, *_args):

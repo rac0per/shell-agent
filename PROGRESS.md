@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Streaming desktop conversation
+
+- `desktop.py` shows sent messages immediately in the transcript and applies incremental reply text to the originating session. `chat.py` streams DeepSeek JSON, displays only decoded explanation text, and saves history or exposes command review after a complete, validated reply. Partial decoding uses Pydantic 2.10 or later.
+- Qt tests cover partial text before completion, session switching, and incomplete replies. A live Chinese DeepSeek request streamed in the Windows desktop transcript before the final response.
+- Windows regression passed 70 tests with two skips. Debian passed all six desktop tests with Pydantic 2.10.6.
+
 ## 2026-12-08 | Default command isolation
 
 - `tasks.py` keeps the restricted policy for eligible reads. General structured commands use the platform sandbox after review. Missing isolation or guest executables stop before approval. Explicit denials remain final in default mode, and host access is still user-selected. Chat's free-form preview uses the restricted parser and review path.

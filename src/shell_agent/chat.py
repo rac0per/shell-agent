@@ -7,6 +7,7 @@ import sys
 
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic_core import from_json
 
 from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL
 from .retrieval import retrieve, semantic_index
@@ -20,11 +21,14 @@ class ChatReply(BaseModel):
     explanation: str = Field(min_length=1)
 
 
-def reply(client, messages):
-    response = client.chat.completions.create(
-        model=DEEPSEEK_MODEL, messages=messages, response_format={"type": "json_object"},
-        extra_body={"thinking": {"type": "disabled"}})
-    content = response.choices[0].message.content if response.choices else None
+def reply(client, messages, *, on_text=None):
+    options = dict(model=DEEPSEEK_MODEL, messages=messages, response_format={"type": "json_object"},
+                   extra_body={"thinking": {"type": "disabled"}})
+    if on_text is None:
+        response = client.chat.completions.create(**options)
+        content = response.choices[0].message.content if response.choices else None
+    else:
+        content = stream_reply(client, options, on_text)
     if not content:
         raise ValueError("Empty model response.")
     result = ChatReply.model_validate_json(content)
@@ -33,6 +37,33 @@ def reply(client, messages):
     if not result.explanation.strip():
         raise ValueError("Empty explanation.")
     return result
+
+
+def stream_reply(client, options, on_text):
+    content = ""
+    displayed = ""
+    finished = False
+    with client.chat.completions.create(stream=True, **options) as stream:
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            if choice.finish_reason is not None:
+                finished = choice.finish_reason == "stop"
+            if not choice.delta.content:
+                continue
+            content += choice.delta.content
+            try:
+                partial = from_json(content, allow_partial="trailing-strings")
+            except ValueError:
+                continue
+            text = partial.get("explanation") if isinstance(partial, dict) else None
+            if isinstance(text, str) and text != displayed and text.startswith(displayed):
+                displayed = text
+                on_text(text)
+    if not finished:
+        raise ValueError("The model stream ended before the reply was complete.")
+    return content
 
 
 def chat_client(key):
@@ -47,14 +78,14 @@ def preview_arguments(command):
     return re.split(r"[ \t]+", command.strip(" \t"))
 
 
-def ask(state, session, client, question, *, rag=True, hybrid=False):
+def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=None):
     system = platform.system()
     shell = shell_name()
     instruction = (
         f"You are Shell Agent, configured to use DeepSeek {DEEPSEEK_MODEL}. "
         "Use that identity even if earlier conversation claims a different model. "
         f"The current shell is {shell}. Answer in the user's language. Return JSON "
-        'matching this example: {"command":null,"explanation":"Answer"}. No extra fields. '
+        'matching this example: {"explanation":"Answer","command":null}. No extra fields. '
         "For an operation request, "
         "generate one command or pipeline for this shell and explain its scope and effects. "
         "Use relative paths for the current directory. When revising a proposal, retain "
@@ -79,7 +110,7 @@ def ask(state, session, client, question, *, rag=True, hybrid=False):
         messages.extend([{"role": "user", "content": turn["question"]},
                          {"role": "assistant", "content": turn["answer"]}])
     messages.append({"role": "user", "content": question})
-    result = reply(client, messages)
+    result = reply(client, messages, on_text=on_text)
     state.db.execute("INSERT INTO chat_turns VALUES(?,?,?)", (session, question, result.model_dump_json()))
     return result, notes
 

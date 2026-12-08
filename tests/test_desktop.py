@@ -1,15 +1,22 @@
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import json
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from shell_agent.state import State
+
+
+def chat_chunk(content=None, *, finish_reason=None):
+    return SimpleNamespace(choices=[SimpleNamespace(
+        delta=SimpleNamespace(content=content), finish_reason=finish_reason,
+    )])
 
 
 class DesktopTests(unittest.TestCase):
@@ -103,7 +110,7 @@ class DesktopTests(unittest.TestCase):
                 {"command": "git --version", "explanation": "Display the Git version."},
             ]
             create.side_effect = [
-                SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(reply)))])
+                nullcontext([chat_chunk(json.dumps(reply)), chat_chunk(finish_reason="stop")])
                 for reply in responses
             ]
             for question in ("What does Git do?", "How do I check its version?"):
@@ -111,6 +118,7 @@ class DesktopTests(unittest.TestCase):
                 ui.send_button.click()
                 self.wait_done()
         self.assertEqual(create.call_args.kwargs["messages"][-3]["content"], "What does Git do?")
+        self.assertTrue(create.call_args.kwargs["stream"])
         self.assertIn("Git tracks changes.", ui.chat_output.toPlainText())
         self.assertIn("git --version", ui.chat_output.toPlainText())
         self.assertEqual(len(self.state.chat_turns(self.other)), 2)
@@ -130,6 +138,64 @@ class DesktopTests(unittest.TestCase):
             self.assertNotIn("git version", ui.output.toPlainText())
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
+
+    def test_chat_shows_user_and_streamed_text_before_completion(self):
+        ui = self.ui
+        start = Event()
+        finish = Event()
+
+        def chunks():
+            if not start.wait(timeout=10):
+                return
+            yield chat_chunk('{"command":"git --version","explanation":"First <part>')
+            if not finish.wait(timeout=10):
+                return
+            yield chat_chunk(' and final part."}')
+            yield chat_chunk(finish_reason="stop")
+
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.return_value = nullcontext(chunks())
+            try:
+                ui.question.setText("Show the Git version.")
+                ui.send_button.click()
+                self.assertIn("Show the Git version.", ui.chat_output.toPlainText())
+                self.assertIn("Waiting for DeepSeek", ui.chat_output.toPlainText())
+                start.set()
+                self.until(lambda: "First <part>" in ui.chat_output.toPlainText())
+                self.assertNotIn("final part", ui.chat_output.toPlainText())
+                self.assertNotIn("git --version", ui.chat_output.toPlainText())
+                self.assertFalse(ui.review_chat_button.isEnabled())
+                self.assertEqual(self.state.chat_turns(self.original), [])
+                ui.session_list.setCurrentRow(1)
+                self.assertNotIn("First <part>", ui.chat_output.toPlainText())
+                ui.session_list.setCurrentRow(0)
+                self.assertIn("First <part>", ui.chat_output.toPlainText())
+            finally:
+                start.set()
+                finish.set()
+            self.wait_done()
+        transcript = ui.chat_output.toPlainText()
+        self.assertEqual(transcript.count("Show the Git version."), 1)
+        self.assertIn("First <part> and final part.", transcript)
+        self.assertIn("git --version", transcript)
+        self.assertTrue(ui.review_chat_button.isEnabled())
+        self.assertEqual(len(self.state.chat_turns(self.original)), 1)
+
+    def test_incomplete_chat_does_not_save_or_offer_a_command(self):
+        ui = self.ui
+        payload = '{"command":"git --version","explanation":"Partial reply."}'
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.return_value = nullcontext([chat_chunk(payload), chat_chunk(finish_reason="length")])
+            ui.question.setText("Show the Git version.")
+            ui.send_button.click()
+            self.wait_done()
+        self.assertIn("Show the Git version.", ui.chat_output.toPlainText())
+        self.assertIn("Partial reply.", ui.chat_output.toPlainText())
+        self.assertIn("Chat failed", ui.chat_notice.text())
+        self.assertFalse(ui.review_chat_button.isEnabled())
+        self.assertEqual(self.state.chat_turns(self.original), [])
 
     def test_file_task_waits_for_workspace_read_approval(self):
         from shell_agent.planner import TaskPlan

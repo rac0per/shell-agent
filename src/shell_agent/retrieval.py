@@ -28,7 +28,7 @@ def semantic_index():
     return model, model.encode(passages, normalize_embeddings=True)
 
 
-def retrieve(question, system, *, hybrid=False, previous_question=None):
+def retrieve(question, system, *, hybrid=False, previous_question=None, scope="chat"):
     query = question if not hybrid or not previous_question else f"{previous_question}\n{question}"
     text = query.casefold()
     if hybrid:
@@ -38,6 +38,8 @@ def retrieve(question, system, *, hybrid=False, previous_question=None):
 
     matches = []
     for index, note in enumerate(references()):
+        if note.get("scope", "chat") != scope:
+            continue
         if note["platform"] not in ("any", system):
             continue
         score = keyword_score(text, note)

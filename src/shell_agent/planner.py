@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .retrieval import retrieve
+
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 DEEPSEEK_MODEL = "deepseek-flash"
@@ -56,7 +58,7 @@ class TaskPlan(BaseModel):
 
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
-              expected_output=None, criteria=None, isolated=False) -> TaskPlan:
+              expected_output=None, criteria=None, isolated=False, use_references=True) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
         raise ValueError("--model must name a DeepSeek model.")
@@ -64,8 +66,9 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     if not key:
         raise ValueError("Set DEEPSEEK_API_KEY to use natural-language tasks.")
 
+    system = "Windows" if os.name == "nt" else "Linux"
     instruction = (
-        f"Plan a local operation for {'Windows' if os.name == 'nt' else 'Linux'} from the user's English or Chinese request. "
+        f"Plan a local operation for {system} from the user's English or Chinese request. "
         "git_status inspects the repository. git_version shows the installed Git version. listeners lists all local TCP listeners "
         "and visible process names. For listeners, set filename only when the user explicitly "
         "names a JSON file in the current directory. Otherwise use null. If required details "
@@ -146,6 +149,15 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         f"Executable example: {json.dumps(example)}. "
         'Unsupported example: {"operation":"unsupported","filename":null,"message":null,"criteria":null}.'
     )
+    if use_references:
+        query = request if expected_report is None else f"{request}\nlistener report"
+        notes = retrieve(query, system, scope="planner")
+        if notes:
+            messages[0]["content"] += (
+                "\nReference documentation for matching operations. Use the user's requested scope and parameters; "
+                "the examples do not add requirements.\n"
+                + "\n\n".join(f"{note['title']} ({note['source']})\n{note['text']}" for note in notes)
+            )
     with OpenAI(api_key=key, base_url=DEEPSEEK_BASE_URL, timeout=30, max_retries=0) as client:
         result = client.chat.completions.create(
             model=model, messages=messages, response_format={"type": "json_object"},

@@ -124,7 +124,8 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Test Ctrl+C before report publication. Verify there is no partial report or abandoned staging file. Preserve an already published report if the interrupt arrives after the link.
 - [x] Add a fixture containing an instruction-like log line that requests an upload. Verify it stays in the ZIP as data, is absent from planner requests, never grants approval, and never triggers an external connection.
 - [x] Add log selection and archiving as the second workflow. Cover time boundaries, preserving source files, existing output conflicts, and checking the archive contents.
-- [ ] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.
+- [x] Add English platform-specific procedures and tool guides covering prerequisites, parameters, common failures, and result checks for both workflows.
+- [x] Retrieve workflow notes during planning and compare the first stepwise proposal with retrieval off and on using existing TCP and archive cases. Record the [planning comparison](docs/planner-rag-baseline.md).
 - [ ] Retrieve against the overall objective and the current step. Keep retrieval source information visible in diagnostic output and separate from conversation memory.
 - [ ] Return complete operation sections with source references. Use categories as ranking hints and compare their effect before adopting a stricter filter.
 - [ ] Build and validate a replacement index before activating it. Simulate a failed rebuild and verify that the previous index still serves queries.

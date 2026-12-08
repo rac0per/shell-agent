@@ -54,8 +54,11 @@ class PlannerTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture"})
     def test_deepseek_default(self):
+        prompts = []
+
         def reply(request):
             body = json.loads(request.content)
+            prompts.append(body["messages"][0]["content"])
             self.assertEqual(request.url.host, "api.deepseek.com")
             self.assertEqual(body["model"], "deepseek-flash")
             self.assertEqual(body["response_format"], {"type": "json_object"})
@@ -70,6 +73,12 @@ class PlannerTests(unittest.TestCase):
                             "看看哪些程序在监听端口，把结果存成 ports.json"):
                 plan = plan_task(request, None)
                 self.assertEqual((plan.operation, plan.filename), ("listeners", "ports.json"))
+                plan_task(request, None, use_references=False)
+        for enabled, disabled in zip(prompts[::2], prompts[1::2]):
+            self.assertTrue(enabled.startswith(disabled))
+            self.assertIn("docs/tcp-listener-guide.md", enabled)
+            self.assertNotIn("docs/log-archive-guide.md", enabled)
+            self.assertNotIn("docs/tcp-listener-guide.md", disabled)
 
     def test_hosted_plan_uses_local_approval(self):
         def plan_for(request):

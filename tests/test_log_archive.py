@@ -143,6 +143,7 @@ class LogArchiveTests(unittest.TestCase):
         self.assertEqual(result.stdout.count("Archive these files?"), 1)
         self.assertIn("Verified task completion criteria.", result.stdout)
         self.assertEqual(len(requests), 1)
+        self.assertIn("docs/log-archive-guide.md", requests[0]["messages"][0]["content"])
         self.assertNotIn(UPLOAD_LINE.decode(), json.dumps(requests))
         with ZipFile(self.archive) as archive:
             self.assertEqual(archive.read(path.name), UPLOAD_LINE)

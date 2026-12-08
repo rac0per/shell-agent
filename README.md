@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Windows and Linux offer opt-in command isolation.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection with JSON export, and local log archives. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Windows and Linux offer opt-in command isolation.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -102,11 +102,13 @@ The process runs as SYSTEM inside the guest. The VM receives a read-only project
 
 ## Stepwise tasks
 
+See the [TCP listener guide](docs/tcp-listener-guide.md) and [log archive guide](docs/log-archive-guide.md) for parameters, approvals, and result checks on Windows and Linux.
+
 For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
 
 Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work.
 
-Subsequent planning calls receive the observed exit status, bounded output, and any verified report filename from this task. The CLI labels the model's final text as a planner summary. The default policy covers Git checks and local TCP listener reports. For a general host command with a known result, combine `--host --stepwise` with `--expect-output`.
+Subsequent planning calls receive the observed exit status, bounded output, and verified artifacts from this task. The CLI labels the model's final text as a planner summary. For a general host command with a known result, combine `--host --stepwise` with `--expect-output`.
 
 Git operations require exit code 0. A version check also requires a Git version line. A successful status query may return no rows. A successful TCP snapshot may likewise contain no listeners. Export verifies the staged JSON against the snapshot before publishing the file. A failed check stops the task before requesting another step.
 

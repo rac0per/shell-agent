@@ -2,6 +2,12 @@
 
 Current phase: desktop wheel acceptance and Linux and Windows sandbox verification are complete. Reference workflow verification and the final release are open.
 
+## 2026-12-08 | Reference guides and planner retrieval
+
+- Added English TCP and log archive guides under `docs/`. `references.json` packages one planner note per workflow. `retrieval.py` limits those notes to task planning, and `planner.py` sends matching notes and sources with the request.
+- `scripts/compare_planner_rag.py` and `docs/planner-rag-baseline.md` record 48 live DeepSeek calls on eight cases. Fully correct first proposals rose from 19/24 to 23/24. Both arms scored 24/24 on operation and parameters, and all misses omitted inferred completion criteria. One English archive trial regressed.
+- Windows regression passed 51 tests with two skips. The HTTP fixtures verified reference injection and the retrieval-off comparison without live credentials.
+
 ## 2026-12-08 | Local log archive workflow
 
 - `planner.py`, `tasks.py`, and `log_archive.py` add a reviewed ZIP of regular `.log` files directly in the workspace, using an inclusive UTC file modification window. One approval binds the source selection and destination. The executor verifies ZIP entries and CRCs before publishing without overwriting or removing files.

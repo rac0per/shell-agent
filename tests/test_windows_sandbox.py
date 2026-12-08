@@ -51,7 +51,6 @@ class WindowsSandboxTests(unittest.TestCase):
             state = State(root / "state")
             self.addCleanup(state.db.close)
             run = state.start(workspace)
-            sandbox = WindowsSandbox.prepare(run.workspace)
             script = (
                 "$ErrorActionPreference='Stop'; "
                 "if ((Get-Content -LiteralPath inside.txt) -ne 'project') { exit 11 }; "
@@ -70,8 +69,9 @@ class WindowsSandboxTests(unittest.TestCase):
             argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
             output = []
             self.assertEqual(run_command(run, argv, lambda _: True, output.append,
-                                         lambda stdout, stderr: output.extend([stdout, stderr]), sandbox=sandbox),
+                                         lambda stdout, stderr: output.extend([stdout, stderr])),
                              7, output)
+            self.assertIn('"policy": "isolated"', output[0])
             self.assertIn(b"windows-isolation-verified\r\n", output)
             self.assertIn(b"stderr-verified\r\n", output)
             with self.assertRaises(TimeoutError):
@@ -80,6 +80,7 @@ class WindowsSandboxTests(unittest.TestCase):
             self.assertEqual((workspace / "inside.txt").read_text(), "project")
 
             run = state.start(workspace)
+            sandbox = WindowsSandbox.prepare(run.workspace)
             exchange = None
 
             def track_exchange(**kwargs):

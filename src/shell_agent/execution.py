@@ -1,4 +1,4 @@
-"""Review commands for restricted or explicitly selected host execution."""
+"""Review commands under restricted, isolated, or explicit host execution."""
 from dataclasses import dataclass
 from contextlib import ExitStack
 import json
@@ -41,7 +41,9 @@ class Proposal:
             return {"decision": "approval_required", "reason": "isolated_command",
                     "executable": str(self.executable), "arguments": self.arguments,
                     "cwd": self.sandbox.guest_workspace, "workspace_source": str(self.cwd),
-                    "mode": self.mode, "policy": "isolated", "targets": [],
+                    "workspace_identity": self.sandbox.workspace_identity,
+                    "mode": self.mode, "policy": "isolated", "targets": None,
+                    "output": "captured stdout and stderr",
                     "effects": self.sandbox.effects}
         return {"decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",

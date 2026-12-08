@@ -113,7 +113,7 @@ def chat(state, *, rag=True, hybrid=False):
                     # Only horizontal separators delimit direct arguments. Shell syntax stays literal.
                     args = preview_arguments(pending_command)
                     pending_command = None
-                    run_command(step, args, confirm, print, write)
+                    run_command(step, args, confirm, print, write, auto_isolate=False)
                     continue
                 pending_command = None
                 try:

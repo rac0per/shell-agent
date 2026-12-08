@@ -32,24 +32,39 @@ def sandbox_backend():
     return WindowsSandbox if os.name == "nt" else LinuxSandbox
 
 
-def prepare_isolation(run, show):
+def prepare_isolation(run, show, *, operation=None):
     try:
         return sandbox_backend().prepare(run.workspace)
     except IsolationUnavailable as error:
-        run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+        run.transition("planning", "unsupported", "isolation_unavailable", operation, done=True)
         show(f"Required file or network isolation is unavailable. No process started. {error}")
         return None
 
 
-def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None):
+def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
+                require_isolation=False, auto_isolate=True):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
     elif command[:2] == ["git", "status"]:
         op = "git_status"
     try:
-        options = {"host": host} if sandbox is None else {"sandbox": sandbox}
-        proposal = propose(command, run.workspace, **options)
+        if sandbox is not None:
+            proposal = propose(command, run.workspace, sandbox=sandbox)
+        elif host:
+            proposal = propose(command, run.workspace, host=True)
+        else:
+            try:
+                proposal = propose(command, run.workspace, host=False)
+            except PolicyError as error:
+                if not auto_isolate or error.reason != "outside_restricted_scope":
+                    raise
+                proposal = None
+            if require_isolation or proposal is None:
+                sandbox = prepare_isolation(run, show, operation=op)
+                if sandbox is None:
+                    return 2
+                proposal = propose(command, run.workspace, sandbox=sandbox)
     except (PolicyError, FileNotFoundError) as error:
         event = error.decision if isinstance(error, PolicyError) else "unsupported"
         reason = error.reason if isinstance(error, PolicyError) else "executable_missing"
@@ -340,7 +355,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
-                             criteria=criteria, isolated=sandbox is not None, rag=rag, diagnostic=show,
+                             criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
                              required_artifacts=required_artifacts)
         except ValidationError:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
@@ -357,9 +372,9 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
-        if plan.requires_isolation and sandbox is None:
+        if plan.requires_isolation and sandbox is None and (host or plan.operation != "command"):
             run.transition("planning", "unsupported", "isolation_not_selected", done=True)
-            show("This proposal requires OS isolation. Select Require OS isolation before running it.")
+            show("This proposal requires OS isolation. Submit it as a sandbox-compatible command.")
             return 2
         if plan.operation == "complete":
             missing = missing_artifacts(required_artifacts, observed, run.workspace)
@@ -475,6 +490,6 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
-                           cancelled=cancelled, sandbox=sandbox)
+                           cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)

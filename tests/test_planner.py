@@ -23,7 +23,6 @@ class PlannerTests(unittest.TestCase):
             for argv, answer, code, marker in (
                 (["git", "status", "--short"], "n\n", 1, "Cancelled."),
                 (["git", "--version"], "y\n", 0, "git version "),
-                (["example-tool", "two words", ""], "", 2, "Unsupported by local execution policy"),
             ):
                 def reply(request):
                     return {"operation": "command", "filename": None, "argv": argv}

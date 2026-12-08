@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, workspace file queries, local TCP listener inspection with JSON export, and local log archives. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Windows and Linux offer opt-in command isolation.
+The default CLI policy supports reviewed Git checks, workspace file queries, local TCP listener inspection with JSON export, local log archives, and eligible general commands in OS isolation. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -66,6 +66,8 @@ Each query previews the directory, selected entries, requested operation and lim
 
 ## Running other programs
 
+In default mode, `run`, structured `task` commands, and the desktop **Commands** and **Tasks** views send eligible general commands to the OS sandbox for review. The preview shows the actual program, arguments, guest working directory, workspace source, and enforced limits. If the sandbox or requested executable is unavailable, the command stops before approval.
+
 Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode.
 
 ```sh
@@ -89,13 +91,14 @@ The executor closes stdin, retains up to 64 KiB each of stdout and stderr, repor
 
 ## Command sandbox
 
-Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** in the desktop app. Capability checks stop the command before launch if the required sandbox is unavailable.
+Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** in the desktop app, when you want to require this profile even for commands eligible for the default restricted review. Capability checks stop the command before launch if the required sandbox is unavailable.
 
 ### Linux
 
 Install Bubblewrap at `/usr/bin/bwrap` and libseccomp and ensure the kernel permits unprivileged user namespaces. On Debian or Ubuntu, the package names are `bubblewrap` and `libseccomp2`.
 
 ```sh
+shell-agent run ls -la
 shell-agent run --require-isolation git status --short
 ```
 
@@ -108,7 +111,7 @@ shell-agent run --require-isolation git status --short
 Enable Windows Sandbox and install the client update that provides `wsb.exe` on Windows 11 24H2 or later. Close any existing Sandbox instance before use. This backend runs the guest's built-in Windows PowerShell in a fresh VM for each approved command.
 
 ```powershell
-shell-agent run --require-isolation powershell -NoProfile -NonInteractive -Command 'Get-ChildItem'
+shell-agent run powershell -NoProfile -NonInteractive -Command 'Get-ChildItem -Force'
 ```
 
 The process runs as SYSTEM inside the guest. The VM receives a read-only project copy. Reparse points and hard-linked files are skipped when making the copy. Use relative project paths. Network, clipboard and device redirection are disabled. Guest temporary files are discarded, and only a per-run result directory is writable from the VM. Shell Agent reads bounded stdout and stderr and the exit status from that directory after shutdown. The sandbox does not transfer tools installed on the host or export files back into the project.

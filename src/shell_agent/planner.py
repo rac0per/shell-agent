@@ -75,7 +75,7 @@ PLAN_SCHEMA = json.dumps(TaskPlan.model_json_schema(), separators=(",", ":"))
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
               expected_output=None, criteria=None, isolated=False, use_references=True, rag="improved",
-              diagnostic=None, required_artifacts=()) -> TaskPlan:
+              diagnostic=None, required_artifacts=(), host=False) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
         raise ValueError("--model must name a DeepSeek model.")
@@ -118,6 +118,19 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                 "at /workspace. /tmp is private and writable only for the current command. Use relative project paths."
             )
         instruction += " Network access, host listener inspection and host workspace writes are unavailable."
+    elif not host:
+        if os.name == "nt":
+            instruction += (
+                " General commands in default mode run in Windows Sandbox. Propose the guest's built-in "
+                "powershell with -NoProfile -NonInteractive -Command and use relative workspace paths. "
+                "Host-installed tools are unavailable there."
+            )
+        else:
+            instruction += (
+                " General commands in default mode run in the Linux sandbox. Use programs under /usr "
+                "and relative paths for the read-only workspace mounted at /workspace."
+            )
+        instruction += " Isolated commands have private temporary storage and no network."
     if observed is None:
         instruction += " No results are supplied here, so do not choose complete."
     else:

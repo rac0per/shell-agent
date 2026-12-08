@@ -48,17 +48,14 @@
   {
     "id": "invalid-proposal",
     "args": [
-      "run",
-      "git",
-      "--version",
-      "extra"
+      "run"
     ],
     "answer": "y\n",
     "code": 2,
-    "visible": "Unsupported",
-    "phase": "unsupported",
+    "visible": "Enter an executable and its arguments.",
+    "phase": "invalid",
     "events": [
-      "unsupported"
+      "invalid"
     ]
   },
   {

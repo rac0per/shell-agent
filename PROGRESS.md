@@ -2,6 +2,13 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-08 | Default command isolation
+
+- `tasks.py` keeps the restricted policy for eligible reads. General structured commands use the platform sandbox after review. Missing isolation or guest executables stop before approval. Explicit denials remain final in default mode, and host access is still user-selected. Chat's free-form preview uses the restricted parser and review path.
+- Windows Sandbox passed a real default PowerShell read, isolation checks and cancellation. A live DeepSeek task also ran an approved PowerShell read in the guest. On Debian, the standard container masked the user namespace sysctl. Running the fixture in a container that allows that namespace setup verified real default execution as UID 65534.
+- The prior invalid CLI fixture used an extra Git argument that Git accepts inside the sandbox. Replaced it with an empty command to verify genuine invalid input.
+- Final regression passed 68 tests on Windows with two skips and 64 on Debian with six skips. The Windows live sandbox test passed separately.
+
 ## 2026-12-08 | Reviewed workspace file queries
 
 - `workspace_files.py` adds bounded nonrecursive listing, size ranking, UTF-8 tailing and literal search. `tasks.py` uses the shared approval and rechecks the selected targets before reading. `planner.py` and the provider-free `shell-agent files` entry both route to it. Desktop tasks use the same review.

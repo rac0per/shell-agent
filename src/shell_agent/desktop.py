@@ -346,7 +346,7 @@ class Desktop(QMainWindow):
     def start_command(self, argv, *, host, kind, require_isolation=False):
         def work(run, confirm, show, write, sandbox):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
-                               sandbox=sandbox)
+                               sandbox=sandbox, auto_isolate=kind != "preview")
 
         self.start_job(kind, work, require_isolation=require_isolation)
 

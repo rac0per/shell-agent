@@ -81,7 +81,13 @@ class AuditTests(unittest.TestCase):
                       f"Path({str(outside)!r}).write_text('changed');"
                       f"socket.create_connection({endpoint.getsockname()!r})")
             env = {**os.environ, "LOCALAPPDATA": str(self.root), "XDG_STATE_HOME": str(self.root)}
-            result = subprocess.run([sys.executable, "-m", "shell_agent", "run", "--require-isolation",
+            unavailable = (
+                "from unittest.mock import patch; from shell_agent.__main__ import main;"
+                "from shell_agent.sandbox import IsolationUnavailable;"
+                "patch('shell_agent.tasks.LinuxSandbox.prepare', side_effect=IsolationUnavailable('fixture')).start();"
+                "raise SystemExit(main())"
+            )
+            result = subprocess.run([sys.executable, "-c", unavailable, "run", "--require-isolation",
                                      sys.executable, "-c", script], input="y\n", capture_output=True,
                                     text=True, cwd=self.folder, env=env, timeout=15)
             self.assertEqual(result.returncode, 2)

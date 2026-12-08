@@ -4,7 +4,7 @@ Shell Agent is a cross-platform agent for local system operations. It is designe
 
 ## Project Status
 
-The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. OS sandboxing remains planned.
+The default CLI policy supports reviewed Git checks, local TCP listener inspection and JSON export. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks. Linux also offers an opt-in command sandbox.
 
 Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
 
@@ -53,7 +53,7 @@ The right panel shows task and step history, the exact pending review and live r
 
 ## Running other programs
 
-Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode. Use `--require-isolation` when file or network restrictions are mandatory. Both platforms currently stop before planning or launch in that mode.
+Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode.
 
 ```sh
 shell-agent run --host python --version
@@ -73,6 +73,19 @@ shell-agent run --host bash -c 'printf "%s\n" "$((6 * 7))"'
 The verified shells are Windows PowerShell on Windows and Bash on Linux. The CLI never substitutes an interpreter. Windows native launches require an executable ending in `.exe`. Direct `.cmd`, `.bat` and CMD interpreter proposals are rejected. These entry-point rules do not confine a host process. The target list is unknown for arbitrary programs and scripts. A listener report export shows its exact destination separately.
 
 The executor closes stdin, retains up to 64 KiB each of stdout and stderr, reports truncation, exit code and elapsed time, and excludes provider credentials from the child environment. On timeout (10 seconds) or cancellation, Linux signals the launched process group. Windows terminates the parent and descendants found at cancellation time. Detached processes, descendants of already-exited parents, and processes created during the Windows enumeration race are outside the termination guarantee. Normal completion does not wait for background jobs.
+
+## Linux command sandbox
+
+Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** in the desktop app. This mode requires Bubblewrap at `/usr/bin/bwrap`, libseccomp, and kernel support for unprivileged user namespaces. On Debian or Ubuntu, the package names are `bubblewrap` and `libseccomp2`.
+
+```sh
+shell-agent run --require-isolation git status --short
+```
+
+- The project directory is mounted read-only at `/workspace`. Use relative file arguments. The sandbox exposes system runtime files under `/usr` and the system binary and library paths as read-only.
+- A command can write to its private `/tmp`. That directory is discarded on exit and does not carry between steps. Files in the host project are read-only in this mode.
+- The sandbox disables TCP, UDP and Unix socket creation. Host listener inspection and report export are unavailable in this mode.
+- Windows and Linux systems without the required isolation capability stop before the requested command runs. The desktop and CLI never switch to host execution on a capability failure.
 
 ## Stepwise tasks
 
@@ -104,7 +117,7 @@ Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use 
 
 `session history` shows task and step IDs, policy reasons, approval decisions, executable identity and exit results. New execution records contain a revision-bound specification digest and an argument count. Exact arguments, scripts and raw output stay in the live execution flow. Legacy SQLite records may still contain earlier output and arguments until the session is cleared. `session clear` removes stored output, proposal details and planner context, retaining operation names, decisions, timestamps and return codes. `session delete ID` also removes the session from the list. Both actions require its runs to finish. Chat transcripts and older JSONL logs have separate retention.
 
-Windows and Linux both support reviewed Git reads and built-in listener operations. Host mode runs with current-account permissions. Neither platform currently provides a general filesystem or network sandbox. Requests requiring enforced isolation stop before launch. A report export names one new workspace file, checks conflicts before approval, pins the reviewed directory for publication and uses an atomic no-overwrite link. A conflicting destination or changed workspace requires a fresh request.
+Windows and Linux both support reviewed Git reads and built-in listener operations. A report export names one new workspace file, checks conflicts before approval, pins the reviewed directory for publication and uses an atomic no-overwrite link. A conflicting destination or changed workspace requires a fresh request.
 
 If the controller disappears after a launch request, history reports `outcome_unknown`. Inspect the workspace for partial effects before submitting a new request. Shell Agent never replays an interrupted run. No V1 conversation data or summaries are imported.
 

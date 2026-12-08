@@ -1,5 +1,6 @@
 """Review commands for restricted or explicitly selected host execution."""
 from dataclasses import dataclass
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,8 @@ import subprocess
 from time import monotonic, sleep
 
 import psutil
+
+from .sandbox import LinuxSandbox
 
 
 class PolicyError(ValueError):
@@ -30,8 +33,15 @@ class Proposal:
     policy: str = "restricted"
     mode: str = "direct"
     targets: tuple[str, ...] | None = ()
+    sandbox: LinuxSandbox | None = None
 
     def details(self):
+        if self.sandbox is not None:
+            return {"decision": "approval_required", "reason": "isolated_command",
+                    "executable": str(self.executable), "arguments": self.arguments,
+                    "cwd": "/workspace", "workspace_source": str(self.cwd),
+                    "mode": self.mode, "policy": "isolated", "targets": [],
+                    "effects": "workspace and system runtime read-only; private temporary files; network disabled"}
         return {"decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
                 "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
@@ -60,17 +70,18 @@ def resolve_program(name, cwd):
     raise FileNotFoundError(f"Executable {name!r} was not found. Check its path or installation.")
 
 
-def propose(command, cwd, *, host=False):
+def propose(command, cwd, *, host=False, sandbox=None):
     if not command or not command[0]:
         raise PolicyError("empty_command", "Enter an executable and its arguments.", "invalid")
     name, args = command[0], tuple(command[1:])
-    if host:
-        program = resolve_program(name, cwd)
+    if host or sandbox is not None:
+        program = resolve_program(name, cwd) if sandbox is None else sandbox.resolve(name)
         shell = program.stem.lower()
         if shell == "cmd":
             raise PolicyError("batch_unsupported", "CMD and Windows batch execution are unsupported.")
         mode = "shell" if shell in {"bash", "zsh", "powershell", "pwsh", "sh", "dash"} else "direct"
-        return Proposal(program, args, cwd, "host", mode, None)
+        policy = "host" if sandbox is None else "isolated"
+        return Proposal(program, args, cwd, policy, mode, None, sandbox)
     requested = Proposal(name, args, cwd)
     if name == "git" and args[:1] == ("clean",):
         raise Denied("Denied: deleting untracked files is outside the approved operations.")
@@ -159,7 +170,7 @@ def execute(proposal, run, *, cancelled=None):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
     if proposal.policy == "host":
         env["PATH"] = os.environ.get("PATH", os.defpath)
-    else:
+    elif proposal.policy == "restricted":
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="",
                    GIT_TERMINAL_PROMPT="0")
     if proposal.policy == "restricted" and "status" in proposal.arguments:
@@ -172,9 +183,17 @@ def execute(proposal, run, *, cancelled=None):
     stdout, stderr = bytearray(), bytearray()
     truncated = False
     event = "exited"
-    with subprocess.Popen([proposal.executable, *proposal.arguments], cwd=proposal.cwd, env=env,
-                          start_new_session=os.name != "nt", bufsize=0,
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+    with ExitStack() as stack:
+        argv = [proposal.executable, *proposal.arguments]
+        launch_options = {}
+        if proposal.sandbox is not None:
+            argv, fds = stack.enter_context(proposal.sandbox.launch(argv))
+            launch_options["pass_fds"] = fds
+        process = stack.enter_context(subprocess.Popen(
+            argv, cwd="/" if proposal.sandbox is not None else proposal.cwd, env=env,
+            start_new_session=os.name != "nt", bufsize=0,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **launch_options,
+        ))
         try:
             while process.poll() is None:
                 if cancelled is not None and cancelled():

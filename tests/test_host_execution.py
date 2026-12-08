@@ -64,8 +64,14 @@ class HostExecutionTests(unittest.TestCase):
             self.assertIn("221", result.stdout)
             self.assertIn("Host access", result.stdout)
             self.assertEqual(len(calls), 1)
-            cmd[4] = "--require-isolation"
-            result = subprocess.run(cmd, text=True, cwd=name, env=env, capture_output=True, timeout=30)
+            unavailable = (
+                "from unittest.mock import patch; from shell_agent.__main__ import main;"
+                "from shell_agent.sandbox import IsolationUnavailable;"
+                "patch('shell_agent.tasks.LinuxSandbox.prepare', side_effect=IsolationUnavailable('fixture')).start();"
+                "raise SystemExit(main())"
+            )
+            result = subprocess.run([sys.executable, "-c", unavailable, "task", "--require-isolation", cmd[-1]],
+                                    text=True, cwd=name, env=env, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 2)
             self.assertIn("isolation is unavailable", result.stderr)
             self.assertEqual(len(calls), 1)

@@ -8,6 +8,7 @@ import psutil
 
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose
 from .listeners import export_report, pinned_workspace, snapshot
+from .sandbox import IsolationUnavailable, LinuxSandbox
 
 
 SUPPORTED_TASKS = "Executable tasks: Git version, Git status, and local TCP listeners with optional JSON export."
@@ -19,14 +20,24 @@ def review(run, operation, details, prompt, confirm, show):
     return run.decide(spec, confirm(prompt))
 
 
-def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None):
+def prepare_isolation(run, show):
+    try:
+        return LinuxSandbox.prepare(run.workspace)
+    except IsolationUnavailable as error:
+        run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+        show(f"Required file or network isolation is unavailable. No process started. {error}")
+        return None
+
+
+def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
     elif command[:2] == ["git", "status"]:
         op = "git_status"
     try:
-        proposal = propose(command, run.workspace, host=host)
+        options = {"host": host} if sandbox is None else {"sandbox": sandbox}
+        proposal = propose(command, run.workspace, **options)
     except (PolicyError, FileNotFoundError) as error:
         event = error.decision if isinstance(error, PolicyError) else "unsupported"
         reason = error.reason if isinstance(error, PolicyError) else "executable_missing"
@@ -35,7 +46,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         return 2
     if host:
         show("Host access: this command can read and change files and use the network as your account.")
-    else:
+    elif sandbox is None:
         show("Expected effect: " + ("inspect repository status." if op == "git_status"
                                     else "display the installed Git version."))
     if not review(run, op, proposal.details(), "Run once? [y/N] ", confirm, show):
@@ -44,7 +55,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     try:
         result, event = (execute(proposal, run) if cancelled is None
                          else execute(proposal, run, cancelled=cancelled))
-    except (OSError, Denied, subprocess.TimeoutExpired) as error:
+    except (OSError, Denied, IsolationUnavailable, subprocess.TimeoutExpired) as error:
         run.transition("running", "failed", "launch_failed", op, done=True)
         show(str(error))
         return 1
@@ -169,7 +180,7 @@ def missing_results(criteria, observed):
 
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
-                 expected_report=None, expected_output=None, host=False, cancelled=None):
+                 expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -183,7 +194,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
-                             criteria=criteria)
+                             criteria=criteria, isolated=sandbox is not None)
         except ValidationError:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")
@@ -199,14 +210,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
-        if plan.requires_isolation:
-            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
-            show("Required file or network isolation is unavailable. No process started.")
+        if plan.requires_isolation and sandbox is None:
+            run.transition("planning", "unsupported", "isolation_not_selected", done=True)
+            show("This proposal requires OS isolation. Select Require OS isolation before running it.")
             return 2
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
-                              criteria=criteria, host=host, cancelled=cancelled)
+                              criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox)
         if infer_criteria and criteria is None:
             criteria = plan.criteria
             if criteria is None or (criteria.report is not None and not report_filename_valid(criteria.report)):
@@ -218,7 +229,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             break
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
-        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, cancelled=cancelled)
+        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host,
+                          cancelled=cancelled, sandbox=sandbox)
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
@@ -238,7 +250,7 @@ def cancel_planning(run, show):
 
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               expected_report=None, expected_output=None, criteria=None, host=False, cancelled=None):
+               expected_report=None, expected_output=None, criteria=None, host=False, cancelled=None, sandbox=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -278,9 +290,13 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         show(SUPPORTED_TASKS)
         return 2
     if plan.operation == "listeners":
+        if sandbox is not None:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("Host listener inspection is unavailable in the network-isolated workspace.")
+            return 2
         return listeners(run, plan.filename, confirm, show, observed=observed)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
-                           cancelled=cancelled)
+                           cancelled=cancelled, sandbox=sandbox)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
-                       confirm, show, write, observed=observed, cancelled=cancelled)
+                       confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)

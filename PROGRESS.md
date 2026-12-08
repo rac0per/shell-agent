@@ -1,6 +1,13 @@
 # Progress
 
-Current phase: Section 5 and the desktop milestone are complete. OS-level isolation and remaining reference workflow verification are open.
+Current phase: desktop wheel acceptance and Linux sandbox verification are complete. Native Windows isolation and remaining reference workflow verification are open.
+
+## 2026-12-08 | Linux command isolation
+
+- `sandbox.py` uses Bubblewrap with a pinned read-only project and runtime, private writable `/tmp`, Linux namespaces, and a libseccomp filter that denies socket creation. CLI and Qt share the optional profile. Capability checks fail closed. The isolated task planner knows the workspace path and restrictions.
+- `tests/test_sandbox.py` launched accepted commands on Debian 12 as UID 65534. It verified project reads, temporary writes, blocked project and external hard-link writes, blocked TCP and Unix sockets, closed inherited descriptors, declined approval and directory replacement. A loopback DeepSeek fixture also exercised natural-language routing.
+- The standard Docker container exposes a read-only user namespace sysctl, so the actual confinement tests ran in a separate container with namespace setup enabled. This Windows host has Windows Sandbox disabled. Shell Agent has no native Windows sandbox backend and continues to stop before launch there.
+- Windows and normal Debian regression runs each passed 42 tests and skipped the real sandbox fixture. The fixture passed separately on the sandbox-capable Debian container, along with a Qt approval and execution smoke test. Windows and the constrained Linux container both reported unavailable isolation before running the requested command.
 
 ## 2026-12-08 | Desktop wheel acceptance
 

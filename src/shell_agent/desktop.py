@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from .state import State
-from .tasks import natural_task, report_filename_valid, run_command
+from .tasks import natural_task, prepare_isolation, report_filename_valid, run_command
 
 
 STYLE = """
@@ -89,7 +89,7 @@ def page(notebook, title):
 def review_text(spec):
     fields = (
         ("Executable", "executable"), ("Arguments", "arguments"), ("Workspace", "cwd"),
-        ("Permissions", "policy"), ("Mode", "mode"), ("Effects", "effects"),
+        ("Workspace source", "workspace_source"), ("Permissions", "policy"), ("Mode", "mode"), ("Effects", "effects"),
         ("Output", "output"), ("Destination", "destination"), ("Targets", "targets"),
         ("Policy reason", "reason"),
     )
@@ -204,8 +204,12 @@ class Desktop(QMainWindow):
         self.stepwise = QCheckBox("Plan and review one step at a time")
         self.stepwise.setChecked(True)
         self.task_host = QCheckBox("Use current account permissions")
+        self.task_isolation = QCheckBox("Require OS isolation")
+        self.task_isolation.toggled.connect(lambda checked: checked and self.task_host.setChecked(False))
+        self.task_host.toggled.connect(lambda checked: checked and self.task_isolation.setChecked(False))
         layout.addWidget(self.stepwise)
         layout.addWidget(self.task_host)
+        layout.addWidget(self.task_isolation)
         evidence = QFormLayout()
         self.expected_output = QLineEdit()
         self.expected_report = QLineEdit()
@@ -228,8 +232,12 @@ class Desktop(QMainWindow):
         fields.addRow("Arguments (JSON list)", self.arguments)
         layout.addLayout(fields)
         self.host = QCheckBox("Use current account permissions")
+        self.isolation = QCheckBox("Require OS isolation")
+        self.isolation.toggled.connect(lambda checked: checked and self.host.setChecked(False))
+        self.host.toggled.connect(lambda checked: checked and self.isolation.setChecked(False))
         layout.addWidget(self.host)
-        for signal in (self.program.textChanged, self.arguments.textChanged, self.host.toggled):
+        layout.addWidget(self.isolation)
+        for signal in (self.program.textChanged, self.arguments.textChanged, self.host.toggled, self.isolation.toggled):
             signal.connect(self.edited)
         layout.addStretch()
         self.submit_button = button("Review command", self.submit_command, primary=True)
@@ -331,13 +339,15 @@ class Desktop(QMainWindow):
         except ValueError:
             self.statusBar().showMessage("Enter an executable and a JSON list of argument strings.")
             return
-        self.start_command([command, *arguments], host=self.host.isChecked(), kind="direct")
+        self.start_command([command, *arguments], host=self.host.isChecked(), kind="direct",
+                           require_isolation=self.isolation.isChecked())
 
-    def start_command(self, argv, *, host, kind):
-        def work(run, confirm, show, write):
-            return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set)
+    def start_command(self, argv, *, host, kind, require_isolation=False):
+        def work(run, confirm, show, write, sandbox):
+            return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
+                               sandbox=sandbox)
 
-        self.start_job(kind, work)
+        self.start_job(kind, work, require_isolation=require_isolation)
 
     def submit_task(self):
         if self.worker is not None:
@@ -354,7 +364,8 @@ class Desktop(QMainWindow):
             return
         options = dict(stepwise=stepwise, expected_output=output, expected_report=report,
                        host=self.task_host.isChecked(), cancelled=self.cancelled.is_set)
-        self.start_job("task", partial(natural_task, request=request, model=None, **options))
+        self.start_job("task", partial(natural_task, request=request, model=None, **options),
+                       require_isolation=self.task_isolation.isChecked())
 
     def send_chat(self):
         question = self.question.text().strip()
@@ -394,18 +405,18 @@ class Desktop(QMainWindow):
             argv = preview_arguments(self.chat_previews.pop(self.session))
             self.start_command(argv, host=False, kind="preview")
 
-    def start_job(self, kind, work):
+    def start_job(self, kind, work, *, require_isolation=False):
         self.cancelled.clear()
         self.command_approved = False
         self.job_kind = kind
         self.job_session = self.session
         self.run_id = None
         self.statusBar().clearMessage()
-        self.worker = Thread(target=self.run_work, args=(self.session, kind, work))
+        self.worker = Thread(target=self.run_work, args=(self.session, kind, work, require_isolation))
         self.worker.start()
         self.refresh()
 
-    def run_work(self, session, kind, work):
+    def run_work(self, session, kind, work, require_isolation):
         last_message = ""
 
         def show(message):
@@ -429,7 +440,9 @@ class Desktop(QMainWindow):
             if kind == "chat":
                 work(run)
             else:
-                work(run, confirm=confirm, show=show, write=write)
+                sandbox = prepare_isolation(run, show) if require_isolation else None
+                if not require_isolation or sandbox is not None:
+                    work(run, confirm=confirm, show=show, write=write, sandbox=sandbox)
         finally:
             state.db.close()
             self.events.put(("done", None))
@@ -521,7 +534,7 @@ class Desktop(QMainWindow):
     def update_controls(self):
         idle = self.worker is None
         for widget in (self.send_button, self.submit_button, self.task_button, self.request,
-                       self.task_host, self.stepwise):
+                       self.task_host, self.task_isolation, self.stepwise):
             widget.setEnabled(idle)
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())

@@ -51,7 +51,7 @@ class TaskPlan(BaseModel):
 
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
-              expected_output=None, criteria=None) -> TaskPlan:
+              expected_output=None, criteria=None, isolated=False) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
         raise ValueError("--model must name a DeepSeek model.")
@@ -75,6 +75,12 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "Complete is reserved for proposals based on observed step results. "
         "Use null for unused fields."
     )
+    if isolated:
+        instruction += (
+            " The requested execution uses a Linux sandbox. The current folder is mounted read-only "
+            "at /workspace. Use relative project paths. /tmp is private and writable only for the current command. "
+            "Network access and host listener inspection are unavailable, and host workspace writes are unavailable."
+        )
     if observed is None:
         instruction += " No results are supplied here, so do not choose complete."
     else:

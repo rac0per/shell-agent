@@ -4,7 +4,7 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-The CLI matrix baseline and Qt desktop milestone are verified. OS-level isolation and the remaining reference workflow acceptance are open.
+The Qt desktop wheel and Linux isolation profile are verified. Native Windows isolation and the remaining reference workflow acceptance are open.
 
 - [x] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix. [CLI #5](https://github.com/rac0per/shell-agent/actions/runs/47795994289)
 
@@ -91,7 +91,8 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] For operations with enumerable write targets, preview the target list and conflicts. Execute against the approved targets and require new approval when the effective specification or target set changes.
 - [x] Define which filesystem and network restrictions each platform can enforce. Exercise those restrictions using temporary workspaces and local test endpoints before claiming support. When a required capability is missing, verify that the user sees the reason and no process starts.
 - [x] Verify that mandatory isolation prevents launch while isolation is unavailable. Check that the outside file and local test endpoint are untouched. Test workspace replacement and destination conflicts for the built-in report export.
-- [ ] Verify an OS sandbox with a process that actually launches under enforced filesystem and network restrictions. Check that allowed access works and out-of-scope access fails on each supported platform.
+- [x] Verify the Linux sandbox with a launched process. Check project reads, private temporary writes, blocked host writes and sockets, and rejection after workspace replacement.
+- [ ] Implement and verify a native Windows sandbox. Run a process under enforced filesystem and network limits and check that permitted access works and out-of-scope access fails.
 - [x] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Use per-user application storage outside the repository. Redact credential values in recorded arguments and omit raw diagnostic output by default. Verify with a dummy secret that the audit still identifies the run, decision, and outcome.
 - [x] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
 

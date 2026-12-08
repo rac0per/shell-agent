@@ -6,7 +6,7 @@ import platform
 import sys
 
 from .state import State
-from .tasks import listeners, natural_task, report_filename_valid, run_command
+from .tasks import listeners, natural_task, prepare_isolation, report_filename_valid, run_command
 from .terminal import confirm, write
 
 
@@ -78,17 +78,18 @@ def main():
         run = state.start(Path.cwd())
         print(f"Session {run.session} | Run {run.id} | Workspace {run.workspace} | "
               f"Platform {platform.system()}", flush=True)
-        if args.mode in {"run", "task"} and args.require_isolation:
-            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
-            print("Required file or network isolation is unavailable. No process started.", file=sys.stderr)
-            return 2
         if args.mode == "listeners":
             return listeners(run, args.export, confirm, print)
+        sandbox = None
+        if args.require_isolation:
+            sandbox = prepare_isolation(run, lambda message: print(message, file=sys.stderr))
+            if sandbox is None:
+                return 2
         if args.mode == "task":
             return natural_task(run, args.request, args.model, confirm, print, write,
                                 stepwise=args.stepwise, expected_report=args.expect_report,
-                                expected_output=args.expect_output, host=args.host)
-        return run_command(run, args.command, confirm, print, write, host=args.host)
+                                expected_output=args.expect_output, host=args.host, sandbox=sandbox)
+        return run_command(run, args.command, confirm, print, write, host=args.host, sandbox=sandbox)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2

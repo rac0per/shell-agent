@@ -193,9 +193,12 @@ class State:
                 self.db.execute("UPDATE sessions SET title=? WHERE id=?", (title, sid))
 
     def chat_run_questions(self, sid):
-        return dict(self.db.execute(
-            "SELECT run_id,question FROM chat_turns WHERE session=? AND run_id IS NOT NULL", (sid,),
-        ))
+        return {entry["run_id"]: entry["question"] for entry in self.chat_run_entries(sid)}
+
+    def chat_run_entries(self, sid):
+        return self.db.execute("""SELECT run_id,question,
+            CASE WHEN json_valid(answer) THEN json_type(answer, '$.task_request') = 'text' ELSE 0 END AS task_offer
+            FROM chat_turns WHERE session=? AND run_id IS NOT NULL""", (sid,)).fetchall()
 
     def remove_desktop_run(self, sid, run_id):
         removed = self.db.execute("""INSERT OR IGNORE INTO removed_desktop_runs(run_id)

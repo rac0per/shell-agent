@@ -126,7 +126,11 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
 - [x] Add desktop conversation using the shared DeepSeek chat and session history. Verify a follow-up, session separation and explicit local review of a generated command.
-- [x] Open the desktop in Chat and offer Review plan for requests to operate locally. Verify question answering, explicit command previews, session ownership, separate step approvals, and observed task results.
+- [x] Open the desktop in Chat and offer Review plan for requests to operate locally. Verify question answering, explicit command previews, session ownership, separate step approvals, and observed task results. A packaged Windows UI walkthrough verified the question, review, approval, and results.
+- [x] Make a generated task offer visibly distinct from a finished task in desktop run history. Verify the status before opening Review plan, during approval, and after execution.
+- [x] Show structured workspace file results as readable rows with names and sizes. Keep raw diagnostics accessible from the task detail.
+- [x] Change the desktop workspace from the header. Verify that active runs and prior approvals keep their original directory, drafts are scoped by folder, and stale chat offers expire.
+- [ ] Check local-task routing after a command-preview turn and prevent unnecessary repeat approvals for an identical file query after a verified read.
 - [x] Show sent messages in the desktop transcript immediately and stream the reply into the originating session. Verify that an incomplete stream cannot save a turn or offer command review.
 - [x] Wrap long chat command previews within the transcript width. Verify that selection and review retain the original command text.
 - [x] Create desktop sessions without a title prompt and use DeepSeek to name the originating session from its first chat message.

@@ -2,6 +2,18 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Workspace switching and readable task results
+
+- `desktop.py` adds Change workspace beside the path. Runs capture the folder at launch. Drafts remain scoped to sessions and folders, and switching invalidates unreviewed chat offers.
+- `state.py` identifies task offers in history. `tasks.py` passes trusted file-query results to the desktop table. The raw view still shows the original output and diagnostics.
+- Windows and Debian each passed 26 desktop tests. Windows passed 25 planner, state, and workspace-file tests. Both rebuilt archives launched. Live DeepSeek showed the new folder and file table. A repeated approval was declined, and a separate trial misclassified an operation after a command preview. Both are tracked in the checklist.
+
+## 2026-12-09 | Packaged Windows desktop walkthrough
+
+- Opened the packaged executable, selected a temporary fixture workspace and created a session in the UI. A Chinese question returned a chat reply. A second request opened Review plan and completed after one approval for the built-in file query.
+- The result listed app.log at 4,096 bytes and worker.log at 1,024 bytes. The larger notes.txt stayed out of the results. All three fixture files remained unchanged.
+- The chat row showed Completed while the task still awaited review, and the final file result appeared as raw JSON. Both issues are tracked under desktop usability.
+
 ## 2026-12-09 | Start desktop tasks in Chat
 
 - `chat.py` returns an optional task offer for desktop operation requests. Questions stream answers and explicit command requests keep the command preview flow. `state.py` exposes the chat run ID so the action stays tied to the latest turn in its session.

@@ -135,6 +135,37 @@ def review_document(spec):
     return "".join(parts)
 
 
+FILE_RESULT_COLUMNS = {
+    "list": ("Directory entries", (("name", "Name"), ("kind", "Type"), ("size", "Size (bytes)"))),
+    "largest": ("Largest files", (("name", "Name"), ("size", "Size (bytes)"))),
+    "size": ("Directory size", (("file_count", "Files"), ("total_bytes", "Total size (bytes)"))),
+    "tail": ("Last lines", (("file", "File"), ("text", "Text"))),
+    "search": ("Matches", (("file", "File"), ("line", "Line"), ("text", "Text"))),
+}
+
+
+def file_result_document(action, payload, colors):
+    title, columns = FILE_RESULT_COLUMNS[action]
+    parts = [f"<p><b>{title}</b></p>"]
+    rows = payload["results"]
+    if rows:
+        header = "".join(f'<th align="left">{heading}</th>' for _, heading in columns)
+        parts.append(f'<table width="100%" cellspacing="0" cellpadding="6"><tr bgcolor="{colors["code"]}">{header}</tr>')
+        for row in rows:
+            values = [row.get(key, "—") for key, _ in columns]
+            cells = (f'<td style="white-space: pre-wrap">{escape(f"{value:,}" if isinstance(value, int) else value)}</td>'
+                     for value in values)
+            parts.append("<tr>" + "".join(cells) + "</tr>")
+        parts.append("</table>")
+    else:
+        parts.append("<p>No matching results.</p>")
+    if payload["partial"]:
+        parts.append("<p>Some results were omitted by the query or output limits.</p>")
+    if payload["non_utf8_files_skipped"]:
+        parts.append(f"<p>Non-UTF-8 files skipped: {payload['non_utf8_files_skipped']}</p>")
+    return "".join(parts)
+
+
 def review_permissions(spec):
     policy = spec.get("policy")
     if policy == "host":
@@ -224,10 +255,14 @@ class Desktop(QMainWindow):
         self.run_id = None
         self.active_run_phases = {}
         self.next_phase_check = 0.0
+        self.isolation_probe = 0
         self.pending = None
         self.pending_review_item = None
         self.pending_clarification = None
         self.live = {}
+        self.file_results = {}
+        self.rendered_file_results = None
+        self.result_run_id = None
         self.run_summaries = {}
         self.chat_previews = {}
         self.chat_task_turns = {}
@@ -298,7 +333,13 @@ class Desktop(QMainWindow):
         heading.setSpacing(3)
         self.session_title = label("", "title")
         heading.addWidget(self.session_title)
-        heading.addWidget(label(f"{platform.system()}  ·  {workspace}", "muted"))
+        workspace_row = QHBoxLayout()
+        self.workspace_label = label(f"{platform.system()}  ·  {workspace}", "muted")
+        self.workspace_label.setToolTip(str(workspace))
+        workspace_row.addWidget(self.workspace_label, 1)
+        self.change_workspace_button = button("Change workspace", self.change_workspace)
+        workspace_row.addWidget(self.change_workspace_button)
+        heading.addLayout(workspace_row)
         header.addLayout(heading, 1)
         header.addWidget(self.build_theme_picker(), alignment=Qt.AlignmentFlag.AlignTop)
         content.addLayout(header)
@@ -362,19 +403,40 @@ class Desktop(QMainWindow):
         self.key_notice = ""
         self.update_key_status()
 
+    @property
+    def draft_context(self):
+        return self.session, self.workspace
+
+    def change_workspace(self):
+        if self.worker is not None:
+            return
+        selected = QFileDialog.getExistingDirectory(self, "Choose a Shell Agent workspace", str(self.workspace))
+        if not selected:
+            return
+        workspace = Path(selected).resolve()
+        if workspace == self.workspace:
+            return
+        self.chat_task_turns.clear()
+        self.chat_previews.clear()
+        self.switch_session(self.session, workspace=workspace)
+        self.statusBar().clearMessage()
+        self.refresh()
+        self.check_isolation()
+
     def check_isolation(self):
         self.probe_button.setEnabled(False)
         self.isolation_status.setText("Checking OS isolation…")
-        Thread(target=self.probe_isolation, daemon=True).start()
+        self.isolation_probe += 1
+        Thread(target=self.probe_isolation, args=(self.workspace, self.isolation_probe), daemon=True).start()
 
-    def probe_isolation(self):
+    def probe_isolation(self, workspace, probe):
         try:
-            sandbox_backend().prepare(self.workspace)
+            sandbox_backend().prepare(workspace)
         except IsolationUnavailable as error:
             status = f"OS isolation unavailable. {error}"
         else:
             status = "OS isolation available"
-        self.events.put(("isolation", status))
+        self.events.put(("isolation", (probe, status)))
 
     def build_theme_picker(self):
         picker = QFrame()
@@ -408,6 +470,7 @@ class Desktop(QMainWindow):
         self.settings.setValue("theme", name)
         self.settings.sync()
         self.render_chat()
+        self.render_run()
 
     def build_chat(self):
         layout = page(self.tabs, "Chat")
@@ -551,6 +614,16 @@ class Desktop(QMainWindow):
         self.review_preview.hide()
         layout.addWidget(self.review_preview, 1)
         self.rendered_review = None
+        self.raw_output_button = button("Show raw output", self.render_run)
+        self.raw_output_button.setCheckable(True)
+        self.raw_output_button.hide()
+        layout.addWidget(self.raw_output_button, alignment=Qt.AlignmentFlag.AlignRight)
+        self.file_results_view = QTextBrowser()
+        self.file_results_view.setOpenLinks(False)
+        self.file_results_view.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.file_results_view.setAccessibleName("File results")
+        self.file_results_view.hide()
+        layout.addWidget(self.file_results_view, 1)
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setPlaceholderText("Select a run to see its status and available output.")
@@ -592,6 +665,7 @@ class Desktop(QMainWindow):
             self.statusBar().showMessage(str(error))
             return
         self.live.pop(run["id"], None)
+        self.file_results.pop(run["id"], None)
         self.run_summaries.pop(run["id"], None)
         self.refresh(chat=False)
 
@@ -612,11 +686,13 @@ class Desktop(QMainWindow):
             self.switch_session(self.state.manage("use", item.data(Qt.ItemDataRole.UserRole)))
             self.refresh()
 
-    def switch_session(self, sid, *, save_previous=True):
-        if sid == self.session:
+    def switch_session(self, sid, *, save_previous=True, workspace=None):
+        workspace = self.workspace if workspace is None else workspace
+        context = (sid, workspace)
+        if context == self.draft_context:
             return
         previous = {}
-        draft = self.input_drafts.get(sid, DRAFT_DEFAULTS)
+        draft = self.input_drafts.get(context, DRAFT_DEFAULTS)
         for name in DRAFT_DEFAULTS:
             widget = getattr(self, name)
             with QSignalBlocker(widget):
@@ -632,9 +708,12 @@ class Desktop(QMainWindow):
                 else:
                     previous[name] = widget.text()
                     widget.setText(draft[name])
-        if save_previous and self.session is not None:
-            self.input_drafts[self.session] = previous
+        if save_previous:
+            self.input_drafts[self.draft_context] = previous
         self.session = sid
+        self.workspace = workspace
+        self.workspace_label.setText(f"{platform.system()}  ·  {workspace}")
+        self.workspace_label.setToolTip(str(workspace))
         self.show_guest_output_path(self.command_output.text())
 
     def ensure_session(self):
@@ -689,14 +768,15 @@ class Desktop(QMainWindow):
             return
         self.chat_previews.pop(sid, None)
         self.chat_task_turns.pop(sid, None)
-        self.task_sessions.discard(sid)
+        self.task_sessions = {context for context in self.task_sessions if context[0] != sid}
         self.chat_status.pop(sid, None)
         self.chat_drafts.pop(sid, None)
         if action == "delete":
-            self.input_drafts.pop(sid, None)
+            self.input_drafts = {context: draft for context, draft in self.input_drafts.items() if context[0] != sid}
         self.switch_session(next_session, save_previous=action != "delete")
         for run in self.state.history(sid):
             self.live.pop(run["task_id"], None)
+            self.file_results.pop(run["task_id"], None)
             self.run_summaries.pop(run["task_id"], None)
         self.reload_sessions()
         self.refresh()
@@ -746,7 +826,7 @@ class Desktop(QMainWindow):
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
                        host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set)
         self.ensure_session()
-        self.task_sessions.add(self.session)
+        self.task_sessions.add(self.draft_context)
         self.tabs.setTabVisible(self.task_tab, True)
         self.tabs.setCurrentIndex(self.task_tab)
         self.start_job("task", partial(natural_task, request=request, model=None, **options),
@@ -832,11 +912,12 @@ class Desktop(QMainWindow):
         self.job_session = self.session
         self.run_id = None
         self.statusBar().clearMessage()
-        self.worker = Thread(target=self.run_work, args=(self.session, kind, work, summary, require_isolation))
+        self.worker = Thread(target=self.run_work,
+                             args=(self.session, self.workspace, kind, work, summary, require_isolation))
         self.worker.start()
         self.refresh()
 
-    def run_work(self, session, kind, work, summary, require_isolation):
+    def run_work(self, session, workspace, kind, work, summary, require_isolation):
         last_message = ""
 
         def show(message):
@@ -860,17 +941,20 @@ class Desktop(QMainWindow):
         def write(stdout, stderr):
             self.events.put(("output", decode_output(stdout) + decode_output(stderr) + "\n"))
 
+        def file_result(step_id, action, output):
+            self.events.put(("file_result", (run.id, step_id, action, output)))
+
         state = State()
         try:
             run_kind = "command" if kind in ("direct", "preview") else kind
-            run = state.start(self.workspace, session_id=session, kind=run_kind)
+            run = state.start(workspace, session_id=session, kind=run_kind)
             self.events.put(("started", (run.id, summary)))
             if kind == "chat":
                 work(run)
             else:
                 sandbox = prepare_isolation(run, show) if require_isolation else None
                 if not require_isolation or sandbox is not None:
-                    options = {"clarify": clarify} if kind == "task" else {}
+                    options = {"clarify": clarify, "on_file_result": file_result} if kind == "task" else {}
                     work(run, confirm=confirm, show=show, write=write, sandbox=sandbox, **options)
         finally:
             state.db.close()
@@ -929,8 +1013,10 @@ class Desktop(QMainWindow):
             while True:
                 event, value = self.events.get_nowait()
                 if event == "isolation":
-                    self.isolation_status.setText(value)
-                    self.probe_button.setEnabled(True)
+                    probe, status = value
+                    if probe == self.isolation_probe:
+                        self.isolation_status.setText(status)
+                        self.probe_button.setEnabled(True)
                     continue
                 if event == "chat_delta":
                     session, text = value
@@ -944,6 +1030,9 @@ class Desktop(QMainWindow):
                     self.run_summaries[self.run_id] = summary
                 elif event == "output":
                     self.live[self.run_id] += value
+                elif event == "file_result":
+                    root_id, step_id, action, output = value
+                    self.file_results.setdefault(root_id, {})[step_id] = action, json.loads(output), output
                 elif event == "review":
                     self.pending = value
                     self.live[self.run_id] = self.live[self.run_id].removesuffix(value[1] + "\n")
@@ -987,16 +1076,17 @@ class Desktop(QMainWindow):
                     self.refresh(chat=False, keep_selection=True)
 
     def refresh(self, *, chat=True, keep_selection=False):
-        if self.session not in self.task_sessions and self.tabs.currentIndex() == self.task_tab:
+        task_page_visible = self.draft_context in self.task_sessions
+        if not task_page_visible and self.tabs.currentIndex() == self.task_tab:
             self.tabs.setCurrentIndex(0)
-        self.tabs.setTabVisible(self.task_tab, self.session in self.task_sessions)
+        self.tabs.setTabVisible(self.task_tab, task_page_visible)
         selected = self.timeline.currentItem()
         selected_id = selected.data(0, Qt.ItemDataRole.UserRole) if selected else None
         self.timeline.blockSignals(True)
         self.timeline.clear()
         history = self.state.history(self.session, include_removed=False)
         self.active_run_phases = {run["id"]: run["phase"] for run in history if run["task_id"] == self.run_id}
-        questions = self.state.chat_run_questions(self.session)
+        chat_entries = {entry["run_id"]: entry for entry in self.state.chat_run_entries(self.session)}
         labels = {run["id"]: run_operations(run) for run in history}
         step_labels = {}
         approval_id = None
@@ -1025,7 +1115,11 @@ class Desktop(QMainWindow):
             if run["events"]:
                 timestamp = datetime.fromisoformat(run["events"][0]["time"]).replace(tzinfo=timezone.utc)
                 recorded = timestamp.astimezone().strftime("%Y-%m-%d %H:%M:%S")
-            summary = (questions.get(run["id"]) or " + ".join(operations)
+            chat_entry = chat_entries.get(run["id"])
+            offer = chat_entry is not None and chat_entry["task_offer"]
+            if offer:
+                title = "Task offer"
+            summary = ((chat_entry["question"] if chat_entry else None) or " + ".join(operations)
                        or self.run_summaries.get(run["id"]) or recorded or run["id"][:8])
             summary = " ".join(summary.split())
             if len(summary) > 100:
@@ -1033,11 +1127,14 @@ class Desktop(QMainWindow):
             title += " · " + summary
             status = (active_step_status if active_step_status and run["id"] == self.run_id
                       and run["phase"] == "planning" else run["phase"].replace("_", " ").title())
+            if offer:
+                status = ("Ready to review" if self.chat_task_turns.get(self.session) == run["id"]
+                          else "Plan offered")
             item = QTreeWidgetItem([title, status])
             item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 2, run)
-            item.setToolTip(0, f"<p>{escape(title)}<br>{recorded}<br>Run {run['id']}</p>")
+            item.setToolTip(0, f"<p>{escape(title)}<br>{escape(run['workspace'])}<br>{recorded}<br>Run {run['id']}</p>")
             items[run["id"]] = item
         for run_id, item in items.items():
             parent_id = item.data(0, Qt.ItemDataRole.UserRole + 1)
@@ -1067,7 +1164,10 @@ class Desktop(QMainWindow):
 
     def update_controls(self):
         idle = self.worker is None
-        for widget in (self.send_button, self.submit_button, self.task_button, self.request,
+        self.change_workspace_button.setToolTip(
+            "Choose the directory used by new runs." if idle else "Finish or cancel the active run to change the workspace."
+        )
+        for widget in (self.change_workspace_button, self.send_button, self.submit_button, self.task_button, self.request,
                        self.task_permissions.parent(), self.stepwise, self.chat_permissions.parent()):
             widget.setEnabled(idle)
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
@@ -1137,10 +1237,12 @@ class Desktop(QMainWindow):
         if item is None:
             self.review_context.clear()
         else:
-            self.review_context.setText(item.text(0) if eligible else f"{item.text(0)} · {item.text(1)}")
+            context = item.text(0) if eligible else f"{item.text(0)} · {item.text(1)}"
+            if Path(run["workspace"]) != self.workspace:
+                context += f"\nWorkspace  ·  {run['workspace']}"
+            self.review_context.setText(context)
         self.review_permissions.setVisible(eligible)
         self.review_preview.setVisible(eligible)
-        self.output.setVisible(not eligible)
         if eligible:
             prompt, preview = self.pending
             self.review_title.setText(prompt)
@@ -1172,6 +1274,10 @@ class Desktop(QMainWindow):
                 self.review_title.setText("Command blocked")
                 message = ("This command is outside the restricted execution policy.\n\n"
                            "No approval was requested and no process was started.")
+            if not message and run["id"] != run["task_id"]:
+                result = self.file_results.get(run["task_id"], {}).get(run["id"])
+                if result:
+                    message = result[2]
             if not message:
                 message = "\n".join(
                     f'{event["time"]}  {event["event"].replace("_", " ")}' for event in run["events"]
@@ -1179,6 +1285,32 @@ class Desktop(QMainWindow):
         if self.output.toPlainText() != message:
             self.output.setPlainText(message)
             self.output.moveCursor(QTextCursor.MoveOperation.End)
+        self.render_file_results(run, eligible)
+
+    def render_file_results(self, run, reviewing):
+        run_id = run["id"] if run is not None else None
+        if run_id != self.result_run_id:
+            self.raw_output_button.setChecked(False)
+            self.result_run_id = run_id
+        results = []
+        if run is not None:
+            by_step = self.file_results.get(run["task_id"], {})
+            if run_id == run["task_id"]:
+                results = list(by_step.values())
+            elif run_id in by_step:
+                results = [by_step[run_id]]
+        available = bool(results) and not reviewing
+        raw = self.raw_output_button.isChecked()
+        self.raw_output_button.setVisible(available)
+        self.raw_output_button.setText("Show file results" if raw else "Show raw output")
+        self.output.setVisible(not reviewing and (not available or raw))
+        self.file_results_view.setVisible(available and not raw)
+        if available and not raw:
+            document = "".join(file_result_document(action, payload, self.colors) for action, payload, _ in results)
+            view = run_id, document
+            if view != self.rendered_file_results:
+                self.file_results_view.setHtml(document)
+                self.rendered_file_results = view
 
     def closeEvent(self, event):
         if self.worker is not None:

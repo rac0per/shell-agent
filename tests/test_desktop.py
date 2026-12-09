@@ -263,6 +263,53 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Run · git status")
         self.assertEqual(ui.review_context.text(), "Run · git status · Completed")
 
+    def test_change_workspace_binds_runs_and_restores_folder_drafts(self):
+        from shell_agent.chat import ChatReply
+        from shell_agent.desktop import QFileDialog
+
+        ui = self.ui
+        original = ui.workspace
+        other = (self.folder / "other workspace").resolve()
+        other.mkdir()
+        ui.question.setText("Question for the first workspace")
+        ui.command_line.setText("git --version")
+        ui.submit_button.click()
+        self.wait_review()
+        self.assertFalse(ui.change_workspace_button.isEnabled())
+        with patch.object(QFileDialog, "getExistingDirectory", return_value=str(other)) as choose:
+            ui.change_workspace()
+            choose.assert_not_called()
+        self.assertEqual(json.loads(ui.pending[1])["cwd"], str(original))
+        ui.decline.click()
+        self.wait_done()
+
+        ui.chat_task_turns[self.original] = "old-offer"
+        ui.chat_previews[self.original] = ChatReply(command=["git", "--version"], explanation="Example")
+        with patch.object(QFileDialog, "getExistingDirectory", return_value=str(other)) as choose:
+            ui.change_workspace_button.click()
+        self.assertEqual(choose.call_args.args[2], str(original))
+        self.assertEqual(ui.workspace, other)
+        self.assertIn(str(other), ui.workspace_label.text())
+        self.assertIn(str(original), ui.review_context.text())
+        self.assertEqual(ui.question.text(), "")
+        self.assertEqual(ui.command_line.text(), "")
+        self.assertFalse(ui.chat_task_turns)
+        self.assertFalse(ui.chat_previews)
+
+        ui.command_line.setText("git --version")
+        ui.submit_button.click()
+        self.wait_review()
+        self.assertEqual(json.loads(ui.pending[1])["cwd"], str(other))
+        ui.approve.click()
+        self.wait_done()
+        self.assertEqual([run["workspace"] for run in self.state.history(self.original)],
+                         [str(original), str(other)])
+        with patch.object(QFileDialog, "getExistingDirectory", return_value=str(original)):
+            ui.change_workspace_button.click()
+        self.assertEqual(ui.question.text(), "Question for the first workspace")
+        self.assertEqual(ui.command_line.text(), "git --version")
+        self.assertIn(str(other), ui.review_context.text())
+
     def test_remove_finished_run_hides_its_steps_and_keeps_audit(self):
         from shell_agent.desktop import QMessageBox
 
@@ -413,6 +460,8 @@ class DesktopTests(unittest.TestCase):
             ui.send_button.click()
             self.wait_done()
             self.assertFalse(ui.review_plan_button.isHidden())
+            self.assertTrue(ui.timeline.topLevelItem(0).text(0).startswith("Task offer · "))
+            self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Ready to review")
             self.assertFalse(ui.tabs.isTabVisible(ui.task_tab))
             self.assertFalse(ui.approve.isEnabled())
             planner.assert_not_called()
@@ -425,6 +474,8 @@ class DesktopTests(unittest.TestCase):
             ui.review_plan_button.click()
             self.wait_review()
             self.assertEqual(ui.tabs.currentIndex(), ui.task_tab)
+            self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Awaiting Approval")
+            self.assertEqual(ui.timeline.topLevelItem(1).text(1), "Plan offered")
             self.assertTrue(ui.review_plan_button.isHidden())
             request = planner.call_args.args[0]
             self.assertTrue(request.startswith(question))
@@ -681,6 +732,41 @@ class DesktopTests(unittest.TestCase):
             self.wait_done()
         self.assertIn("desktop fixture", ui.output.toPlainText())
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Task · Query workspace files")
+
+    def test_file_results_show_a_table_and_keep_raw_output_available(self):
+        from shell_agent.planner import CompletionCriteria, TaskPlan
+        from shell_agent.workspace_files import FileRequest
+
+        ui = self.ui
+        (self.folder / "large.log").write_bytes(b"a" * 4096)
+        (self.folder / "small.log").write_bytes(b"b" * 1024)
+        (self.folder / "notes.txt").write_bytes(b"c" * 8192)
+        ui.request.setPlainText("Show the two largest .log files.")
+        plan = TaskPlan(operation="files", files=FileRequest(action="largest", path=".", limit=2, pattern="*.log"),
+                        criteria=CompletionCriteria(operations=["files"], report=None))
+        with patch("shell_agent.planner.plan_task", return_value=plan):
+            ui.task_button.click()
+            self.wait_review()
+            self.assertTrue(ui.file_results_view.isHidden())
+            ui.approve.click()
+            self.wait_done()
+        shown = ui.file_results_view.toPlainText()
+        self.assertIn("Size (bytes)", shown)
+        self.assertIn("4,096", shown)
+        self.assertIn("1,024", shown)
+        self.assertLess(shown.index("large.log"), shown.index("small.log"))
+        self.assertNotIn("notes.txt", shown)
+        self.assertTrue(ui.file_results_view.isVisible())
+        self.assertTrue(ui.output.isHidden())
+        ui.raw_output_button.click()
+        self.assertTrue(ui.output.isVisible())
+        self.assertIn('"size": 4096', ui.output.toPlainText())
+        self.assertIn("Verified task completion criteria.", ui.output.toPlainText())
+        ui.timeline.setCurrentItem(ui.timeline.topLevelItem(0).child(0))
+        self.assertTrue(ui.file_results_view.isVisible())
+        self.assertIn("large.log", ui.file_results_view.toPlainText())
+        ui.raw_output_button.click()
+        self.assertIn('"size": 4096', ui.output.toPlainText())
 
     def test_task_verification_failure_explains_missing_results_above_output(self):
         from shell_agent.planner import CompletionCriteria, TaskPlan

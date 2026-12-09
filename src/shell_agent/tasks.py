@@ -337,7 +337,7 @@ def has_verified_report(observed, filename: str) -> bool:
     )
 
 
-def workspace_files(run, request, confirm, show, write, *, observed=None, cancelled=None):
+def workspace_files(run, request, confirm, show, write, *, observed=None, cancelled=None, on_file_result=None):
     operation = "files"
     try:
         directory, reviewed_directory, single_name = target_directory(run.workspace, request)
@@ -395,6 +395,8 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
         observed.append({"operation": operation, "verification": "workspace_files_read",
                          "stdout": output[:4096], "output_truncated": len(output) > 4096 or partial})
     write(output.encode(), b"")
+    if on_file_result is not None:
+        on_file_result(run.id, request.action, output)
     return 0
 
 
@@ -478,7 +480,7 @@ def verified_reference_step(plan, results):
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
-                 rag="improved", clarify=None, api_key=None):
+                 rag="improved", clarify=None, api_key=None, on_file_result=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -555,7 +557,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               expected_report=expected_report, expected_output=expected_output,
-                              criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox)
+                              criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox,
+                              on_file_result=on_file_result)
         reference_step = plan.operation in {"listeners", "log_archive", "files"}
         infer_criteria = expected_report is None and expected_output is None
         if infer_criteria and index == 0:
@@ -577,7 +580,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host,
-                          cancelled=cancelled, sandbox=sandbox)
+                          cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result)
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
@@ -695,7 +698,8 @@ def cancel_planning(run, show):
 
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               expected_report=None, expected_output=None, criteria=None, host=False, cancelled=None, sandbox=None):
+               expected_report=None, expected_output=None, criteria=None, host=False, cancelled=None, sandbox=None,
+               on_file_result=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -759,7 +763,8 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             run.transition("planning", "unsupported", "isolation_unavailable", done=True)
             show("The built-in workspace file reader is unavailable under the selected OS isolation profile.")
             return 2
-        return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled)
+        return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled,
+                               on_file_result=on_file_result)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,

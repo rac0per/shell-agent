@@ -156,7 +156,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Add and verify official daily-use references for chat and planning. Check held-out English and Chinese queries against the prior corpus and keep the documented baseline separate. See the [coverage check](docs/official-reference-coverage.md).
 - [x] Inspect only explicitly named installed tools. Verify separate approvals for version, subcommand help and execution, plus refusal of unlisted options and changed command identities.
 - [x] Define cross-platform golden requests, controlled fixtures, and independent expected results for the broader evaluation. See the [evaluation tasks](docs/evaluation-tasks.md).
-- [ ] Compare the expanded official corpus against the prior corpus and disabled RAG on a broader end-to-end task set. Measure parameter accuracy, verified task completion, false denials and latency.
+- [x] Compare the expanded official corpus against the prior corpus and disabled RAG on a broader end-to-end task set. Measure proposal review matches, verified task completion, fixed-proposal false denials, reviews and latency. See the [benchmark report](docs/task-evaluation-report.md).
 
 ## 7. Release and Portfolio Evidence
 
@@ -164,6 +164,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify the desktop wheel in a fresh Windows Python environment and a clean Linux environment. Cover conversation, task review, denial and cancellation.
 - [x] Verify the covered TCP and log archive request forms wait for both current-run artifacts even when the planner initially names only one.
 - [x] Independently capture the named TCP report and log ZIP across natural paraphrases. Verify that a first-step criterion naming only the report cannot bypass either required output.
+- [ ] Investigate live Windows Chat pipeline rejections, log-size pattern omissions, and the planner's repeated tool-help requests. Rerun the affected golden cases after fixes.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.

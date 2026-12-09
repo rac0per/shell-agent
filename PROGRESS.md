@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Run the policy and live retrieval benchmark
+
+- `scripts/evaluate_tasks.py` ran the pinned commit on native Windows and Debian with Bubblewrap. All 33 valid proposals reached approval without provider calls, and all 16 controls passed. A preliminary Windows sandbox timeout and the Linux outer container mask were resolved for the pinned run.
+- The live stage ran 270 trials with DeepSeek Flash. Verified completions were 65/90 without retrieval, 69/90 with the prior corpus, and 71/90 with the expanded corpus. Expanded improved Linux and regressed against prior on Windows.
+- `docs/task-evaluation-report.md` links the individual trial records and separates planning, review mismatches, and policy decisions. One equivalent search was verified separately after the gate declined it. The gate now accepts that exact single-file variant. Remaining Windows and tool-help failures are tracked in `CHECKLIST.md`.
+
 ## 2026-12-09 | Define golden evaluation tasks
 
 - `tests/evaluation_cases.json` adds 20 expected completions and eight controls with platform, fixture, permission profile, approval sequence, output, and side-effect expectations. `docs/evaluation-tasks.md` explains fixture preparation and pass criteria.

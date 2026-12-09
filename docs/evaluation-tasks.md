@@ -35,9 +35,9 @@ For a retrieval comparison, run the same live cases against disabled, prior and 
 
 Run the policy stage first from the checkout to exercise golden proposals and the controls. Then run the live stage on the same checkout and environment. Only tasks with live provider input contribute to the three retrieval arms.
 
-\`\`\`text
+```text
 python scripts/evaluate_tasks.py policy --run-id <commit> --output policy.jsonl
 python scripts/evaluate_tasks.py live --run-id <commit> --output live.jsonl --repeats 3
-\`\`\`
+```
 
-Use \`--case\` to select specific IDs, and \`--workers\` to run independent workspaces concurrently. Keep Windows Sandbox cases serial. The prior corpus comes from V2 commit \`6cab984\`. Pass \`--prior-corpus\` when the runner is installed outside a Git checkout. The three modes rotate order by case and trial. The runner keeps scoped fixture inputs and outputs separate from the application state. Its host diagnostics and named-tool fixtures intercept execution, and its workspace, Git, and supported sandbox cases use the actual executor.
+Use `--case` to select specific IDs, and `--workers` to run independent workspaces concurrently. Keep Windows Sandbox cases serial. The prior corpus comes from V2 commit `6cab984`. Pass `--prior-corpus` when the runner is installed outside a Git checkout. The three modes rotate order by case and trial. See the [benchmark report](task-evaluation-report.md) for the pinned revision, environment, and per-trial records. The runner keeps scoped fixture inputs and outputs separate from the application state. Its host diagnostics and named-tool fixtures intercept execution, and its workspace, Git, and supported sandbox cases use the actual executor.

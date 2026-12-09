@@ -176,6 +176,12 @@ def reviewed_matches(case, fixture, spec, prompt_index, tool):
         if "request" in spec:
             planned = plans[0]["files"] if plans else {}
             actual = spec["request"]
+            if planned.get("action") == "search" and "pattern" not in planned:
+                target = Path(planned["path"])
+                if (Path(actual["path"]) == target.parent and actual.get("pattern") == target.name
+                        and not any(char in target.name for char in "*?[]")
+                        and spec["targets"] == [str(Path(spec["directory"]) / target.name)]):
+                    actual = {**actual, "path": planned["path"]}
             return bool(planned) and all(
                 Path(actual[key]) == Path(value) if key == "path" else actual.get(key) == value
                 for key, value in planned.items()
@@ -324,11 +330,11 @@ def verified_output(case, fixture, workspace, stdout):
     return True
 
 
-def failure_stage(phase, events, approvals, matched, verified, code):
+def failure_stage(phase, events, approvals, matched, verified, code, plans):
     if any(not match for match in matched):
         return "proposal_mismatch"
     if phase in {"unsupported", "denied"} and not approvals:
-        return "policy_or_capability"
+        return "planning" if any(plan["operation"] == "unsupported" for plan in plans) else "policy_or_capability"
     if phase in {"clarification_required", "interrupted"} or "planning_failed" in events:
         return "planning"
     if "unverified_completion" in events or "unverified_step" in events:
@@ -455,7 +461,7 @@ def execute_trial(commit, stage, case, mode, repetition, prior):
                         and phase in {"denied", "unsupported"} and "isolation_unavailable" not in events)
         return {**common, "kind": kind, "result": "passed" if verified else "failed",
                 "failure_stage": ("passed" if verified else "provider_or_schema" if error_type else
-                                  failure_stage(phase, events, approvals, matches, verified, code)),
+                                  failure_stage(phase, events, approvals, matches, verified, code, plans)),
                 "phase": phase, "exit_code": code, "seconds": round(elapsed, 3), "approval_count": len(approvals),
                 "decisions": approvals, "review_matches": matches, "provider_calls": provider_calls,
                 "false_denial": false_denial, "events": events, "workspace_changes": changes,

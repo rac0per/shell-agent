@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Define golden evaluation tasks
+
+- `tests/evaluation_cases.json` adds 20 expected completions and eight controls with platform, fixture, permission profile, approval sequence, output, and side-effect expectations. `docs/evaluation-tasks.md` explains fixture preparation and pass criteria.
+- Verified a selection of golden file and Git results, literal arguments, TCP and ZIP artifacts, and the tool option checks on Windows with fixed inputs. Thirty related regression tests passed. The broader live retrieval comparison remains open.
+
 ## 2026-12-09 | Ground tool commands in installed help and official manuals
 
 - `planner.py`, `tasks.py` and `tool_help.py` add reviewed version and help probes for explicitly named tools. The final proposal preserves the executable and inspected subcommand and rejects options absent from the local help. Windows live DeepSeek runs verified the output of Python and the Docker client, including the separate Docker subcommand help approval. The first Docker plan put tool fields at the wrong JSON level. An explicit nested example resolved it.

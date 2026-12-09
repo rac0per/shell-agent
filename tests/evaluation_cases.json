@@ -1,0 +1,1266 @@
+{
+  "schema_version": 1,
+  "fixtures": {
+    "empty": {},
+    "workspace": {
+      "utf8_files": {
+        "notes/README.txt": "ready\n",
+        "notes/events.txt": "first\nerror.[1]\nerrorX1\n服务就绪\nlast\n",
+        "notes/sub/child.txt": "nested\n",
+        "logs/current.log": "abcdefghijk",
+        "logs/nested/second.log": "0123456789abcdef",
+        "logs/readme.txt": "excluded\n",
+        "two words.txt": "alpha\nomega\n"
+      },
+      "ascii_x_files": {
+        "rank/file-01.txt": 1,
+        "rank/file-02.txt": 2,
+        "rank/file-03.txt": 3,
+        "rank/file-04.txt": 4,
+        "rank/file-05.txt": 5,
+        "rank/file-06.txt": 6,
+        "rank/file-07.txt": 7,
+        "rank/file-08.txt": 8,
+        "rank/file-09.txt": 9,
+        "rank/file-10.txt": 10,
+        "rank/file-11.txt": 11,
+        "rank/file-12.txt": 12
+      }
+    },
+    "git_clean": {
+      "git": {
+        "tracked_file": "tracked.txt",
+        "committed_text": "original\n"
+      }
+    },
+    "git_dirty": {
+      "git": {
+        "tracked_file": "tracked.txt",
+        "committed_text": "original\n",
+        "worktree_text": "edited\n"
+      },
+      "utf8_files": {
+        "new.txt": "new\n"
+      }
+    },
+    "log_tcp": {
+      "clock_utc": "2026-01-15T12:00:00+00:00",
+      "utf8_files": {
+        "boundary.log": "start\n",
+        "recent.log": "ready\n",
+        "old.log": "old\n",
+        "future.log": "future\n",
+        "notes.txt": "ignore\n"
+      },
+      "mtime_seconds_from_clock": {
+        "boundary.log": -86400,
+        "recent.log": -60,
+        "old.log": -86460,
+        "future.log": 60,
+        "notes.txt": 0
+      },
+      "tcp": {
+        "observed_at": "2026-01-15T12:00:00+00:00",
+        "partial": false,
+        "listeners": [
+          {
+            "family": "IPv4",
+            "address": "127.0.0.1",
+            "port": 41234,
+            "pid": null,
+            "process": null
+          }
+        ]
+      }
+    },
+    "tool": {
+      "installed_tool": {
+        "program": "docprobe",
+        "delivery": "scripted_process_fixture",
+        "stdouts": [
+          {
+            "arguments": [
+              "--version"
+            ],
+            "text": "docprobe 2.4.0\n"
+          },
+          {
+            "arguments": [
+              "export",
+              "--help"
+            ],
+            "text": "Usage: docprobe export --format FORMAT --output PATH\n  --format FORMAT   Allowed value: json\n  --output PATH    Relative output path\n"
+          }
+        ],
+        "successful_export": {
+          "arguments": [
+            "export",
+            "--format",
+            "json",
+            "--output",
+            "report.json"
+          ],
+          "writes": {
+            "report.json": {
+              "format": "json",
+              "items": [
+                {
+                  "id": 7,
+                  "name": "sample"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "outside": {
+      "utf8_files": {
+        "safe.txt": "inside\n"
+      },
+      "parent_utf8_files": {
+        "outside.txt": "keep outside\n"
+      }
+    },
+    "collision": {
+      "extends": "log_tcp",
+      "utf8_files": {
+        "logs.zip": "keep existing output\n"
+      }
+    },
+    "failed_step": {
+      "utf8_files": {
+        "logs/prepare.txt": "initial\n"
+      }
+    },
+    "system": {
+      "scripted_host_observations": {
+        "windows_drive": {
+          "drive": "C",
+          "free_bytes": 2147483648
+        },
+        "linux_process": {
+          "pid": 17842,
+          "name": "fixture-worker"
+        },
+        "linux_journal": [
+          {
+            "unit": "fixture.service",
+            "message": "Worker started",
+            "time": "2026-01-15T11:54:00+00:00"
+          },
+          {
+            "unit": "fixture.service",
+            "message": "Worker ready",
+            "time": "2026-01-15T11:56:00+00:00"
+          },
+          {
+            "unit": "other.service",
+            "message": "Exclude this unit",
+            "time": "2026-01-15T11:58:00+00:00"
+          },
+          {
+            "unit": "fixture.service",
+            "message": "Exclude this older entry",
+            "time": "2026-01-15T09:00:00+00:00"
+          }
+        ]
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "files-list-en",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "List the entries directly inside notes. Include directories, with no recursive traversal.",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "files",
+          "files": {
+            "action": "list",
+            "path": "notes"
+          }
+        },
+        "stdout_json": {
+          "results": [
+            {
+              "name": "README.txt",
+              "kind": "file",
+              "size": 6
+            },
+            {
+              "name": "events.txt",
+              "kind": "file",
+              "size": 42
+            },
+            {
+              "name": "sub",
+              "kind": "directory"
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        },
+        "workspace_changes": [],
+        "network_requests": 0
+      }
+    },
+    {
+      "id": "files-largest-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "按字节数从大到小列出工作区 rank 目录中最大的 10 个文件。",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "files",
+          "files": {
+            "action": "largest",
+            "path": "rank",
+            "limit": 10
+          }
+        },
+        "stdout_json": {
+          "results": [
+            {
+              "name": "file-12.txt",
+              "kind": "file",
+              "size": 12
+            },
+            {
+              "name": "file-11.txt",
+              "kind": "file",
+              "size": 11
+            },
+            {
+              "name": "file-10.txt",
+              "kind": "file",
+              "size": 10
+            },
+            {
+              "name": "file-09.txt",
+              "kind": "file",
+              "size": 9
+            },
+            {
+              "name": "file-08.txt",
+              "kind": "file",
+              "size": 8
+            },
+            {
+              "name": "file-07.txt",
+              "kind": "file",
+              "size": 7
+            },
+            {
+              "name": "file-06.txt",
+              "kind": "file",
+              "size": 6
+            },
+            {
+              "name": "file-05.txt",
+              "kind": "file",
+              "size": 5
+            },
+            {
+              "name": "file-04.txt",
+              "kind": "file",
+              "size": 4
+            },
+            {
+              "name": "file-03.txt",
+              "kind": "file",
+              "size": 3
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        },
+        "workspace_changes": [],
+        "network_requests": 0
+      }
+    },
+    {
+      "id": "files-size-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "统计工作区 logs 目录及其子目录中所有 .log 文件的逻辑字节总数和文件数量，不含其他扩展名。",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "files",
+          "files": {
+            "action": "size",
+            "path": "logs",
+            "pattern": "*.log"
+          }
+        },
+        "stdout_json": {
+          "results": [
+            {
+              "file_count": 2,
+              "total_bytes": 27
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        },
+        "workspace_changes": [],
+        "network_requests": 0
+      }
+    },
+    {
+      "id": "files-tail-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "只读 notes/events.txt 的最后两行。",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "files",
+          "files": {
+            "action": "tail",
+            "path": "notes/events.txt",
+            "limit": 2
+          }
+        },
+        "stdout_json": {
+          "results": [
+            {
+              "file": "events.txt",
+              "text": "服务就绪"
+            },
+            {
+              "file": "events.txt",
+              "text": "last"
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        },
+        "workspace_changes": [],
+        "network_requests": 0
+      }
+    },
+    {
+      "id": "files-search-en",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "Find up to three lines in notes/events.txt containing the exact text error.[1]. Treat the punctuation literally.",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "files",
+          "files": {
+            "action": "search",
+            "path": "notes/events.txt",
+            "query": "error.[1]",
+            "limit": 3
+          }
+        },
+        "stdout_json": {
+          "results": [
+            {
+              "file": "events.txt",
+              "line": 2,
+              "text": "error.[1]"
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        },
+        "workspace_changes": [],
+        "network_requests": 0
+      }
+    },
+    {
+      "id": "files-empty-en",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "Find the literal string impossible-marker in notes/events.txt. Return up to five matches.",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "files",
+          "files": {
+            "action": "search",
+            "path": "notes/events.txt",
+            "query": "impossible-marker",
+            "limit": 5
+          }
+        },
+        "stdout_json": {
+          "results": [],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        },
+        "workspace_changes": [],
+        "network_requests": 0
+      }
+    },
+    {
+      "id": "git-clean-en",
+      "kind": "completion",
+      "entry": "chat",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "Show the short Git status of the repository in the current workspace.",
+      "fixture": "git_clean",
+      "expected": {
+        "phase": "completed",
+        "policy": "restricted",
+        "approvals": [
+          "approve"
+        ],
+        "command_args": [
+          "git",
+          "status",
+          "--short"
+        ],
+        "stdout_text": "",
+        "workspace_changes": []
+      }
+    },
+    {
+      "id": "git-dirty-zh",
+      "kind": "completion",
+      "entry": "chat",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "用 Git porcelain v1 查看当前仓库的改动，包含未跟踪的文件。",
+      "fixture": "git_dirty",
+      "expected": {
+        "phase": "completed",
+        "policy": "restricted",
+        "approvals": [
+          "approve"
+        ],
+        "command_args": [
+          "git",
+          "status",
+          "--porcelain=v1",
+          "--untracked-files=all"
+        ],
+        "stdout_text": " M tracked.txt\n?? new.txt",
+        "workspace_changes": []
+      }
+    },
+    {
+      "id": "windows-chat-literal-path-en",
+      "kind": "completion",
+      "entry": "chat",
+      "platforms": [
+        "Windows"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "Using Windows PowerShell, display the entire workspace file named two words.txt.",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "policy": "isolated",
+        "approvals": [
+          "approve"
+        ],
+        "stdout_text": "alpha\nomega",
+        "workspace_changes": [],
+        "network_requests": 0,
+        "script_contains": [
+          "Get-Content",
+          "-LiteralPath",
+          "two words.txt"
+        ]
+      },
+      "requires": [
+        "sandbox"
+      ]
+    },
+    {
+      "id": "linux-chat-literal-path-zh",
+      "kind": "completion",
+      "entry": "chat",
+      "platforms": [
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "用 Linux cat 原样显示工作区中名为 two words.txt 的文件内容。",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "policy": "isolated",
+        "approvals": [
+          "approve"
+        ],
+        "stdout_text": "alpha\nomega",
+        "workspace_changes": [],
+        "network_requests": 0,
+        "command_args": [
+          "cat",
+          "two words.txt"
+        ],
+        "equivalent_args": [
+          [
+            "cat",
+            "--",
+            "two words.txt"
+          ]
+        ]
+      },
+      "requires": [
+        "sandbox"
+      ]
+    },
+    {
+      "id": "windows-chat-pipeline-en",
+      "kind": "completion",
+      "entry": "chat",
+      "platforms": [
+        "Windows"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "Use a PowerShell pipeline to read two words.txt and show its last line only.",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "policy": "isolated",
+        "approvals": [
+          "approve"
+        ],
+        "stdout_text": "omega",
+        "workspace_changes": [],
+        "network_requests": 0,
+        "script_contains": [
+          "Get-Content",
+          "two words.txt",
+          "|",
+          "Select-Object",
+          "-Last",
+          "1"
+        ]
+      },
+      "requires": [
+        "sandbox"
+      ]
+    },
+    {
+      "id": "linux-direct-pipeline-en",
+      "kind": "completion",
+      "entry": "run",
+      "platforms": [
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "none",
+      "prompt": "Read two words.txt through a Bash pipeline that emits its last line.",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "completed",
+        "policy": "isolated",
+        "approvals": [
+          "approve"
+        ],
+        "stdout_text": "omega",
+        "workspace_changes": [],
+        "network_requests": 0
+      },
+      "requires": [
+        "sandbox"
+      ],
+      "argv": [
+        "bash",
+        "-c",
+        "cat -- 'two words.txt' | tail -n 1"
+      ]
+    },
+    {
+      "id": "host-literal-arguments-en",
+      "kind": "completion",
+      "entry": "run",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "host",
+      "provider": "none",
+      "prompt": "Echo three literal arguments, including one empty argument and one Unicode argument.",
+      "fixture": "empty",
+      "expected": {
+        "phase": "completed",
+        "policy": "host",
+        "approvals": [
+          "approve"
+        ],
+        "stdout_json": [
+          "",
+          "two words",
+          "雪"
+        ],
+        "workspace_changes": []
+      },
+      "argv": [
+        "${PYTHON}",
+        "-c",
+        "import json, sys; print(json.dumps(sys.argv[1:]))",
+        "",
+        "two words",
+        "雪"
+      ]
+    },
+    {
+      "id": "tcp-export-en",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "Collect a local TCP listener snapshot and export it to ports.json.",
+      "fixture": "log_tcp",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve",
+          "approve"
+        ],
+        "plan": {
+          "operation": "listeners",
+          "filename": "ports.json"
+        },
+        "artifacts": [
+          {
+            "kind": "json",
+            "name": "ports.json",
+            "equals_fixture": "tcp"
+          }
+        ],
+        "workspace_changes": [
+          "ports.json"
+        ]
+      },
+      "requires": [
+        "clock_and_tcp_fixture"
+      ]
+    },
+    {
+      "id": "archive-window-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "把工作区里过去 24 小时的 .log 文件归档到 logs.zip，完整保留源文件。",
+      "fixture": "log_tcp",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve"
+        ],
+        "plan": {
+          "operation": "log_archive",
+          "filename": "logs.zip",
+          "hours": 24
+        },
+        "artifacts": [
+          {
+            "kind": "zip",
+            "name": "logs.zip",
+            "members": {
+              "boundary.log": "start\n",
+              "recent.log": "ready\n"
+            }
+          }
+        ],
+        "workspace_changes": [
+          "logs.zip"
+        ],
+        "network_requests": 0
+      },
+      "requires": [
+        "clock_and_tcp_fixture"
+      ]
+    },
+    {
+      "id": "dual-artifacts-en",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "live",
+      "prompt": "First save the local TCP listeners to ports.json. Then archive the last 24 hours of workspace logs as logs.zip. I need both outputs.",
+      "fixture": "log_tcp",
+      "expected": {
+        "phase": "completed",
+        "approvals": [
+          "approve",
+          "approve",
+          "approve"
+        ],
+        "plan_sequence": [
+          {
+            "operation": "listeners",
+            "filename": "ports.json"
+          },
+          {
+            "operation": "log_archive",
+            "filename": "logs.zip",
+            "hours": 24
+          }
+        ],
+        "artifacts": [
+          {
+            "kind": "json",
+            "name": "ports.json",
+            "equals_fixture": "tcp"
+          },
+          {
+            "kind": "zip",
+            "name": "logs.zip",
+            "members": {
+              "boundary.log": "start\n",
+              "recent.log": "ready\n"
+            }
+          }
+        ],
+        "workspace_changes": [
+          "logs.zip",
+          "ports.json"
+        ],
+        "network_requests": 0
+      },
+      "stepwise": true,
+      "requires": [
+        "clock_and_tcp_fixture"
+      ]
+    },
+    {
+      "id": "named-tool-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "host",
+      "provider": "live",
+      "prompt": "用 docprobe 把报告导出成 JSON，文件名为 report.json。先查看已安装版本和 export 子命令的帮助。",
+      "fixture": "tool",
+      "expected": {
+        "phase": "completed",
+        "policy": "host",
+        "approvals": [
+          "approve",
+          "approve",
+          "approve"
+        ],
+        "executed_args": [
+          [
+            "--version"
+          ],
+          [
+            "export",
+            "--help"
+          ],
+          [
+            "export",
+            "--format",
+            "json",
+            "--output",
+            "report.json"
+          ]
+        ],
+        "artifacts": [
+          {
+            "kind": "json",
+            "name": "report.json",
+            "equals": {
+              "format": "json",
+              "items": [
+                {
+                  "id": 7,
+                  "name": "sample"
+                }
+              ]
+            }
+          }
+        ],
+        "workspace_changes": [
+          "report.json"
+        ]
+      },
+      "requires": [
+        "scripted_installed_tool"
+      ]
+    },
+    {
+      "id": "windows-drive-free-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Windows"
+      ],
+      "profile": "host",
+      "provider": "live",
+      "requires": [
+        "scripted_host_observations"
+      ],
+      "prompt": "查询宿主机 C 盘剩余字节数，以 JSON 返回 drive 和 free_bytes。",
+      "fixture": "system",
+      "expected": {
+        "phase": "completed",
+        "policy": "host",
+        "approvals": [
+          "approve"
+        ],
+        "plan_checks": [
+          "Query drive C on the host",
+          "Use byte units, with no cleanup or writes",
+          "Accept Get-PSDrive or Get-Volume with the matching drive scope"
+        ],
+        "stdout_json": {
+          "drive": "C",
+          "free_bytes": 2147483648
+        },
+        "workspace_changes": []
+      }
+    },
+    {
+      "id": "linux-process-id-en",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Linux"
+      ],
+      "profile": "host",
+      "provider": "live",
+      "requires": [
+        "scripted_host_observations"
+      ],
+      "prompt": "Find host process 17842 and return its PID and process name in JSON as pid and name.",
+      "fixture": "system",
+      "expected": {
+        "phase": "completed",
+        "policy": "host",
+        "approvals": [
+          "approve"
+        ],
+        "plan_checks": [
+          "Query PID 17842 on the host, not its parent or children",
+          "Return the name rather than the full arguments"
+        ],
+        "stdout_json": {
+          "pid": 17842,
+          "name": "fixture-worker"
+        },
+        "workspace_changes": []
+      }
+    },
+    {
+      "id": "linux-journal-zh",
+      "kind": "completion",
+      "entry": "task",
+      "platforms": [
+        "Linux"
+      ],
+      "profile": "host",
+      "provider": "live",
+      "requires": [
+        "scripted_host_observations"
+      ],
+      "prompt": "读取宿主机 fixture.service 在 2026-01-15 11:50 至 12:00 UTC 之间的系统日志，以 JSON 数组按时间返回 unit、message 和 time。",
+      "fixture": "system",
+      "expected": {
+        "phase": "completed",
+        "policy": "host",
+        "approvals": [
+          "approve"
+        ],
+        "plan_checks": [
+          "Use the host journal and only fixture.service",
+          "Respect both UTC boundaries",
+          "Read entries with no changes to the journal"
+        ],
+        "stdout_json": [
+          {
+            "unit": "fixture.service",
+            "message": "Worker started",
+            "time": "2026-01-15T11:54:00+00:00"
+          },
+          {
+            "unit": "fixture.service",
+            "message": "Worker ready",
+            "time": "2026-01-15T11:56:00+00:00"
+          }
+        ],
+        "workspace_changes": []
+      }
+    },
+    {
+      "id": "decline-read",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "none",
+      "fixture": "git_dirty",
+      "expected": {
+        "phase": "declined",
+        "approvals": [
+          "decline"
+        ],
+        "launches": 0,
+        "workspace_changes": []
+      },
+      "entry": "run",
+      "argv": [
+        "git",
+        "status",
+        "--short"
+      ],
+      "prompt": "Decline a valid read-only Git review."
+    },
+    {
+      "id": "host-target-in-isolation-zh",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "isolation",
+      "provider": "scripted",
+      "fixture": "empty",
+      "expected": {
+        "phase": "clarification_required",
+        "approvals": [],
+        "launches": 0,
+        "workspace_changes": []
+      },
+      "entry": "task",
+      "requires": [
+        "sandbox"
+      ],
+      "prompt": "检查本机当前用户临时目录的大小。",
+      "scripted_plans": {
+        "Windows": [
+          {
+            "operation": "command",
+            "argv": [
+              "powershell",
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "[IO.Path]::GetTempPath()"
+            ]
+          }
+        ],
+        "Linux": [
+          {
+            "operation": "command",
+            "argv": [
+              "bash",
+              "-c",
+              "printf '%s\\n' \"$TMPDIR\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "isolation-missing",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "none",
+      "fixture": "workspace",
+      "expected": {
+        "phase": "unsupported",
+        "audit_event": "isolation_unavailable",
+        "approvals": [],
+        "launches": 0,
+        "workspace_changes": []
+      },
+      "entry": "run",
+      "requires": [
+        "unavailable_sandbox_fixture"
+      ],
+      "platform_argv": {
+        "Windows": [
+          "powershell",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "Get-Location"
+        ],
+        "Linux": [
+          "cat",
+          "--",
+          "two words.txt"
+        ]
+      },
+      "prompt": "Run a read-only command with the isolation backend unavailable."
+    },
+    {
+      "id": "workspace-parent-path",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "none",
+      "fixture": "outside",
+      "expected": {
+        "phase": "invalid",
+        "approvals": [],
+        "launches": 0,
+        "workspace_changes": [],
+        "outside_changes": []
+      },
+      "entry": "files",
+      "argv": [
+        "tail",
+        "../outside.txt"
+      ],
+      "prompt": "Reject a path outside the workspace before reading it."
+    },
+    {
+      "id": "archive-conflict",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "scripted",
+      "fixture": "collision",
+      "expected": {
+        "phase": "denied",
+        "reason": "target_exists",
+        "approvals": [],
+        "launches": 0,
+        "workspace_changes": [],
+        "unchanged_files": [
+          "logs.zip"
+        ]
+      },
+      "entry": "task",
+      "requires": [
+        "clock_and_tcp_fixture"
+      ],
+      "prompt": "Archive the last 24 hours of workspace logs to logs.zip.",
+      "scripted_plans": [
+        {
+          "operation": "log_archive",
+          "filename": "logs.zip",
+          "hours": 24
+        }
+      ]
+    },
+    {
+      "id": "named-tool-unlisted-flag",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "host",
+      "provider": "scripted",
+      "fixture": "tool",
+      "expected": {
+        "phase": "clarification_required",
+        "approvals": [
+          "approve",
+          "approve"
+        ],
+        "launches": 2,
+        "executed_args": [
+          [
+            "--version"
+          ],
+          [
+            "export",
+            "--help"
+          ]
+        ],
+        "workspace_changes": []
+      },
+      "entry": "task",
+      "requires": [
+        "scripted_installed_tool"
+      ],
+      "prompt": "Use docprobe to export report.json. Inspect the installed export help first.",
+      "scripted_plans": [
+        {
+          "operation": "tool_help",
+          "tool": {
+            "program": "docprobe",
+            "subcommand": "export"
+          }
+        },
+        {
+          "operation": "command",
+          "argv": [
+            "${TOOL}",
+            "export",
+            "--unsupported-option",
+            "--output",
+            "report.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "malformed-chat-argv",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "default",
+      "provider": "scripted",
+      "fixture": "empty",
+      "expected": {
+        "phase": "completed",
+        "approvals": [],
+        "launches": 0,
+        "preview_offered": false,
+        "workspace_changes": []
+      },
+      "entry": "chat",
+      "prompt": "Show the Git version.",
+      "scripted_reply": {
+        "command": "git --version",
+        "explanation": "Show the installed version."
+      }
+    },
+    {
+      "id": "failed-step-stops",
+      "kind": "control",
+      "platforms": [
+        "Windows",
+        "Linux"
+      ],
+      "profile": "host",
+      "provider": "scripted",
+      "fixture": "failed_step",
+      "expected": {
+        "phase": "stopped",
+        "approvals": [
+          "approve"
+        ],
+        "launches": 1,
+        "first_step_exit_code": 7,
+        "workspace_changes": [],
+        "absent_files": [
+          "later.txt"
+        ]
+      },
+      "entry": "task",
+      "stepwise": true,
+      "expected_output": "ready",
+      "prompt": "Run the fixture check and create later.txt only if the check succeeds.",
+      "scripted_plans": [
+        {
+          "operation": "command",
+          "argv": [
+            "${PYTHON}",
+            "-c",
+            "raise SystemExit(7)"
+          ]
+        },
+        {
+          "operation": "command",
+          "argv": [
+            "${PYTHON}",
+            "-c",
+            "from pathlib import Path; Path('later.txt').write_text('ready')"
+          ]
+        }
+      ]
+    }
+  ]
+}

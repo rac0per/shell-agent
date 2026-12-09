@@ -181,6 +181,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Inventory existing Windows signatures and check that the signed build path fails when its publisher certificate is missing.
 - [x] Install the desktop from source on clean Windows and run the three development cases as a standard user. [Installation and results](docs/release-acceptance-rc1.md#windows-source-installation-follow-up)
 - [ ] Verify that the signed Windows distribution starts as a standard user under the target application-control policy.
+- [x] Publish source-install instructions and build-specific acceptance results on the project homepage, with links to the detailed usage guide and original evidence.
 - [x] Correct output-only planner criteria and verify a first-submission CSV projection in the next frozen desktop candidate. [Debian case 14](docs/evaluation-results/rc2-csv-6eb80af.json)
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [x] Run both reference workflows with real DeepSeek on packaged RC1 in Debian. Independently verify the listener and report and the ZIP members and source contents.

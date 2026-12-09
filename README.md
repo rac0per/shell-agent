@@ -1,227 +1,75 @@
 # Shell Agent V2
 
-Shell Agent is a cross-platform agent for local system operations. It is designed for Windows and Linux. Users review the exact program, arguments, working directory, and targets before approving execution.
+Shell Agent is a Windows and Linux desktop app and CLI for running local tasks from English or Chinese requests. Describe what you want in Chat, review the proposed operation and its permissions, then approve one step at a time. If you already know the command, enter it directly to skip the model and go straight to review.
 
-## Project Status
+For example, ask **“Show me which files in TestCleanup are older than 60 days and how much space they use. Leave them in place.”** In the Windows desktop test, the review showed the directory, age filter and two matching paths. After one approval, the app reported 13 bytes. An independent check confirmed that no file had moved.
 
-The default CLI policy supports reviewed Git checks, workspace file queries, local TCP listener inspection with JSON export, local log archives, and eligible general commands in OS isolation. DeepSeek handles English and Chinese requests. An explicit host execution mode supports installed programs and shell scripts. The Qt desktop interface supports conversation, direct commands and reviewed multi-step tasks.
+## Run from source
 
-Listener collection runs locally with the current account. Collection and export have separate prompts. Missing process metadata and known visibility limits are recorded in the snapshot.
+Use Python 3.10 or later. From the repository root, create a virtual environment and install the desktop extra.
 
-See the [project overview](docs/project-overview.md) and [implementation checklist](CHECKLIST.md).
-
-## Quick Start
-
-Requires Python 3.10 or later. Set `DEEPSEEK_API_KEY` in the environment before using natural-language commands.
-
-```sh
-python -m pip install -e .
-python -m shell_agent --help
-shell-agent --version
-shell-agent session new
-shell-agent session new Work
-shell-agent session list
-shell-agent run git status
-shell-agent session history
-shell-agent run git --version
-shell-agent task "show git version"
-shell-agent task "list local TCP listeners and save to report.json"
-shell-agent listeners --export report.json
-```
-
-`shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model can propose a command for the current OS or select a built-in operation. The local application validates the proposal and asks for approval when execution is supported. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
-
-## Desktop
-
-Extract the desktop archive, keep the bundled files together, and open **ShellAgent**. Choose a workspace when prompted. The archive includes Python and Qt. Standalone builds are specific to their operating system and architecture.
-
-To build an archive from the checkout, use a fresh virtual environment on the target operating system.
-
-```sh
-python -m pip install ".[bundle]"
-python scripts/build_desktop.py
-```
-
-The build writes the desktop archive to `dist/`. Windows application control can block an unsigned development build at launch. For distribution, use a publisher certificate trusted by the target policy, with its private key accessible in the current user's Personal store. Supply the issuer's Authenticode timestamp URL.
+**Windows PowerShell**
 
 ```powershell
-python scripts/build_desktop.py --sign-windows $publisherThumbprint $timestampUrl
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[desktop]"
+.\.venv\Scripts\shell-agent.exe desktop
 ```
 
-This creates `dist/ShellAgent-windows-signed.zip` after verifying the bundled executable, native libraries, extensions and PowerShell script. Existing valid vendor signatures are preserved. Check launch with the target Windows application-control policy before release. [Microsoft signing guide](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control)
-
-To run from source, install the desktop extra and launch from the intended workspace.
+**Linux**
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install -e ".[desktop]"
 shell-agent desktop
 ```
 
-On a minimal Debian or Ubuntu system using X11 or XWayland, install the Qt runtime libraries if they are missing.
+Select **DeepSeek key** in the desktop app or set `DEEPSEEK_API_KEY` before launch. Chat and task planning use the DeepSeek API (`deepseek-flash` by default) and can send relevant command output for the next step. Direct commands and built-in file queries work without an API key. Use **Change workspace** to choose the directory you want to inspect. Minimal Linux desktops may also need the [Qt runtime libraries](docs/usage.md#desktop).
+
+For CLI-only use, install with `python -m pip install -e .` in an activated virtual environment. Try one of these from your workspace:
 
 ```sh
-sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
-```
-
-Use **DeepSeek key** to enter a key for Chat and Tasks. Windows saves it in Credential Manager for the current user. Linux keeps it for the open window. Both platforms also read `DEEPSEEK_API_KEY` at launch and prefer any key entered in the app. The status indicates whether a key is configured. **Check sandbox** reports whether the local isolation preflight passes and shows the reason when it fails. A fresh check also runs before any isolated execution.
-
-Use **Change workspace** beside the current path to choose a different working directory after the active run finishes or is cancelled. The new workspace applies to new runs. Run history retains the directory each run used. Chat previews and task offers need a fresh request after switching.
-
-Choose **Light** or **Dark** in the window header. The desktop follows the system color preference on first launch and remembers your selection afterward.
-
-- **Chat** is the default. Ask a question for a streamed reply, or ask Shell Agent to do something in the workspace. An operation request shows **Review plan** in the conversation and a **Ready to review** task offer in the history. Select it to open **Task review** and start planning. The run stays in the originating session.
-- Ask Chat to compare two workspace directories by filename stem, check missing or empty environment keys, or preview files older than a specified age. Comparisons show both inputs for approval. Environment comparisons return key names only. A read-only date preview shows the matching regular files directly in the selected directory and their combined size.
-- **Task review** opens from Chat. The first step appears in **Review & output** with its exact command or operation, scope and approval controls. Later steps use observed results and require separate approval. Review & output shows the result and verification status. Workspace file queries show a table with a **Show raw output** option. Enter a requested clarification in the review panel to continue the same run. The task view also lets you change expected results or permission settings and plan again.
-- An explicit request for a command in Chat shows a command preview. **Review latest command** sends it through local review and approval.
-- After a preview, “run it” or “现在帮我执行” offers **Review plan** for that exact pending command. A new request to inspect local data offers a task based on the new message. Each action still requires approval.
-- **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
-
-Run history shows a question excerpt for linked chat turns, operation names for planned tasks, and the executable for commands. Hover over a row to see its summary, recorded time and run ID. The selected row shows its review or available output in the right panel. When verification fails, the reason appears above the output so it stays visible while scrolling. Older rows with no saved operation or linked question show the recorded time. Select a finished run and choose **Remove run** to remove it and its steps from desktop history. The CLI audit history and chat conversation remain available. A task's live output is shown on its parent run. Chat, task and command drafts, including permission selections, stay with their session while the window is open. Each tab offers one execution permission mode at a time. Default uses the standard policy, Require OS isolation requires the sandbox, and Use current account permissions opts into host access. In Task review, stepwise review is a separate setting. One command, task or chat request can be active at a time per window.
-
-## Reviewing workspace file queries
-
-Describe a file query in desktop **Chat** and open **Review plan**, or use `shell-agent task`. Plain CLI file queries work without a provider key. Directory size reports the sum of logical file bytes recursively. It skips links and other filesystems and stops above the 1,000-entry review limit.
-
-```sh
-shell-agent files list .
-shell-agent files size ./logs
+shell-agent run git status --short
 shell-agent files largest . --limit 10
-shell-agent files tail logs/service.log --limit 20
-shell-agent files search logs --pattern "*.log" --query "error"
+shell-agent chat
+shell-agent task --stepwise "List local TCP listeners and save the report to ports.json"
 ```
 
-Each query previews the directory, selected entries, requested operation and limits before reading file contents. List and largest queries use filesystem metadata. Directory selection is nonrecursive. Use workspace-relative paths. Text reads use UTF-8, and directory searches skip files that cannot be decoded in the scanned range. The output reports partial reads when it reaches its byte or result limits. A declined review or a changed selection stops the read.
+## From request to result
 
-## Running other programs
+- **Ask or act.** Chat streams answers and command previews. When a request needs local operations, **Review plan** opens the task in the same session. The planner proposes structured steps, uses observed results to choose the next step, and can ask for clarification mid-task.
+- **Review the scope.** The desktop and CLI share the same execution policy. For a command, the preview identifies the executable or interpreter, its arguments and working directory. Built-in operations can also show exact targets. Changing a reviewed operation requires fresh approval.
+- **Check the outcome.** A successful process can report **Executed**. **Files Produced** means the app read back the requested outputs, but some content requirements still lack an independent check. **Completed** indicates that the task met its configured verification criteria. TCP reports and log archives have dedicated checks for their contents and destinations.
+- **Return to a session.** SQLite keeps runs, approvals and outcomes tied to their original session and workspace. After an interruption, an uncertain launch is recorded as an unknown outcome. The app does not replay it automatically.
 
-In default mode, `run`, structured `task` commands, and the desktop **Commands** and **Task review** views send eligible general commands to the OS sandbox for review. The preview shows the actual program, arguments, guest working directory, workspace source, and enforced limits. If the sandbox or requested executable is unavailable, the command stops before approval.
+The planner retrieves platform-specific procedures from bundled documentation. When a user names an installed CLI, the agent can request approval to inspect its version and subcommand help before proposing flags. The knowledge base and session history are separate. [Reference coverage](docs/official-reference-coverage.md) · [CLI and desktop guide](docs/usage.md)
 
-Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode.
+## Execution permissions
 
-```sh
-shell-agent run --host python --version
-shell-agent task --host "Show the installed Python version"
-```
-
-For shell syntax, name the interpreter and pass the script as one argument. These examples use the quoting rules of the respective calling terminal.
-
-```powershell
-shell-agent run --host powershell -NoProfile -NonInteractive -Command 'Get-Date -Format yyyy-MM-dd'
-```
-
-```bash
-shell-agent run --host bash -c 'printf "%s\n" "$((6 * 7))"'
-```
-
-The verified shells are Windows PowerShell on Windows and Bash on Linux. The CLI never substitutes an interpreter. Windows native launches require an executable ending in `.exe`. Direct `.cmd`, `.bat` and CMD interpreter proposals are rejected. These entry-point rules do not confine a host process. The target list is unknown for arbitrary programs and scripts. A listener report export shows its exact destination separately.
-
-The executor closes stdin, retains up to 64 KiB each of stdout and stderr, reports truncation, exit code and elapsed time, and excludes provider credentials from the child environment. On timeout (10 seconds) or cancellation, Linux signals the launched process group. Windows terminates the parent and descendants found at cancellation time. Detached processes, descendants of already-exited parents, and processes created during the Windows enumeration race are outside the termination guarantee. Normal completion does not wait for background jobs.
-
-## Command sandbox
-
-Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** under execution permissions in the desktop app, when you want to require this profile even for commands eligible for the default restricted review. Capability checks stop the command before launch if the required sandbox is unavailable.
-
-### Linux
-
-Install Bubblewrap at `/usr/bin/bwrap` and libseccomp and ensure the kernel permits unprivileged user namespaces. On Debian or Ubuntu, the package names are `bubblewrap` and `libseccomp2`.
-
-```sh
-shell-agent run ls -la
-shell-agent run --require-isolation git status --short
-```
-
-- The project directory is mounted read-only at `/workspace`. Use relative file arguments. The sandbox exposes system runtime files under `/usr` and the system binary and library paths as read-only.
-- A command can write to its private `/tmp`. That directory is discarded on exit and does not carry between steps. Files in the host project are read-only in this mode.
-- The sandbox disables TCP, UDP and Unix socket creation. Host listener inspection and report export are unavailable in this mode.
-
-### Windows
-
-Enable Windows Sandbox and install the client update that provides `wsb.exe` on Windows 11 24H2 or later. Close any existing Sandbox instance before use. This backend runs the guest's built-in Windows PowerShell in a fresh VM for each approved command.
-
-Instance startup and a guest PowerShell readiness check share a 75-second deadline. The reviewed runner then gets its own 15 seconds. See the [multi-step timing comparison](docs/windows-sandbox-timing.md).
-
-```powershell
-shell-agent run powershell -NoProfile -NonInteractive -Command 'Get-ChildItem -Force'
-```
-
-The process runs as SYSTEM inside the guest. The VM receives a read-only project copy. Reparse points and hard-linked files are skipped when making the copy. Use relative project paths. Network, clipboard and device redirection are disabled. The VM has private temporary storage and a per-run writable result directory. A fresh VM starts for each command and stops before Shell Agent collects stdout, stderr, and the exit status. Programs installed on the host are unavailable in the guest.
-
-In desktop **Commands**, enter a new filename in **Sandbox output** to collect one UTF-8 text file up to 256 KiB. Write it to the guest path displayed above the review button. The CLI takes the same option before the command.
-
-```powershell
-shell-agent run --sandbox-output report.txt powershell -NoProfile -NonInteractive -Command "[IO.File]::WriteAllText('C:\ShellAgent\result\export\report.txt', 'Example report')"
-```
-
-The first approval runs the command. After it succeeds and the VM shuts down, the second approval shows the host destination, byte count, SHA-256, and the first 1,024 characters. Approve publication to create the file atomically in the workspace root. Declining publication discards it. Existing files are preserved. Supported extensions are `.txt`, `.md`, `.json`, `.csv`, and `.log`.
-
-## Stepwise tasks
-
-See the [TCP listener guide](docs/tcp-listener-guide.md) and [log archive guide](docs/log-archive-guide.md) for parameters, approvals, and result checks on Windows and Linux.
-
-Task planning retrieves source-linked procedure sections using the overall request and the run's pending operations. The CLI and desktop task output show the source paths under `Planning references`. Retrieved sections remain in the planning request and are separate from conversation history. See the [reference workflow comparison](docs/workflow-rag-comparison.md).
-
-For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
-
-Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work. When the planner asks a question, enter the answer in the same terminal to continue or enter `/cancel` to stop. The active task keeps its completed steps, completion criteria, and permission profile.
-
-Subsequent planning calls receive the observed exit status, bounded output, and verified artifacts from this task. The CLI labels the model's final text as a planner summary. For a general host command with a known result, combine `--host --stepwise` with `--expect-output`.
-
-When the planner repeats an identical built-in file query in the same task, the app compares the requested parameters, directory identity and selected file metadata. An unchanged selection reuses the previously approved result. Changed parameters or files go back to review. A new task starts without cached reads.
-
-Git operations require exit code 0. A version check also requires a Git version line. A successful status query may return no rows. A successful TCP snapshot may likewise contain no listeners. Export verifies the staged JSON against the snapshot before publishing the file. A failed check stops the task before requesting another step.
-
-For a task that must export a specific report, run `shell-agent task --stepwise --expect-report ports.json "Export the local TCP listener report to ports.json"`. Completion requires a verified export of that filename produced during this task.
-
-Use `shell-agent task --stepwise --expect-output "git version" "Show the Git version"` to require a case-sensitive text match in the bounded output of a successful step. If you also specify an expected report, both checks must pass.
-
-Without either flag, the first executable proposal can state which supported operation results or report filename would complete the task. The CLI shows those criteria before execution and completes the task when the current run satisfies them. Later planner responses cannot replace them. If a task starts with a TCP snapshot or log archive and supplies no task-level criteria, the executor verifies that step's result and the planner continues from the observed evidence.
-
-A request that clearly asks for multiple built-in output files runs stepwise automatically. For example, `shell-agent task "Export the TCP listeners to ports.json, then archive the last 24 hours of logs as logs.zip"` requires verified publication of both named files in the current run. A pre-existing file, an alternate filename, or a file removed before completion cannot satisfy the requirement.
-
-For other tools, name each workspace output and the content you need. For example, ask “Write exactly ready to note.txt” or “Save the installed tool's version to version.txt.” The task shows the file checks before command approval and opens the files after execution. Each must be a new or changed regular file. Available content checks include exact UTF-8 text, a literal fragment, valid JSON, and the version observed during tool inspection. Content checks read up to 1 MiB per file. When every requested file passes its declared text or tool-version comparison, the task shows **Completed**. When the checks establish only file production or format for any output, the task shows **Files Produced** and lists what was checked. A successful standalone general command with no task result check shows **Executed**. A missing requested file or failed content check shows **Failed** with the reason.
-
-## Interactive questions
-
-Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Chat sends the model's executable and exact argument list through the same review as direct commands. Eligible general commands use OS isolation by default. Use `shell-agent chat --host` or the desktop Chat permission option to explicitly allow current-account execution. Each request or review consumes the previous preview.
-
-Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](docs/chat-rag-baseline.md).
-
-Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use `shell-agent chat --hybrid` to combine vector similarity and keyword ranking. The first startup downloads the BGE embedding model. Embeddings run on CPU, and the index is built in memory from the packaged V2 references. You can install V2 directly from its wheel or checkout.
-
-## Reviewing installed command-line tools
-
-Name the tool in a task and request its installed help when version-specific options matter. For example, use `shell-agent task --host "Use foo to export a JSON report. Inspect its installed export help first."` or select **Use current account permissions** in desktop **Chat** before opening **Review plan**. The task checks the named executable on PATH or at the supplied absolute path. Review its version probe, subcommand help probe, and final command separately.
-
-The tool must support `--version` and the relevant `--help` form, with bounded, readable output. DeepSeek receives that output as reference data. The final review is limited to the inspected executable, subcommand and documented options. The bundled RAG also includes official notes for Windows PowerShell, GNU tools, systemd and Git. Those notes provide general procedures, while local help provides installed-version details.
-
-## Sessions and history
-
-A fresh installation has an empty session list. Starting work creates a session if needed. `session new` explicitly opens one and prints its ID. DeepSeek names it from the first chat message as part of the reply. Pass an explicit name with `session new TITLE` if desired. The desktop **New session** button opens an unnamed chat immediately. To change the current title, choose **Session options → Rename session**. Manual titles take precedence over automatic titles. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel.
-
-`session history` shows task and step IDs, policy reasons, approval decisions, executable identity and exit results. New execution records contain a revision-bound specification digest and an argument count. Exact arguments, scripts and raw output stay in the live execution flow. Legacy SQLite records may still contain earlier output and arguments until the session is cleared. `session clear` removes stored output, proposal details and planner context, retaining operation names, decisions, timestamps and return codes. `session delete ID` also removes the session from the list. Both actions require its runs to finish. Chat transcripts and older JSONL logs have separate retention.
-
-Windows and Linux both support reviewed Git reads and built-in listener operations. A report export names one new workspace file, checks conflicts before approval, pins the reviewed directory for publication and uses an atomic no-overwrite link. A conflicting destination or changed workspace requires a fresh request.
-
-If the controller disappears after a launch request, history reports `outcome_unknown`. Inspect the workspace for partial effects before submitting a new request. Shell Agent never replays an interrupted run. No V1 conversation data or summaries are imported.
-
-## Repository Layout
-
-| Path | Purpose |
+| Mode | What approval allows |
 | --- | --- |
-| `src/shell_agent/` | Python package and CLI entry point |
-| `pyproject.toml` | Packaging configuration and CLI registration |
-| `archive/v1/` | Local V1 archive ignored by Git |
+| **Default** | Reviewed Git reads, bounded workspace queries, local listener inspection and controlled report or ZIP publication. Eligible general commands go to the OS sandbox. |
+| **Require OS isolation** | An eligible command runs with a read-only workspace, private temporary storage and restricted networking. If the required isolation is unavailable, the app stops before launch. |
+| **Use current account permissions** | The approved command can use the account’s files, installed tools and network. For an arbitrary script the full set of affected paths may be unknown. Only the user can select this mode. |
 
-V2 development takes place on `main`. Migrate reusable V1 code and its relevant tests as each feature is implemented. Local Conda environments and model weights can stay in `.conda/` and `models/`. Git also ignores generated `__pycache__/` and `*.egg-info/` directories.
+Windows isolation uses the built-in Windows PowerShell in a fresh Windows Sandbox VM. Linux uses Bubblewrap and seccomp. The Windows runner can return one bounded text file through a separate publication approval. [Platform requirements and limits](docs/usage.md#command-sandbox)
 
-## V1 Archive
+## What has been verified
 
-The `v1-archive` branch preserves the V1 source code, thesis, documentation, and commit history. The original local checkout also has an ignored copy in `archive/v1/`.
+These are development and candidate results from real DeepSeek runs. Each row identifies the build and installation that produced the evidence.
 
-Use a separate worktree to inspect or run V1.
+| Environment | Independently checked outcome |
+| --- | --- |
+| Windows 11, source install, `a75d988` | A standard user merged three Markdown chapters, matched image and label filenames, and previewed a move. All three requests passed on first submission with one approval each. [Windows report](docs/release-acceptance-rc1.md#windows-source-installation-follow-up) |
+| Debian, desktop bundle, `49314f2` | Script diagnosis and configuration-key comparison passed. The exported TCP report matched a live listener, and the log ZIP contained exactly the selected files. CSV projection failed before approval. [Candidate report](docs/release-acceptance-rc1.md) |
+| Debian, rebuilt bundle, `6eb80af` | The CSV retest passed on first submission. All four columns and three rows matched the source projection, including the missing amount. The input was unchanged. [CSV evidence](docs/evaluation-results/rc2-csv-6eb80af.json) |
 
-```sh
-git fetch origin
-git log origin/v1-archive
-git worktree add --detach ../shell-agent-v1 origin/v1-archive
-```
+Windows Smart App Control blocked a native Python dependency after the source install. The three functional tests ran with that policy off inside the disposable guest. Acceptance of the **signed Windows ZIP under enforced application control** is still open. The 12 reserved release questions also remain untested. [Release checklist](CHECKLIST.md)
+
+## Explore the project
+
+- [Architecture and V1 findings](docs/project-overview.md) — how the planner, policy, executor and session store fit together. V2 runs independently on `main`. The `v1-archive` branch preserves the original project and its history.
+- [TCP listener reports](docs/tcp-listener-guide.md) and [time-filtered log archives](docs/log-archive-guide.md) — two complete workflows with approvals and artifact checks.
+- [Policy and retrieval benchmark](docs/task-evaluation-report.md) — fixed proposals measure policy decisions, while live trials compare retrieval off, the prior corpus and the expanded corpus.
+- [Usage and packaging](docs/usage.md) — CLI options, desktop controls, shell support, standalone builds and Windows signing.

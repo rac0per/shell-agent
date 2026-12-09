@@ -2,6 +2,10 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Project README
+
+- Reworked `README.md` around the first desktop task, CLI entry points, approval modes and build-specific acceptance evidence. Moved detailed command, sandbox and packaging instructions to `docs/usage.md`. Verified the local links and installed CLI help.
+
 ## 2026-12-09 | Windows source-install acceptance
 
 - At `a75d988`, a standard user installed the desktop extra from source in a fresh Windows 11 guest. All three Chat cases passed independent first-submission checks with one approval each. `docs/evaluation-results/windows-source-a75d988.json` records the phases, outputs and workspace changes.

@@ -63,7 +63,7 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
                 require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
-                standalone_task=False, diagnose_failure=False):
+                standalone_task=False, diagnose_failure=False, observation_limit=4096):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -163,20 +163,21 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
                 verification = "git_version_output" if op == "git_version" else "exit_zero"
     if standalone_task and phase == "completed" and op == "command":
         phase = "executed"
-        show("The command exited successfully. No task result check was specified.")
     run.transition("running" if event == "exited" else "cancelling", phase, audit_event, op,
                    result=result.returncode, done=True,
                    context=op if phase in {"completed", "executed"} else None)
     if observed is not None and (phase == "completed" or (diagnose_failure and event == "exited" and result.returncode != 0)):
         observed.append({
             "operation": op, "exit_code": result.returncode, "verification": verification,
-            "stdout": decode_output(result.stdout[:4096]),
-            "stderr": decode_output(result.stderr[:4096]),
+            "stdout": decode_output(result.stdout[:observation_limit]),
+            "stderr": decode_output(result.stderr[:observation_limit]),
             "elapsed_seconds": result.elapsed,
-            "output_truncated": result.truncated or max(len(result.stdout), len(result.stderr)) > 4096,
+            "output_truncated": result.truncated or max(len(result.stdout), len(result.stderr)) > observation_limit,
         })
     write(result.stdout, result.stderr)
     show(f"Exit {result.returncode} | {event} | {result.elapsed:.3f}s")
+    if phase == "executed":
+        show("The command exited successfully. No task result check was specified.")
     if result.truncated:
         show(f"Output truncated to {OUTPUT_LIMIT} bytes per stream.")
     if audit_event == "verification_failed":
@@ -782,7 +783,8 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index)
         show(f"Step {index} | Read installed tool {label}")
         code = run_command(step, [str(executable), *arguments], confirm, show, write, host=True,
-                           observed=observed, cancelled=cancelled, expected_binary=identity)
+                           observed=observed, cancelled=cancelled, expected_binary=identity,
+                           observation_limit=OUTPUT_LIMIT if label == "help" else 4096)
         if code:
             return stop(f"Tool {label} inspection did not finish. No task command was started.", code=code)
         output = "\n".join(part for part in (observed[-1]["stdout"], observed[-1]["stderr"]) if part).strip()

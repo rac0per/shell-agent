@@ -22,7 +22,7 @@ class OutputFileTests(unittest.TestCase):
         self.folder.mkdir()
         self.state = State(root / "state")
         self.addCleanup(self.state.db.close)
-        self.exe = sys.executable
+        self.exe = str(Path(sys.executable).resolve())
 
     def task(self, request, plans, **options):
         run = self.state.start(self.folder)

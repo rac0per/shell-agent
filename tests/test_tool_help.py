@@ -18,7 +18,7 @@ class ToolHelpTests(unittest.TestCase):
         self.workspace = Path(temp.name)
         self.state = State(self.workspace)
         self.addCleanup(self.state.db.close)
-        self.executable = Path(sys.executable)
+        self.executable = Path(sys.executable).resolve()
         self.request = f'用"{self.executable}"输出版本'
         self.inspect = TaskPlan(operation="tool_help", tool=ToolRequest(program=str(self.executable)))
 

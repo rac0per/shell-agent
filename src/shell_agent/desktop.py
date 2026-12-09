@@ -14,7 +14,7 @@ from threading import Event, Thread
 from time import monotonic
 
 from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QFontDatabase, QTextCursor, QTextOption
+from PySide6.QtGui import QFontDatabase, QIcon, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
@@ -1360,6 +1360,7 @@ def main(*, workspace=None, choose_workspace=False):
         print("Desktop needs a graphical session.", file=sys.stderr)
         return 2
     app = QApplication(sys.argv[:1])
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "assets" / "shell-agent.png")))
     app.setStyle("Fusion")
     if workspace is None and choose_workspace:
         selected = QFileDialog.getExistingDirectory(None, "Choose a Shell Agent workspace", str(Path.home()))

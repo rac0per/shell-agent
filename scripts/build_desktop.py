@@ -15,13 +15,13 @@ if __name__ == "__main__":
         parser.error("--sign-windows requires Windows")
     root = Path(__file__).resolve().parents[1]
     command = [
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", "ShellAgent",
+        sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm", "--onedir", "--name", "ShellAgent",
         "--specpath", str(root / "build"), "--paths", str(root / "src"), "--collect-data", "shell_agent",
         "--exclude-module", "sentence_transformers", "--exclude-module", "torch",
         str(root / "scripts" / "launch_desktop.py"),
     ]
     if sys.platform == "win32":
-        command.insert(-1, "--windowed")
+        command[-1:-1] = ["--windowed", "--icon", str(root / "src/shell_agent/assets/shell-agent.ico")]
     subprocess.run(command, cwd=root, check=True)
     target = root / "dist"
     platform = "windows" if sys.platform == "win32" else "linux"

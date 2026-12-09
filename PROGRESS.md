@@ -2,6 +2,10 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | README and desktop icon
+
+- Shortened `README.md` and added a white terminal-and-check icon under `src/shell_agent/assets/`. The Qt window loads the PNG and the Windows executable embeds seven ICO sizes. `scripts/build_desktop.py` now uses a clean build because an incremental build retained the previous icon. Verified the wheel, Windows ZIP, EXE resources and 27 desktop tests.
+
 ## 2026-12-09 | Project README
 
 - Reworked `README.md` around the first desktop task, CLI entry points, approval modes and build-specific acceptance evidence. Moved detailed command, sandbox and packaging instructions to `docs/usage.md`. Verified the local links and installed CLI help.

@@ -22,4 +22,4 @@ shell-agent = "shell_agent.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-shell_agent = ["references.json", "windows_runner.ps1"]
+shell_agent = ["references.json", "windows_runner.ps1", "assets/shell-agent.png", "assets/shell-agent.ico"]

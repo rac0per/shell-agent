@@ -7,7 +7,7 @@ import sys
 
 from .state import State
 from .tasks import listeners, natural_task, prepare_isolation, report_filename_valid, run_command, workspace_files
-from .terminal import confirm, write
+from .terminal import clarify, confirm, write
 
 
 def main():
@@ -106,7 +106,7 @@ def main():
         if args.mode == "task":
             return natural_task(run, args.request, args.model, confirm, print, write,
                                 stepwise=args.stepwise, expected_report=args.expect_report,
-                                expected_output=args.expect_output, host=args.host, sandbox=sandbox)
+                                expected_output=args.expect_output, host=args.host, sandbox=sandbox, clarify=clarify)
         return run_command(run, args.command, confirm, print, write, host=args.host,
                            require_isolation=args.require_isolation)
     except ValueError as error:

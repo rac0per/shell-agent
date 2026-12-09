@@ -555,6 +555,75 @@ class DesktopTests(unittest.TestCase):
         ui.timeline.setCurrentItem(ui.timeline.topLevelItem(0).child(0))
         self.assertFalse(ui.run_failure.isVisible())
 
+    def test_task_clarification_stays_with_its_session_and_run(self):
+        from shell_agent.planner import CompletionCriteria, TaskPlan
+        from shell_agent.workspace_files import FileRequest
+
+        ui = self.ui
+        ui.tabs.setCurrentIndex(1)
+        ui.request.setPlainText("Check Git and read the specified file.")
+        (self.folder / "answer.txt").write_bytes(b"fixture answer")
+        question = "Which file should I read?"
+        plans = [
+            TaskPlan(operation="git_version", criteria=CompletionCriteria(
+                operations=["git_version", "files"], report=None)),
+            TaskPlan(operation="clarify", message=question),
+            TaskPlan(operation="files", files=FileRequest(action="tail", path="answer.txt")),
+        ]
+        with patch("shell_agent.planner.plan_task", side_effect=plans) as planner:
+            ui.task_button.click()
+            self.wait_review()
+            ui.approve.click()
+            self.until(lambda: ui.clarification_panel.isVisible())
+            task_id = ui.run_id
+            self.assertEqual(ui.clarification_question.text(), question)
+            self.assertFalse(ui.approve.isEnabled())
+            self.assertFalse(ui.continue_task.isEnabled())
+            self.assertEqual(self.state.history(self.original)[0]["phase"], "awaiting_clarification")
+            ui.clarification_answer.setText("answer.txt")
+
+            ui.session_list.setCurrentRow(1)
+            self.assertFalse(ui.clarification_panel.isVisible())
+            ui.submit_clarification()
+            self.assertEqual(planner.call_count, 2)
+            self.assertEqual(self.state.history(self.other), [])
+            ui.session_list.setCurrentRow(0)
+            self.assertEqual(ui.clarification_answer.text(), "answer.txt")
+            ui.continue_task.click()
+            self.wait_review()
+            self.assertEqual(ui.run_id, task_id)
+            self.assertEqual(planner.call_args.kwargs["clarifications"][0]["answer"], "answer.txt")
+            self.assertEqual([step["operation"] for step in planner.call_args.kwargs["observed"]], ["git_version"])
+            self.assertTrue(ui.approve.isEnabled())
+            self.assertIn("answer.txt", ui.review_preview.toPlainText())
+            ui.approve.click()
+            self.wait_done()
+
+        parent, *steps = self.state.history(self.original)
+        self.assertEqual(parent["phase"], "completed")
+        self.assertEqual([step["step"] for step in steps], [1, 2])
+        self.assertEqual([event["event"] for event in parent["events"]][:2],
+                         ["clarification_requested", "clarification_answered"])
+        self.assertNotIn(question, "\n".join(self.state.db.iterdump()))
+        self.assertIn("fixture answer", ui.output.toPlainText())
+
+    def test_cancel_while_waiting_for_a_task_answer(self):
+        from shell_agent.planner import TaskPlan
+
+        ui = self.ui
+        ui.request.setPlainText("Read a file.")
+        with patch("shell_agent.planner.plan_task",
+                   return_value=TaskPlan(operation="clarify", message="Which file?")) as planner:
+            ui.task_button.click()
+            self.until(lambda: ui.clarification_panel.isVisible())
+            ui.cancel_button.click()
+            self.wait_done()
+        self.assertFalse(ui.clarification_panel.isVisible())
+        self.assertEqual(planner.call_count, 1)
+        parent, = self.state.history(self.original)
+        self.assertEqual(parent["phase"], "cancelled")
+        self.assertEqual([event["event"] for event in parent["events"]], ["clarification_requested", "cancelled"])
+
     def test_stepwise_status_updates_while_an_approved_command_has_no_output(self):
         from shell_agent.execution import ProcessResult
         from shell_agent.planner import TaskPlan

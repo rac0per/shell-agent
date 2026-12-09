@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Continue tasks after clarification
+
+- `tasks.py` pauses the existing run for the user's answer. `planner.py` carries the answer alongside observed results and completion criteria. Installed-tool tasks retain both probe outputs. Audit events record the pause and response without storing the text.
+- `desktop.py` shows the answer field in the originating run. `terminal.py` prompts in place and accepts `/cancel`. The next command uses the same review and execution policy.
+- Fifty-two focused Windows tests and twenty-six focused Debian tests passed. A real DeepSeek task asked for a filename in Chinese, resumed under the same run ID, received approval, and verified the expected file output.
+
 ## 2026-12-09 | Preserve requested command and file scope
 
 - `chat.py` attaches only existing top-level Windows workspace filenames explicitly named in the question. It corrects a missing literal filename before review. The PowerShell reproduction changed `two words.txt` to `words.txt` in nine old previews. Six new previews retained the literal path.

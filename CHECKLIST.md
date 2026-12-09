@@ -108,6 +108,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Use DeepSeek with schema validation for natural-language planning. Keep the provider and credentials out of execution policy.
 - [x] Use an HTTP fixture to verify that a hosted analysis request automatically includes the relevant diagnostic results without another confirmation prompt. Verify that direct command execution makes zero model calls and still requires execution approval.
 - [x] Treat a parse failure, a declined step, an empty result set, and successful task completion as distinct cases.
+- [x] Continue an active CLI or desktop task after clarification. Preserve completed steps and fixed permissions. Verify separate approval for the next command, cross-session routing, cancellation, and reuse of inspected tool help.
 - [x] Stop a host-scoped request before isolated command approval. Cover the host user temporary-directory regression and retain the distinction between generic command output and built-in file evidence.
 
 ## 5. CLI and Desktop App

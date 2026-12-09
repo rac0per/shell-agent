@@ -61,6 +61,24 @@ class ToolHelpTests(unittest.TestCase):
         self.assertEqual((code, planner.call_count, len(specs), len(output)), (2, 2, 2, 2))
         self.assertEqual(runs[-3]["phase"], "clarification_required")
 
+    def test_clarification_after_help_does_not_repeat_the_probes(self):
+        run = self.state.start(self.workspace)
+        specs = []
+        question = "Which output should the tool print?"
+        ask = TaskPlan(operation="clarify", message=question)
+        final = TaskPlan(operation="command", argv=[str(self.executable), "-V"])
+        with patch("shell_agent.planner.plan_task", side_effect=[self.inspect, ask, final]) as planner:
+            code = natural_task(run, self.request, None, lambda _: True, specs.append, lambda *_: None,
+                                host=True, clarify=lambda _: "The short version.")
+        self.assertEqual(code, 0)
+        previews = [json.loads(message) for message in specs if message.startswith("{")]
+        self.assertEqual([spec["arguments"] for spec in previews], [["--version"], ["--help"], ["-V"]])
+        self.assertEqual(planner.call_args_list[1].kwargs["local_tool_help"],
+                         planner.call_args_list[2].kwargs["local_tool_help"])
+        self.assertEqual(planner.call_args.kwargs["clarifications"],
+                         ({"question": question, "answer": "The short version."},))
+        self.assertEqual([row["step"] for row in self.state.history(run.session)[1:]], [1, 2, 3])
+
     def test_post_help_request_only_accepts_final_arguments_or_clarification(self):
         evidence = {"executable": str(self.executable), "subcommand": "export",
                     "help": "Usage: export --format FORMAT", "version": "2.4"}

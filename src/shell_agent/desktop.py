@@ -178,6 +178,7 @@ class Desktop(QMainWindow):
         self.next_phase_check = 0.0
         self.pending = None
         self.pending_review_item = None
+        self.pending_clarification = None
         self.live = {}
         self.run_summaries = {}
         self.chat_previews = {}
@@ -402,6 +403,24 @@ class Desktop(QMainWindow):
         self.review_context.setWordWrap(True)
         self.review_context.hide()
         layout.addWidget(self.review_context)
+        self.clarification_panel = QWidget()
+        clarification = QVBoxLayout(self.clarification_panel)
+        clarification.setContentsMargins(0, 0, 0, 0)
+        self.clarification_question = label("", "reviewPermissions")
+        clarification.addWidget(self.clarification_question)
+        answer_row = QHBoxLayout()
+        self.clarification_answer = QLineEdit()
+        self.clarification_answer.setAccessibleName("Clarification answer")
+        self.clarification_answer.setPlaceholderText("Answer the question to continue")
+        self.clarification_answer.returnPressed.connect(self.submit_clarification)
+        self.continue_task = button("Continue task", self.submit_clarification, primary=True)
+        self.continue_task.setEnabled(False)
+        self.clarification_answer.textChanged.connect(lambda text: self.continue_task.setEnabled(bool(text.strip())))
+        answer_row.addWidget(self.clarification_answer, 1)
+        answer_row.addWidget(self.continue_task)
+        clarification.addLayout(answer_row)
+        self.clarification_panel.hide()
+        layout.addWidget(self.clarification_panel)
         self.run_failure = label("", "runFailure")
         self.run_failure.hide()
         layout.addWidget(self.run_failure)
@@ -665,6 +684,13 @@ class Desktop(QMainWindow):
             self.events.put(("review", (prompt.removesuffix(" [y/N] "), last_message)))
             return self.answer.get()
 
+        def clarify(question):
+            if self.cancelled.is_set():
+                return None
+            response = Queue()
+            self.events.put(("clarification", (run.id, question, response)))
+            return response.get()
+
         def write(stdout, stderr):
             self.events.put(("output", decode_output(stdout) + decode_output(stderr) + "\n"))
 
@@ -678,7 +704,8 @@ class Desktop(QMainWindow):
             else:
                 sandbox = prepare_isolation(run, show) if require_isolation else None
                 if not require_isolation or sandbox is not None:
-                    work(run, confirm=confirm, show=show, write=write, sandbox=sandbox)
+                    options = {"clarify": clarify} if kind == "task" else {}
+                    work(run, confirm=confirm, show=show, write=write, sandbox=sandbox, **options)
         finally:
             state.db.close()
             self.events.put(("done", None))
@@ -707,14 +734,31 @@ class Desktop(QMainWindow):
             self.timeline.setCurrentItem(item.parent())
         self.render_run()
 
+    def submit_clarification(self):
+        pending = self.pending_clarification
+        answer = self.clarification_answer.text().strip()
+        if (pending is not None and pending[0] == self.run_id and self.session == self.job_session
+                and not self.clarification_panel.isHidden() and answer):
+            self.finish_clarification(answer)
+
+    def finish_clarification(self, answer):
+        if self.pending_clarification is not None:
+            _, _, response = self.pending_clarification
+            self.pending_clarification = None
+            self.clarification_answer.clear()
+            self.render_run()
+            response.put(answer)
+
     def cancel(self):
         self.cancelled.set()
         self.decide(None)
+        self.finish_clarification(None)
         self.cancel_button.setEnabled(False)
 
     def poll(self):
         changed = False
         changed_chat = False
+        focus_clarification = False
         try:
             while True:
                 event, value = self.events.get_nowait()
@@ -735,6 +779,12 @@ class Desktop(QMainWindow):
                     self.live[self.run_id] = self.live[self.run_id].removesuffix(value[1] + "\n")
                     if self.cancelled.is_set():
                         self.decide(None)
+                elif event == "clarification":
+                    self.pending_clarification = value
+                    if self.cancelled.is_set():
+                        self.finish_clarification(None)
+                    else:
+                        focus_clarification = True
                 elif event == "chat":
                     session, response, notice = value
                     self.chat_status[session] = notice
@@ -753,6 +803,8 @@ class Desktop(QMainWindow):
             pass
         if changed:
             self.refresh(chat=changed_chat)
+            if focus_clarification and self.clarification_panel.isVisible():
+                self.clarification_answer.setFocus()
         elif changed_chat:
             self.render_chat()
         elif self.worker is not None and self.run_id is not None and self.job_session == self.session:
@@ -892,6 +944,12 @@ class Desktop(QMainWindow):
                           and self.session == self.job_session and run is not None and run["task_id"] == self.run_id)
         eligible = reviewing_task and item == self.pending_review_item
         self.review_pending_button.setVisible(reviewing_task and not eligible)
+        clarification = self.pending_clarification
+        answering_task = (clarification is not None and self.session == self.job_session
+                          and run is not None and run["task_id"] == clarification[0])
+        self.clarification_panel.setVisible(answering_task)
+        if answering_task:
+            self.clarification_question.setText(clarification[1])
         failure = failure_summary(run) if run is not None else ""
         self.run_failure.setText(failure)
         self.run_failure.setVisible(bool(failure))
@@ -916,7 +974,10 @@ class Desktop(QMainWindow):
                 self.review_preview.moveCursor(QTextCursor.MoveOperation.Start)
                 self.rendered_review = preview
         else:
-            self.review_title.setText("Waiting for step approval" if reviewing_task else "Review & output")
+            if answering_task:
+                self.review_title.setText("Clarification needed")
+            else:
+                self.review_title.setText("Waiting for step approval" if reviewing_task else "Review & output")
             self.rendered_review = None
         self.approve.setEnabled(eligible)
         self.decline.setEnabled(eligible)

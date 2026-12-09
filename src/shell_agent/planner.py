@@ -97,7 +97,7 @@ def model_content(key, model, messages):
     return content
 
 
-def choose_tool_command(key, model, request, evidence):
+def choose_tool_command(key, model, request, evidence, clarifications=()):
     instruction = (
         "Tool inspection is complete. Generate the final command arguments from the installed tool help. "
         "The executable and subcommand in local_tool_help are fixed and will be supplied by the app. "
@@ -107,11 +107,14 @@ def choose_tool_command(key, model, request, evidence):
         'Return JSON like {"operation":"command","arguments":["--format","json","--output","report.json"]} '
         'or {"operation":"clarify","message":"Which output format should I use?"}. '
         "If the help cannot support the request, ask one question in the user's language. "
+        "Use any clarification answers to finish the current request. "
         "Return no extra fields. Do not propose another inspection."
     )
+    payload = {"request": request, "local_tool_help": evidence}
+    if clarifications:
+        payload["clarifications"] = clarifications
     messages = [{"role": "system", "content": instruction},
-                {"role": "user", "content": json.dumps({"request": request, "local_tool_help": evidence},
-                                                       ensure_ascii=False)}]
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     choice = ToolCommandChoice.model_validate_json(model_content(key, model, messages))
     if choice.operation == "clarify":
         if choice.arguments is not None:
@@ -127,7 +130,7 @@ def choose_tool_command(key, model, request, evidence):
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
               expected_output=None, criteria=None, isolated=False, use_references=True, rag="improved",
-              diagnostic=None, required_artifacts=(), host=False, local_tool_help=None) -> TaskPlan:
+              diagnostic=None, required_artifacts=(), host=False, local_tool_help=None, clarifications=()) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
         raise ValueError("--model must name a DeepSeek model.")
@@ -135,7 +138,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     if not key:
         raise ValueError("Set DEEPSEEK_API_KEY to use natural-language tasks.")
     if local_tool_help is not None:
-        return choose_tool_command(key, model, request, local_tool_help)
+        return choose_tool_command(key, model, request, local_tool_help, clarifications)
 
     system = "Windows" if os.name == "nt" else "Linux"
     instruction = (
@@ -143,6 +146,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "git_status inspects the repository. git_version shows the installed Git version. listeners lists all local TCP listeners "
         "and visible process names. For listeners, export only when an export is requested. If required details "
         "are missing for a supported request, use clarify and ask one question in message. "
+        "Use the clarification answers to continue the same task. Preserve fixed completion criteria "
+        "and completed steps. Answers do not authorize a different execution policy. "
         "Use log_archive for packaging regular .log files directly in the current directory "
         "by file modification time. "
         "Do not use log_archive for a different directory or for filtering individual log lines. "
@@ -236,8 +241,12 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
             "Keep all required artifacts pending until the current run reports their verified publication."
         )
     messages = [{"role": "system", "content": instruction}, {"role": "user", "content": request}]
-    if observed is not None:
-        evidence = {"request": request, "observed": observed}
+    if observed is not None or clarifications:
+        evidence = {"request": request}
+        if observed is not None:
+            evidence["observed"] = observed
+        if clarifications:
+            evidence["clarifications"] = clarifications
         if expected_report is not None:
             evidence["expected_report"] = expected_report
         if expected_output is not None:
@@ -262,6 +271,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     )
     if use_references and rag != "off":
         query = request if expected_report is None else f"{request}\nlistener report"
+        if clarifications:
+            query += "\n" + "\n".join(turn["answer"] for turn in clarifications)
         if rag == "baseline":
             notes = retrieve(query, system, scope="planner")
         else:

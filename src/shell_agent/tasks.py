@@ -386,7 +386,7 @@ def verified_reference_step(plan, results):
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
-                 rag="improved"):
+                 rag="improved", clarify=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -395,16 +395,18 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     size_glob = explicit_size_glob(request)
     stepwise = stepwise or bool(required_artifacts)
     observed = [] if stepwise else None
-    infer_criteria = stepwise and expected_report is None and expected_output is None
     criteria = None
-    for index in range(5):
+    clarifications = []
+    task_details = request
+    index = 0
+    while index <= 4:
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
         try:
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
-                             required_artifacts=required_artifacts)
+                             required_artifacts=required_artifacts, clarifications=tuple(clarifications))
         except ValidationError:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")
@@ -420,6 +422,18 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
+        if plan.operation == "clarify" and clarify is not None:
+            answer = collect_clarification(run, plan.message, clarify, cancelled, show)
+            if answer is None:
+                return 130
+            clarifications.append(answer)
+            task_details += "\n" + answer["answer"]
+            required_artifacts = list(dict.fromkeys([*required_artifacts, *requested_artifacts(task_details)]))
+            if required_artifacts and not stepwise:
+                stepwise = True
+                observed = []
+            size_glob = size_glob or explicit_size_glob(task_details)
+            continue
         if size_glob and plan.operation == "files" and plan.files.action == "size":
             plan.files = plan.files.model_copy(update={"pattern": size_glob})
         if plan.operation == "tool_help":
@@ -428,8 +442,9 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 show("Submit the named tool as a separate task with its required result.")
                 return 2
             return run_tool_task(run, plan.tool, request, model, confirm, show, write, host=host,
-                                 sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag)
-        if (plan.target_scope == "host" or requested_host_data(request)) and plan.operation in {"files", "command"}:
+                                 sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
+                                 clarify=clarify, clarifications=clarifications)
+        if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command"}:
             if not host or sandbox is not None or plan.operation == "files":
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
                 show(HOST_SCOPE_MESSAGE)
@@ -450,6 +465,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                               expected_report=expected_report, expected_output=expected_output,
                               criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox)
         reference_step = plan.operation in {"listeners", "log_archive", "files"}
+        infer_criteria = expected_report is None and expected_output is None
         if infer_criteria and index == 0:
             criteria = plan.criteria
             if criteria is not None and criteria.report is not None and not report_filename_valid(criteria.report):
@@ -482,12 +498,26 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "completed", "task_completion_verified", done=True)
             show("Verified task completion criteria.")
             return 0
+        index += 1
     run.transition("planning", "stopped", "step_limit", done=True)
     show("Stopped after reaching the four-step limit.")
     return 2
 
 
-def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sandbox, cancelled, expected_output, rag):
+def collect_clarification(run, question, clarify, cancelled, show):
+    run.transition("planning", "awaiting_clarification", "clarification_requested")
+    answer = clarify(question)
+    if answer is None or (cancelled is not None and cancelled()):
+        run.transition("awaiting_clarification", "cancelled", "cancelled", done=True, result=130)
+        show("Cancelled.")
+        return None
+    run.transition("awaiting_clarification", "planning", "clarification_answered")
+    show("Clarification received. Continuing the task.")
+    return {"question": question, "answer": answer}
+
+
+def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sandbox, cancelled, expected_output, rag,
+                  clarify, clarifications):
     from openai import OpenAIError
     from .planner import plan_task
 
@@ -497,7 +527,7 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
         show(message)
         return code
 
-    if not explicitly_named(request, tool.program):
+    if not any(explicitly_named(text, tool.program) for text in (request, *(turn["answer"] for turn in clarifications))):
         return stop("Name the executable you want to use.", clarification=True)
     if not host or sandbox is not None:
         return stop("Inspecting an installed tool requires explicit current-account permissions.", clarification=True)
@@ -528,19 +558,26 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
 
     if cancelled is not None and cancelled():
         return cancel_planning(run, show)
-    try:
-        plan = plan_task(request, model, session=run.session, host=True, rag=rag, diagnostic=show,
-                         local_tool_help=evidence)
-        if plan.operation == "clarify":
-            return stop(plan.message, clarification=True)
-        if plan.operation != "command" or plan.requires_isolation or plan.target_scope == "guest":
+    while True:
+        try:
+            plan = plan_task(request, model, session=run.session, host=True, rag=rag, diagnostic=show,
+                             local_tool_help=evidence, clarifications=tuple(clarifications))
+            if plan.operation == "command" and not plan.requires_isolation and plan.target_scope != "guest":
+                arguments = approved_tool_arguments(plan.argv, executable, tool.subcommand, evidence["help"])
+                break
+        except OpenAIError as error:
+            return stop(f"Planning from local help failed ({type(error).__name__}).", clarification=True)
+        except ValueError:
+            return stop("The proposed executable, subcommand, or options could not be verified against local help.",
+                        clarification=True)
+        if plan.operation != "clarify":
             return stop("The model did not provide a command for the inspected tool.", clarification=True)
-        arguments = approved_tool_arguments(plan.argv, executable, tool.subcommand, evidence["help"])
-    except OpenAIError as error:
-        return stop(f"Planning from local help failed ({type(error).__name__}).", clarification=True)
-    except ValueError:
-        return stop("The proposed executable, subcommand, or options could not be verified against local help.",
-                    clarification=True)
+        if clarify is None:
+            return stop(plan.message, clarification=True)
+        answer = collect_clarification(run, plan.message, clarify, cancelled, show)
+        if answer is None:
+            return 130
+        clarifications.append(answer)
     if cancelled is not None and cancelled():
         return cancel_planning(run, show)
     step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=3)

@@ -42,6 +42,48 @@ class PlannerTests(unittest.TestCase):
                     self.assertEqual(previews[0], previews[1])
                     self.assertEqual(len(requests), 1)
 
+    def test_cli_clarification_resumes_verified_steps_and_can_cancel(self):
+        from shell_agent.state import State, state_folder
+
+        question = "Which file should I read?"
+        cases = (("a.txt", 0, "completed"), ("/cancel", 130, "cancelled"))
+        for answer, code, phase in cases:
+            with self.subTest(answer=answer), TemporaryDirectory() as folder:
+                workspace = Path(folder) / "workspace"
+                workspace.mkdir()
+                (workspace / "a.txt").write_bytes(b"verified file content")
+                proposals = iter((
+                    {"operation": "git_version", "criteria": {"operations": ["git_version", "files"], "report": None}},
+                    {"operation": "clarify", "message": question},
+                    {"operation": "files", "files": {"action": "tail", "path": "a.txt"}},
+                ))
+                with deepseek_http_fixture(lambda _: next(proposals)) as (provider, requests):
+                    env = {**os.environ, **provider, "LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}
+                    process = subprocess.run(
+                        [sys.executable, "-m", "shell_agent", "task", "--stepwise", "Check Git and read the file."],
+                        cwd=workspace, env=env, input=f"y\n{answer}\ny\n", encoding="utf-8", capture_output=True,
+                        timeout=30,
+                    )
+                self.assertEqual(process.returncode, code, process.stdout + process.stderr)
+                self.assertIn(question, process.stdout)
+                with patch.dict(os.environ, {"LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}):
+                    state = State(state_folder())
+                    try:
+                        parent, *steps = state.history(state.active_session_id())
+                        self.assertEqual(parent["phase"], phase)
+                        self.assertEqual([step["step"] for step in steps], [1, 2] if code == 0 else [1])
+                        self.assertTrue(all(step["task_id"] == parent["id"] for step in steps))
+                    finally:
+                        state.db.close()
+                self.assertEqual(len(requests), 3 if code == 0 else 2)
+                if code == 0:
+                    payload = json.loads(requests[2]["messages"][-1]["content"])
+                    self.assertEqual(payload["request"], "Check Git and read the file.")
+                    self.assertEqual(payload["clarifications"], [{"question": question, "answer": answer}])
+                    self.assertEqual(payload["criteria"]["operations"], ["git_version", "files"])
+                    self.assertEqual([step["operation"] for step in payload["observed"]], ["git_version"])
+                    self.assertIn("verified file content", process.stdout)
+
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "", "OPENAI_API_KEY": "unused"})
     @patch("shell_agent.planner.OpenAI")
     def test_requires_deepseek_configuration(self, client):

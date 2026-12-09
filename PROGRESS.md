@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | RC1 clean-environment acceptance
+
+- Frozen desktop packages at `49314f2` are on hold. Windows build 26100 enforced application control against the unsigned executable (events 3077 and 3033). No Windows task started. In clean Debian, diagnosis and key comparison passed. CSV projection failed criteria validation before approval.
+- Both Debian reference workflows passed independent artifact checks. `docs/release-acceptance-rc1.md` and `docs/evaluation-results/rc1-49314f2.json` record package hashes, environments, approvals, timing and outcomes. The release holdout is still reserved.
+
 ## 2026-12-09 | Evidence-based desktop task results
 
 - `planner.py`, `tasks.py`, `workspace_files.py`, `chat.py` and `desktop.py` separate read steps from goal completion. Paired comparisons bind both inputs to approval. Key-only reads discard values locally. Date filtering returns a byte total. Failure diagnosis consumes observed stderr without launching another command.

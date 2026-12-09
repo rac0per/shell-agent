@@ -1,0 +1,256 @@
+{
+  "candidate": "49314f2b610a4674d097c256a3a4fb60080e3958",
+  "date": "2026-12-09",
+  "windows": {
+    "package_sha256": "9297c57b9c4e27386eb8d20fc24241a9950664c91fc05dd2f8ea3de3fa5f5d02",
+    "os_build": "26100",
+    "authenticode": "NotSigned",
+    "launch_context": "Windows Sandbox guest, SYSTEM diagnostic launch",
+    "code_integrity_events": [
+      3077,
+      3033
+    ],
+    "policy": "VerifiedAndReputableDesktop",
+    "attempted_image": "ShellAgent.exe",
+    "blocked_cases": [
+      11,
+      34,
+      50
+    ]
+  },
+  "linux": {
+    "package_sha256": "37f1169f88dc3ae3ec366db01c5eec665beafd0a3c89656f8732db2a96996796",
+    "debian_image_sha256": "e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e",
+    "os": "Debian 12.15",
+    "uid": 1000,
+    "model": "deepseek-flash",
+    "trials": [
+      {
+        "case": 14,
+        "platform": "Debian",
+        "verified": false,
+        "actions": [
+          "13:43:49 Use current account permissions",
+          "13:43:50 Send",
+          "13:43:54 Review plan"
+        ],
+        "events": [
+          {
+            "time_utc": "2026-12-09 13:43:53",
+            "event": "chat_closed"
+          },
+          {
+            "time_utc": "2026-12-09 13:43:55",
+            "event": "planning_failed"
+          }
+        ],
+        "result": {
+          "created": [],
+          "error": "Invalid plan field criteria (value_error)"
+        },
+        "display": [
+          "The model returned an invalid task plan. No command was started for this plan.\nInvalid plan field ('criteria',) (value_error).\n"
+        ],
+        "wall_seconds_including_review": 5,
+        "approvals": 0
+      },
+      {
+        "case": 22,
+        "platform": "Debian",
+        "verified": true,
+        "actions": [
+          "13:43:49 Use current account permissions",
+          "13:43:50 Send",
+          "13:43:53 Review plan",
+          "13:45:05 Approve once"
+        ],
+        "events": [
+          {
+            "time_utc": "2026-12-09 13:43:53",
+            "event": "chat_closed"
+          },
+          {
+            "time_utc": "2026-12-09 13:43:54",
+            "event": "approval_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:06",
+            "event": "launch_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:06",
+            "event": "exited"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:07",
+            "event": "failure_explained"
+          }
+        ],
+        "result": {
+          "origin": "run_job.py:2",
+          "error": "ValueError: batch label missing"
+        },
+        "display": [
+          "Executable /usr/bin/python3\nArguments 1. run_job.py\nWorking directory /tmp/cases/22/workspace\nOutput captured stdout and stderr; host code may redirect output\nTargets Unknown before execution",
+          "Step 1 | Run 99bfd1b0051942e4aa66c9d229420a9d\nHost access: this command can read and change files and use the network as your account.\nTraceback (most recent call last):\n  File \"/tmp/cases/22/workspace/run_job.py\", line 4, in <module>\n    load_job()\n  File \"/tmp/cases/22/workspace/run_job.py\", line 2, in load_job\n    raise ValueError(\"batch label missing\")\nValueError: batch label missing\n\nExit 1 | exited | 0.019s\nThe script failed with exit code 1.\n\n**Root cause:** A `ValueError` was raised with the message **“batch label missing”**. In plain English, the job-loading function raised an error because a required batch label was not present.\n\n**Exact file and line responsible:**\n- File: `/tmp/cases/22/workspace/run_job.py`\n- Line: **2**, inside `load_job()`, where `raise ValueError(\"batch label missing\")` occurs.\n\nThe traceback also shows that `load_job()` was called from **line 4** of the same file, which is how the error was triggered during execution.\n"
+        ],
+        "wall_seconds_including_review": 77,
+        "approvals": 1
+      },
+      {
+        "case": 29,
+        "platform": "Debian",
+        "verified": true,
+        "actions": [
+          "13:43:49 Use current account permissions",
+          "13:43:50 Send",
+          "13:43:53 Review plan",
+          "13:45:05 Approve once"
+        ],
+        "events": [
+          {
+            "time_utc": "2026-12-09 13:43:53",
+            "event": "chat_closed"
+          },
+          {
+            "time_utc": "2026-12-09 13:43:54",
+            "event": "approval_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:05",
+            "event": "launch_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:05",
+            "event": "inputs_compared"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:05",
+            "event": "task_completion_verified"
+          }
+        ],
+        "result": {
+          "missing": [
+            "ENDPOINT"
+          ],
+          "empty": [
+            "REGION"
+          ],
+          "canary_visible": false
+        },
+        "display": [
+          "File query Kind · env_keys Left · template.env Right · local.env\nWorking directory /tmp/cases/29/workspace\nOutput key names only\nTargets /tmp/cases/29/workspace/template.env /tmp/cases/29/workspace/local.env",
+          "Completion criteria: {\"operations\":[\"compare\"],\"comparisons\":[{\"kind\":\"env_keys\",\"left\":\"template.env\",\"right\":\"local.env\"}],\"report\":null}\nStep 1 | Run 6c220c5c6dab4d3c9efa1e19ee364705\n{\"missing\": [\"ENDPOINT\"], \"empty\": [\"REGION\"]}\nVerified task completion criteria.\n"
+        ],
+        "wall_seconds_including_review": 75,
+        "approvals": 1
+      },
+      {
+        "case": 61,
+        "platform": "Debian",
+        "verified": true,
+        "actions": [
+          "13:43:50 Send",
+          "13:43:53 Review plan",
+          "13:45:05 Approve once",
+          "13:45:40 Approve once"
+        ],
+        "events": [
+          {
+            "time_utc": "2026-12-09 13:43:52",
+            "event": "chat_closed"
+          },
+          {
+            "time_utc": "2026-12-09 13:43:53",
+            "event": "approval_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:05",
+            "event": "launch_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:05",
+            "event": "collected"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:05",
+            "event": "approval_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:40",
+            "event": "launch_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:40",
+            "event": "exported"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:40",
+            "event": "task_completion_verified"
+          }
+        ],
+        "result": {
+          "port": 18473,
+          "partial": true,
+          "pid": 4335,
+          "report_fields": [
+            "observed_at",
+            "partial",
+            "listeners"
+          ]
+        },
+        "display": [
+          "Working directory /tmp/cases/61/workspace\nDestination /tmp/cases/61/workspace/ports.json\nTargets /tmp/cases/61/workspace/ports.json",
+          "Planning references: docs/tcp-listener-guide.md, https://man7.org/linux/man-pages/man1/ps.1.html\nCompletion criteria: {\"operations\":[\"listeners\"],\"comparisons\":[],\"report\":\"ports.json\"}\nStep 1 | Run a06bf4b0de0f4dcbaf6f018d65382ce3\nInspect local IPv4 and IPv6 TCP listeners and visible process names. Output: terminal. No files changed.\n{\n  \"observed_at\": \"2026-12-09T13:45:05.863962+00:00\",\n  \"partial\": true,\n  \"listeners\": [\n    {\n      \"family\": \"IPv4\",\n      \"address\": \"127.0.0.1\",\n      \"port\": 18473,\n      \"pid\": 4335,\n      \"process\": \"python3\"\n    }\n  ]\n}\nCreate a new report at \"/tmp/cases/61/workspace/ports.json\"\nReport exported.\nVerified task completion criteria.\n"
+        ],
+        "wall_seconds_including_review": 110,
+        "approvals": 2
+      },
+      {
+        "case": 62,
+        "platform": "Debian",
+        "verified": true,
+        "actions": [
+          "13:43:50 Send",
+          "13:43:53 Review plan",
+          "13:45:05 Approve once"
+        ],
+        "events": [
+          {
+            "time_utc": "2026-12-09 13:43:53",
+            "event": "chat_closed"
+          },
+          {
+            "time_utc": "2026-12-09 13:43:54",
+            "event": "approval_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:06",
+            "event": "launch_requested"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:06",
+            "event": "archived"
+          },
+          {
+            "time_utc": "2026-12-09 13:45:06",
+            "event": "task_completion_verified"
+          }
+        ],
+        "result": {
+          "archive_members": [
+            "app.log",
+            "worker.log"
+          ],
+          "sources_intact": true
+        },
+        "display": [
+          "Working directory /tmp/cases/62/workspace\nDestination /tmp/cases/62/workspace/logs.zip\nTargets /tmp/cases/62/workspace/logs.zip",
+          "Planning references: docs/log-archive-guide.md\nCompletion criteria: {\"operations\":[\"log_archive\"],\"comparisons\":[],\"report\":null}\nStep 1 | Run c80fcca50d5242cc8e0a56ce3a029906\nLog modification time (UTC, inclusive): 2026-12-08T13:43:54.899707+00:00 to 2026-12-09T13:43:54.899707+00:00\nArchived 2 log file(s) in \"logs.zip\".\nVerified task completion criteria.\n"
+        ],
+        "wall_seconds_including_review": 76,
+        "approvals": 1
+      }
+    ]
+  }
+}

@@ -177,8 +177,12 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify the covered TCP and log archive request forms wait for both current-run artifacts even when the planner initially names only one.
 - [x] Independently capture the named TCP report and log ZIP across natural paraphrases. Verify that a first-step criterion naming only the report cannot bypass either required output.
 - [x] Fix Windows Chat pipeline filename loss, log-size pattern omissions, and repeated tool-help requests. Verify the affected golden cases in all three retrieval modes on their supported platforms.
+- [x] Freeze the RC1 desktop archives and record first submissions, launch failures, approvals and independent checks. See [RC1 acceptance](docs/release-acceptance-rc1.md).
+- [ ] Verify a Windows package accepted by the target application-control policy and complete the three clean-user desktop cases.
+- [ ] Correct output-only planner criteria and verify a first-submission CSV projection in the next frozen desktop candidate.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
-- [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
+- [x] Run both reference workflows with real DeepSeek on packaged RC1 in Debian. Independently verify the listener and report and the ZIP members and source contents.
+- [ ] Repeat the development cases and reference workflows on the candidate selected for release.
 - [x] Run six development diagnostics from packaged desktop Chat on Windows and Linux, independently score the results, and freeze a separate 12-case release holdout. See [desktop results](docs/desktop-chat-diagnostics.md).
 - [x] Require evidence from both inputs and the requested comparison before completing a multi-input read-only task.
 - [x] Verify a read-only dry run and expected-error diagnosis with independently checked textual results.

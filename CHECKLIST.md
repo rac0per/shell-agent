@@ -99,7 +99,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify the Linux sandbox with a launched process. Check project reads, private temporary writes, blocked host writes and sockets, and rejection after workspace replacement.
 - [x] Implement and verify native Windows Sandbox with an approved PowerShell process. Check project reads, private temporary writes, denied project writes and host network access, output capture, and cancellation.
 - [x] Publish one bounded UTF-8 file from Windows Sandbox after a separate approval. Verify a native run, refusal, invalid output, no overwrite, and no abandoned staging file.
-- [ ] Measure Windows Sandbox startup overhead on multi-step tasks. Evaluate keeping guest state within one task while preserving per-command review and explicit publication.
+- [x] Measure Windows Sandbox startup overhead on multi-step tasks and evaluate task-scoped guest reuse. Keep a fresh guest per approved command and budget PowerShell readiness separately. See the [native timing comparison](docs/windows-sandbox-timing.md).
 - [x] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Use per-user application storage outside the repository. Redact credential values in recorded arguments and omit raw diagnostic output by default. Verify with a dummy secret that the audit still identifies the run, decision, and outcome.
 - [x] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
 
@@ -130,7 +130,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Make a generated task offer visibly distinct from a finished task in desktop run history. Verify the status before opening Review plan, during approval, and after execution.
 - [x] Show structured workspace file results as readable rows with names and sizes. Keep raw diagnostics accessible from the task detail.
 - [x] Change the desktop workspace from the header. Verify that active runs and prior approvals keep their original directory, drafts are scoped by folder, and stale chat offers expire.
-- [ ] Check local-task routing after a command-preview turn and prevent unnecessary repeat approvals for an identical file query after a verified read.
+- [x] Check desktop task routing after a command preview. Route explicit execution of the pending preview to exact command review. Reuse a matching verified file query within one task and require fresh approval for changed selections or arguments.
 - [x] Show sent messages in the desktop transcript immediately and stream the reply into the originating session. Verify that an incomplete stream cannot save a turn or offer command review.
 - [x] Wrap long chat command previews within the transcript width. Verify that selection and review retain the original command text.
 - [x] Create desktop sessions without a title prompt and use DeepSeek to name the originating session from its first chat message.

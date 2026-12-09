@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Sandbox timing and repeated desktop requests
+
+- `windows_sandbox.py` separates guest PowerShell readiness from the reviewed command timeout. Two original cold runs timed out on a short read. The final three-read comparison took 36.30 s with fresh guests and 22.01 s with a shared test guest. Retain fresh guests for step isolation and post-shutdown publication. Phase timings and experiment scope are in `docs/windows-sandbox-timing.md`.
+- `desktop.py` offers exact review for an explicit request to execute a pending preview. `chat.py` routes a new local goal from the current turn. `tasks.py` supplies the original file query to the planner and reuses verified results only within their task. Windows uses metadata-only handles to check file change times before approval.
+- Live Chinese and English DeepSeek follow-ups each obtained the correct two log filenames and sizes with one approval. Windows regression ran 129 tests with one platform skip, including real sandbox cancellation and output publication. Debian passed 34 desktop and file tests after installing the README's Qt system libraries.
+
 ## 2026-12-09 | Shared output-file verification
 
 - `output_files.py`, `planner.py`, and `tasks.py` fix the print-only false completion. Named tools and ordinary tasks check new or changed workspace files, UTF-8 literals, JSON syntax and inspected tool versions. Format-only evidence yields Files Produced. Standalone general commands without a result check yield Executed. `desktop.py` explains failed checks.

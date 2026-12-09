@@ -1,6 +1,8 @@
 import os
+import json
 from pathlib import Path
 import socket
+import subprocess
 from tempfile import TemporaryDirectory, mkdtemp
 import unittest
 from unittest.mock import patch
@@ -9,10 +11,47 @@ from xml.etree import ElementTree
 from shell_agent.execution import ProcessResult
 from shell_agent.state import State
 from shell_agent.tasks import run_command
-from shell_agent.windows_sandbox import EXPORT_LIMIT, WindowsSandbox, config_xml, copy_workspace
+from shell_agent.windows_sandbox import EXPORT_LIMIT, RUNNER_COMMAND, WindowsSandbox, config_xml, copy_workspace
 
 
 class WindowsSandboxTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows snapshot handles are required.")
+    def test_cold_start_does_not_consume_the_reviewed_command_timeout(self):
+        with TemporaryDirectory() as name:
+            workspace = Path(name).resolve()
+            info = workspace.stat()
+            backend = WindowsSandbox(workspace, (info.st_dev, info.st_ino), Path("unused"))
+            clock = [0]
+            phases = []
+
+            def invoke(args, *, deadline, cancelled):
+                if args[0] == "start":
+                    phases.append("start")
+                    clock[0] += 10
+                    return json.dumps({"Id": args[2]}).encode()
+                if args[0] == "stop":
+                    phases.append("stop")
+                    return b""
+                if args[-1] != RUNNER_COMMAND:
+                    phases.append("ready")
+                    self.assertEqual(deadline, 75)
+                    if not guest_ready:
+                        raise subprocess.TimeoutExpired(args, 75)
+                    clock[0] += 50
+                    return b""
+                phases.append("command")
+                self.assertEqual(deadline - clock[0], 15)
+                raise subprocess.TimeoutExpired(args, 15)
+            for guest_ready in (False, True):
+                clock[0] = 0
+                phases.clear()
+                with patch("shell_agent.windows_sandbox.monotonic", side_effect=lambda: clock[0]), patch.object(
+                    WindowsSandbox, "invoke", side_effect=invoke
+                ):
+                    _, event = backend.run(["powershell", "-NoProfile"], lambda: None, None, 4096)
+                expected = ["start", "ready", "command", "stop"] if guest_ready else ["start", "ready", "stop"]
+                self.assertEqual((phases, event), (expected, "timed_out"))
+
     def test_configuration_grants_only_the_result_mapping_write_access(self):
         config = ElementTree.fromstring(config_xml(Path("test & output")))
         for name in ("Networking", "ClipboardRedirection", "AudioInput", "VideoInput", "PrinterRedirection"):

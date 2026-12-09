@@ -83,9 +83,9 @@ def target_directory(workspace, request):
     raise ValueError("Choose a regular workspace file or directory for the requested operation.")
 
 
-def identity(info):
-    signature = source_identity(info)
-    return signature[:-1] if os.name == "nt" else signature
+def identity(info, *, fd=None):
+    signature = source_identity(info, fd=fd)
+    return signature[:-1] if os.name == "nt" and fd is None else signature
 
 
 def select_files(folder, request, single_name):
@@ -106,7 +106,17 @@ def select_files(folder, request, single_name):
         selected.sort(key=lambda entry: entry[0])
     if request.action == "search" and len(selected) > SEARCH_FILES:
         raise ValueError("Too many search targets. Choose a filename pattern or a single file.")
-    return selected if request.action == "search" else selected[:request.limit]
+    result = selected if request.action == "search" else selected[:request.limit]
+    if os.name == "nt" and request.action in {"search", "tail"}:
+        # Windows path stat lacks the handle change time needed to recognize same-size rewrites.
+        for index, (name, _, signature) in enumerate(result):
+            with os.fdopen(open_windows_file(folder / name, access=0x80), "rb") as stream:
+                fd = stream.fileno()
+                info = os.fstat(fd)
+                if not local_file(info) or identity(info) != signature:
+                    raise ValueError("The file selection changed. Request a new review.")
+                result[index] = (name, True, identity(info, fd=fd))
+    return result
 
 
 def reviewed_selection(directory, reviewed, request, single_name):
@@ -137,6 +147,10 @@ def reviewed_selection(directory, reviewed, request, single_name):
 def open_readonly(path):
     if os.name != "nt":
         return os.open(path, READ_FLAGS)
+    return open_windows_file(path, access=0x80000000)
+
+
+def open_windows_file(path, *, access):
     import ctypes
     from ctypes import wintypes
     import msvcrt
@@ -147,7 +161,7 @@ def open_readonly(path):
     create.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
                        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
     # Open the reparse point itself so a replacement link cannot redirect the read.
-    handle = create(str(path), 0x80000000, 7, None, 3, 0x00200000, None)
+    handle = create(str(path), access, 7, None, 3, 0x00200000, None)
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -161,9 +175,9 @@ def read_text(path, reviewed, *, tail):
     with os.fdopen(open_readonly(path), "rb") as stream:
         fd = stream.fileno()
         before = os.fstat(fd)
-        if not local_file(before) or identity(before) != reviewed:
-            raise ValueError("A source file changed after review. Request a new approval.")
         initial = source_identity(before, fd=fd)
+        if not local_file(before) or initial != reviewed:
+            raise ValueError("A source file changed after review. Request a new approval.")
         offset = max(before.st_size - TEXT_BYTES, 0) if tail else 0
         stream.seek(offset)
         data = stream.read(TEXT_BYTES)

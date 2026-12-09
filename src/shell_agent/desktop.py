@@ -834,35 +834,57 @@ class Desktop(QMainWindow):
                        summary=request, require_isolation=mode == PermissionMode.ISOLATED)
 
     def send_chat(self):
+        from .chat import requests_exact_preview
+
         question = self.question.text().strip()
         if not question or self.worker is not None:
             return
         key = self.saved_key or self.environment_key
-        if not key:
+        followup = requests_exact_preview(question)
+        preview = self.chat_previews.get(self.session) if followup else None
+        prior_goal = None
+        if followup and self.session in self.chat_task_turns:
+            history = self.state.chat_turns(self.session)
+            if history and history[0]["run_id"] == self.chat_task_turns[self.session]:
+                prior_goal = json.loads(history[0]["answer"])["task_request"]
+        if not key and not followup:
             self.chat_status[self.session] = "Choose DeepSeek key to configure chat."
             self.render_chat()
             return
         self.ensure_session()
-        self.chat_previews.pop(self.session, None)
+        if preview is None:
+            self.chat_previews.pop(self.session, None)
         self.chat_task_turns.pop(self.session, None)
         self.question.clear()
         self.chat_status.pop(self.session, None)
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
-        self.start_job("chat", partial(self.ask, question=question, key=key), summary=question)
+        self.start_job("chat", partial(self.ask, question=question, key=key, followup=followup,
+                                       prior_goal=format_command(preview.command) if preview else prior_goal),
+                       summary=question)
         self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
-    def ask(self, run, *, question, key):
+    def ask(self, run, *, question, key, followup=False, prior_goal=None):
         from openai import OpenAIError
 
-        from .chat import ask, chat_client
+        from .chat import ChatReply, ask, chat_client
 
         response = None
         try:
-            with chat_client(key) as client:
-                response, notes = ask(
-                    run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
-                    offer_tasks=True, on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
-                )
+            if followup:
+                chinese = any("\u4e00" <= c <= "\u9fff" for c in question)
+                if prior_goal:
+                    explanation = "请先审查待执行的操作。" if chinese else "Review the pending operation to continue."
+                else:
+                    explanation = ("请告诉我要执行哪条命令。" if chinese else "Which command would you like to run?")
+                response = ChatReply(command=None, explanation=explanation, task_request=prior_goal)
+                run.state.save_chat_turn(run.session, question, response.model_dump_json(), run_id=run.id)
+                notes = []
+            else:
+                with chat_client(key) as client:
+                    response, notes = ask(
+                        run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
+                        offer_tasks=True, on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
+                    )
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)
             notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
@@ -881,6 +903,10 @@ class Desktop(QMainWindow):
         if not history or history[0]["run_id"] != turn_id:
             self.chat_task_turns.pop(self.session)
             self.render_chat()
+            return
+        if self.session in self.chat_previews:
+            self.chat_task_turns.pop(self.session)
+            self.review_chat()
             return
         if not (self.saved_key or self.environment_key):
             self.statusBar().showMessage("Choose DeepSeek key to configure task planning.")
@@ -1174,7 +1200,7 @@ class Desktop(QMainWindow):
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())
         self.review_plan_button.setEnabled(idle)
-        has_preview = self.session in self.chat_previews
+        has_preview = self.session in self.chat_previews and self.session not in self.chat_task_turns
         self.review_chat_button.setVisible(has_preview)
         self.review_chat_button.setEnabled(idle and has_preview)
         self.cancel_button.setEnabled(not idle and self.job_kind != "chat" and not self.cancelled.is_set())

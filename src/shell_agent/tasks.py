@@ -342,7 +342,8 @@ def has_verified_report(observed, filename: str) -> bool:
     )
 
 
-def workspace_files(run, request, confirm, show, write, *, observed=None, cancelled=None, on_file_result=None):
+def workspace_files(run, request, confirm, show, write, *, observed=None, cancelled=None, on_file_result=None,
+                    file_cache=None):
     operation = "files"
     try:
         directory, reviewed_directory, single_name = target_directory(run.workspace, request)
@@ -368,6 +369,22 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
     if request.action == "size":
         details["max_entries"] = SIZE_ENTRIES
         details["effects"] = "sum logical sizes recursively; skip links and other filesystems; no writes or network"
+    cache_key = None
+    if file_cache is not None:
+        canonical_request = {**details["request"], "path": os.path.normcase(os.path.normpath(request.path))}
+        cache_key = sha256(json.dumps({**details, "request": canonical_request}, sort_keys=True).encode()).digest()
+        if cache_key in file_cache:
+            source, output, evidence = file_cache[cache_key]
+            if cancelled is not None and cancelled():
+                return cancel_planning(run, show)
+            run.transition("planning", "completed", "workspace_files_reused", operation, done=True,
+                           details={"source_run": source})
+            observed.append({**evidence, "reused_from": source})
+            show("Reused the verified file query from this task. File contents were not read again.")
+            write(output.encode(), b"")
+            if on_file_result is not None:
+                on_file_result(run.id, request.action, output)
+            return 0
     if not review(run, operation, details, "Read these workspace files? [y/N] ", confirm, show):
         show("Cancelled.")
         return 1
@@ -397,8 +414,11 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
     output = format_results(rows, partial, skipped)
     run.transition("running", "completed", "workspace_files_read", operation, done=True, context=operation)
     if observed is not None:
-        observed.append({"operation": operation, "verification": "workspace_files_read",
-                         "stdout": output[:4096], "output_truncated": len(output) > 4096 or partial})
+        evidence = {"operation": operation, "verification": "workspace_files_read", "request": details["request"],
+                    "stdout": output[:4096], "output_truncated": len(output) > 4096 or partial}
+        observed.append(evidence)
+        if file_cache is not None:
+            file_cache[cache_key] = (run.id, output, evidence)
     write(output.encode(), b"")
     if on_file_result is not None:
         on_file_result(run.id, request.action, output)
@@ -505,6 +525,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     clarifications = []
     task_details = request
     file_check = None
+    file_cache = {}
     review_outputs = True
     index = 0
     while index <= 4:
@@ -616,7 +637,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
-        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host,
+        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result)
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
@@ -796,7 +817,7 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
                host=False, cancelled=None, sandbox=None,
-               on_file_result=None):
+               on_file_result=None, file_cache=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -824,7 +845,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             show("The built-in workspace file reader is unavailable under the selected OS isolation profile.")
             return 2
         return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled,
-                               on_file_result=on_file_result)
+                               on_file_result=on_file_result, file_cache=file_cache)
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,

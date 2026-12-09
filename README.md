@@ -64,6 +64,7 @@ Choose **Light** or **Dark** in the window header. The desktop follows the syste
 - **Chat** is the default. Ask a question for a streamed reply, or ask Shell Agent to do something in the workspace. An operation request shows **Review plan** in the conversation and a **Ready to review** task offer in the history. Select it to open **Task review** and start planning. The run stays in the originating session.
 - **Task review** opens from Chat. The first step appears in **Review & output** with its exact command or operation, scope and approval controls. Later steps use observed results and require separate approval. Review & output shows the result and verification status. Workspace file queries show a table with a **Show raw output** option. Enter a requested clarification in the review panel to continue the same run. The task view also lets you change expected results or permission settings and plan again.
 - An explicit request for a command in Chat shows a command preview. **Review latest command** sends it through local review and approval.
+- After a preview, “run it” or “现在帮我执行” offers **Review plan** for that exact pending command. A new request to inspect local data offers a task based on the new message. Each action still requires approval.
 - **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
 
 Run history shows a question excerpt for linked chat turns, operation names for planned tasks, and the executable for commands. Hover over a row to see its summary, recorded time and run ID. The selected row shows its review or available output in the right panel. When verification fails, the reason appears above the output so it stays visible while scrolling. Older rows with no saved operation or linked question show the recorded time. Select a finished run and choose **Remove run** to remove it and its steps from desktop history. The CLI audit history and chat conversation remain available. A task's live output is shown on its parent run. Chat, task and command drafts, including permission selections, stay with their session while the window is open. Each tab offers one execution permission mode at a time. Default uses the standard policy, Require OS isolation requires the sandbox, and Use current account permissions opts into host access. In Task review, stepwise review is a separate setting. One command, task or chat request can be active at a time per window.
@@ -128,6 +129,8 @@ shell-agent run --require-isolation git status --short
 
 Enable Windows Sandbox and install the client update that provides `wsb.exe` on Windows 11 24H2 or later. Close any existing Sandbox instance before use. This backend runs the guest's built-in Windows PowerShell in a fresh VM for each approved command.
 
+Instance startup and a guest PowerShell readiness check share a 75-second deadline. The reviewed runner then gets its own 15 seconds. See the [multi-step timing comparison](docs/windows-sandbox-timing.md).
+
 ```powershell
 shell-agent run powershell -NoProfile -NonInteractive -Command 'Get-ChildItem -Force'
 ```
@@ -153,6 +156,8 @@ For example, `shell-agent task "Show Git status with --short and --branch"` can 
 Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work. When the planner asks a question, enter the answer in the same terminal to continue or enter `/cancel` to stop. The active task keeps its completed steps, completion criteria, and permission profile.
 
 Subsequent planning calls receive the observed exit status, bounded output, and verified artifacts from this task. The CLI labels the model's final text as a planner summary. For a general host command with a known result, combine `--host --stepwise` with `--expect-output`.
+
+When the planner repeats an identical built-in file query in the same task, the app compares the requested parameters, directory identity and selected file metadata. An unchanged selection reuses the previously approved result. Changed parameters or files go back to review. A new task starts without cached reads.
 
 Git operations require exit code 0. A version check also requires a Git version line. A successful status query may return no rows. A successful TCP snapshot may likewise contain no listeners. Export verifies the staged JSON against the snapshot before publishing the file. A failed check stops the task before requesting another step.
 

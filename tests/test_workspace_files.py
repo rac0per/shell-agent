@@ -14,6 +14,45 @@ from shell_agent.workspace_files import FileRequest
 
 
 class WorkspaceFileTests(unittest.TestCase):
+    def test_stepwise_reuses_only_a_matching_unchanged_read_in_the_same_task(self):
+        from shell_agent.planner import TaskPlan
+        from shell_agent.tasks import natural_task
+        from shell_agent.workspace_files import file_results
+
+        state = State(self.folder / "state")
+        self.addCleanup(state.db.close)
+        source = self.notes / "small.txt"
+        for mode, approvals in (("repeat", 1), ("rewrite", 2), ("different request", 2)):
+            with self.subTest(mode=mode):
+                calls, reviews = [], []
+                source.write_bytes(b"small\n")
+                def plan(*_, observed, **kwargs):
+                    calls.append(1)
+                    if len(calls) == 3:
+                        return TaskPlan(operation="complete", message="Checked the file.")
+                    limit = 1
+                    if observed:
+                        self.assertEqual(observed[0]["request"]["path"], "notes/small.txt")
+                        if mode == "rewrite":
+                            info = source.stat()
+                            source.write_bytes(b"other\n")
+                            os.utime(source, ns=(info.st_atime_ns, info.st_mtime_ns))
+                        if mode == "different request":
+                            limit = 2
+                    return TaskPlan(operation="files", files=FileRequest(action="tail", path="notes/small.txt",
+                                                                        limit=limit))
+                run = state.start(self.folder)
+                with patch("shell_agent.planner.plan_task", side_effect=plan), patch(
+                    "shell_agent.tasks.file_results", wraps=file_results
+                ) as reads:
+                    code = natural_task(run, "Read notes/small.txt", None, lambda _: reviews.append(1) or True,
+                                        lambda _: None, lambda *_: None, stepwise=True,
+                                        expected_output="other" if mode == "rewrite" else "small")
+                self.assertEqual((code, len(reviews), reads.call_count), (0, approvals, approvals))
+                events = [e["event"] for row in state.history(run.session) if row["task_id"] == run.id
+                          for e in row["events"]]
+                self.assertEqual(events.count("workspace_files_reused"), int(mode == "repeat"))
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

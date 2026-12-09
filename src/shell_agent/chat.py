@@ -84,6 +84,15 @@ def shell_name():
     return "Windows PowerShell" if platform.system() == "Windows" else "Linux Bash"
 
 
+def requests_exact_preview(question):
+    """An explicit, unqualified request to run the currently offered command."""
+    return re.fullmatch(
+        r"(?:(?:ok(?:ay)?[, ]+)?(?:please )?(?:now )?(?:run|execute) (?:it|that|this|(?:the|that|this) command)(?: now| please)?"
+        r"|(?:好[，, ]*)?(?:现在)?(?:请)?(?:直接)?(?:帮我)?(?:执行|运行)(?:一下)?(?:它|这条命令|刚才的命令)?)",
+        question.strip().rstrip(".!。！").strip(), re.I,
+    ) is not None
+
+
 def mentioned_workspace_files(question, workspace):
     if workspace is None or not re.search(r"[\w-]+\.[\w-]+", question):
         return []
@@ -125,7 +134,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     first_message = state.title_source(session, question)
     example = {"explanation": "Answer", "command": ["git", "--version"], "target_scope": "workspace"}
     if offer_tasks:
-        example["task_request"] = None
+        example.update(command=None, target_scope=None, task_request=None)
     if first_message is not None:
         example["title"] = "Short topic"
     instruction = (
@@ -150,6 +159,9 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if offer_tasks:
         instruction += (
             " When the user asks the app to perform a local operation or check real local data, offer a task. "
+            "Classify the newest user message independently. A previous request for a command was for that "
+            "turn only. When the user next asks you to find, list, check or change something for them, "
+            "offer the requested task even when the last assistant message showed a command. "
             "Put a self-contained description of the requested goal in task_request and set command and target_scope "
             "to null. Resolve references using the conversation and preserve the user's literal paths, required "
             "outputs, constraints, and language. Do not add steps, guess missing details, or grant permissions. "
@@ -157,7 +169,9 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "For general questions or explanations, answer directly with null task_request and null command. "
             "If the user explicitly asks for the command itself, provide a command preview with null task_request. "
             "For example, 'How do I see what Git changed?' is a question, 'give me the command for Git status' "
-            "requests a command preview, and 'check which files Git changed' requests a task."
+            "requests a command preview, and 'check which files Git changed' requests a task. "
+            "After a preview, '现在帮我查一下最大的两个日志文件' requests a task. "
+            "'Explain that command' asks for an answer. 'Show a shorter command' requests a revised preview."
         )
     else:
         instruction += " For an operation request, provide a command preview."

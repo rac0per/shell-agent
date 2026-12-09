@@ -195,11 +195,16 @@ class WindowsSandbox:
             setup_complete = False
             try:
                 safe_to_remove = False
+                startup_deadline = monotonic() + 75
                 response = self.invoke(["start", "--id", instance, "--config", config_xml(root)],
-                                       deadline=monotonic() + 75, cancelled=cancelled)
+                                       deadline=startup_deadline, cancelled=cancelled)
                 if str(json.loads(response.decode("utf-8-sig"))["Id"]).casefold() != instance:
                     raise IsolationUnavailable("Windows Sandbox did not confirm the requested instance.")
                 setup_complete = True
+                # Wait for the guest's actual interpreter before starting the command budget.
+                self.invoke(["exec", "--id", instance, "--run-as", "System",
+                             "--command", f'{POWERSHELL} -NoProfile -NonInteractive -Command "exit 0"'],
+                            deadline=startup_deadline, cancelled=cancelled)
                 self.invoke(["exec", "--id", instance, "--run-as", "System", "--command", RUNNER_COMMAND],
                             deadline=monotonic() + 15, cancelled=cancelled)
             except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:

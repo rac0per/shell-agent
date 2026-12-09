@@ -523,6 +523,39 @@ class DesktopTests(unittest.TestCase):
         self.assertIsNone(ui.worker)
         self.assertTrue(all(run["kind"] == "chat" for run in self.state.history(self.original)))
 
+    def test_run_it_after_preview_reviews_exact_command_only_once(self):
+        ui = self.ui
+        cmd = ["git", "status", "--short"]
+        with patch("shell_agent.chat.OpenAI") as client, patch("shell_agent.planner.plan_task") as planner:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.return_value = nullcontext([
+                chat_chunk(json.dumps({"command": cmd, "target_scope": "workspace", "explanation": "Git status."})),
+                chat_chunk(finish_reason="stop"),
+            ])
+            ui.question.setText("给我查看 Git 状态的命令")
+            ui.send_button.click()
+            self.wait_done()
+            ui.question.setText("现在帮我执行")
+            ui.send_button.click()
+            self.wait_done()
+            self.assertTrue(ui.review_plan_button.isVisible())
+            self.assertFalse(ui.review_chat_button.isVisible())
+            ui.review_plan_button.click()
+            self.wait_review()
+            self.assertIn("--short", ui.review_preview.toPlainText())
+            ui.decide(False)
+            self.wait_done()
+            ui.question.setText("Run it")
+            ui.send_button.click()
+            self.wait_done()
+            self.assertFalse(ui.review_plan_button.isVisible())
+            self.assertIn("Which command", ui.chat_output.toPlainText())
+            create.assert_called_once()
+            planner.assert_not_called()
+            events = [e["event"] for r in self.state.history(self.original) for e in r["events"]]
+            self.assertEqual(events.count("approval_requested"), 1)
+            self.assertNotIn("launch_requested", events)
+
     def test_long_chat_command_wraps_without_changing_the_text(self):
         from shell_agent.desktop import QTextCursor
 

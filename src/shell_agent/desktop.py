@@ -136,6 +136,8 @@ def review_document(spec):
 
 
 FILE_RESULT_COLUMNS = {
+    "env_keys": ("Configuration keys", (("name", "Key"), ("empty", "Empty"))),
+    "names": ("Filenames", (("name", "Name"),)),
     "list": ("Directory entries", (("name", "Name"), ("kind", "Type"), ("size", "Size (bytes)"))),
     "largest": ("Largest files", (("name", "Name"), ("size", "Size (bytes)"))),
     "size": ("Directory size", (("file_count", "Files"), ("total_bytes", "Total size (bytes)"))),
@@ -159,6 +161,8 @@ def file_result_document(action, payload, colors):
         parts.append("</table>")
     else:
         parts.append("<p>No matching results.</p>")
+    if "total_bytes" in payload:
+        parts.append(f"<p>Total: {payload['total_bytes']:,} bytes</p>")
     if payload["partial"]:
         parts.append("<p>Some results were omitted by the query or output limits.</p>")
     if payload["non_utf8_files_skipped"]:
@@ -1330,7 +1334,8 @@ class Desktop(QMainWindow):
         raw = self.raw_output_button.isChecked()
         self.raw_output_button.setVisible(available)
         self.raw_output_button.setText("Show file results" if raw else "Show raw output")
-        self.output.setVisible(not reviewing and (not available or raw))
+        show_summary = run is not None and run_id == run["task_id"] and run["phase"] == "executed"
+        self.output.setVisible(not reviewing and (not available or raw or show_summary))
         self.file_results_view.setVisible(available and not raw)
         if available and not raw:
             document = "".join(file_result_document(action, payload, self.colors) for action, payload, _ in results)

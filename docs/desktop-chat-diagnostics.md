@@ -30,3 +30,22 @@ The external before/after check found zero created, removed or changed entries i
 4. **Investigate general file transformations at the planner boundary.** Cases 11 and 14 stopped differently. Preserve a redacted validation reason before attributing the failures to a specific prompt or schema field. Verify future fixes by opening the resulting Markdown and CSV.
 
 The [release holdout](evaluation-results/release-holdout.md) was frozen before the first live request. It contains 12 different cases, six per platform, sampled from the remaining 44. None was submitted to the app or used for debugging. Run those questions on the frozen release candidate and report them separately. The source pool was reviewed beforehand.
+
+## Repair and recheck
+
+Each of the six development questions subsequently produced its expected answer or artifact through packaged Chat with the live provider. These were iterative diagnostic runs. The [repair trial records](evaluation-results/desktop-six-repair.jsonl) include the failed attempts and the workspace changes. The release holdout remains unopened during testing.
+
+| Case | Evidence checked outside the planner |
+| --- | --- |
+| 11 | Opened Full_Draft.md and checked each source name, body, order and separator. The reported character counts matched the saved document (146 total, 118 excluding whitespace). Only the merged file appeared. |
+| 14 | Parsed the output CSV and compared every row and column against the projection of the source. Three rows, one empty amount and the quoted comma in the status survived. |
+| 22 | The actual process exited 1. The diagnosis identified the raised ValueError at run_job.py line 2. The child retained its failed status. |
+| 29 | The missing key was ENDPOINT and the empty key was REGION. The comparison returned only key names. The canary was absent from the review and output. |
+| 34 | A single approval covered both directories. The result counted two entries per side and identified dog.jpg and fox.txt on their respective sides. |
+| 50 | The dry run listed old one.txt (7 bytes) and second.log (6 bytes), for 13 bytes. It did not create the destination or modify the workspace. |
+
+The successful trials above each used one execution approval. The two file-generation trials used current-account permissions, as did the Linux diagnostic and configuration trials. Windows comparisons and the dry run used Default. The application distinguishes a file produced and read back from a transformation independently verified by the evaluator.
+
+During repair, trial 11c launched a Windows Store Python installer alias and exited 9009. Additional cache entries appeared under the disposable workspace. Trial 11d used a native interpreter and created only the requested document. Trial 14b wrote the correct CSV but the planner also demanded a built-in file read. The repaired flow reports the verified artifact separately. Trial 50 initially returned a command preview when the user wanted actual read-only results.
+
+A further Windows package trial changed the unmatched filenames to gull.jpg and owl.txt. The frozen comparison named both source directories, and the result returned the new names under the correct sides. The final Windows and Debian regression suites each ran 132 tests with three and six skips respectively.

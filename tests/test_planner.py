@@ -46,7 +46,7 @@ class PlannerTests(unittest.TestCase):
         from shell_agent.state import State, state_folder
 
         question = "Which file should I read?"
-        cases = (("a.txt", 0, "completed"), ("/cancel", 130, "cancelled"))
+        cases = (("a.txt", 0, "executed"), ("/cancel", 130, "cancelled"))
         for answer, code, phase in cases:
             with self.subTest(answer=answer), TemporaryDirectory() as folder:
                 workspace = Path(folder) / "workspace"
@@ -56,6 +56,7 @@ class PlannerTests(unittest.TestCase):
                     {"operation": "git_version", "criteria": {"operations": ["git_version", "files"], "report": None}},
                     {"operation": "clarify", "message": question},
                     {"operation": "files", "files": {"action": "tail", "path": "a.txt"}},
+                    {"operation": "complete", "message": "Read the requested file."},
                 ))
                 with deepseek_http_fixture(lambda _: next(proposals)) as (provider, requests):
                     env = {**os.environ, **provider, "LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}
@@ -75,7 +76,7 @@ class PlannerTests(unittest.TestCase):
                         self.assertTrue(all(step["task_id"] == parent["id"] for step in steps))
                     finally:
                         state.db.close()
-                self.assertEqual(len(requests), 3 if code == 0 else 2)
+                self.assertEqual(len(requests), 4 if code == 0 else 2)
                 if code == 0:
                     payload = json.loads(requests[2]["messages"][-1]["content"])
                     self.assertEqual(payload["request"], "Check Git and read the file.")

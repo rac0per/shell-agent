@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Evidence-based desktop task results
+
+- `planner.py`, `tasks.py`, `workspace_files.py`, `chat.py` and `desktop.py` separate read steps from goal completion. Paired comparisons bind both inputs to approval. Key-only reads discard values locally. Date filtering returns a byte total. Failure diagnosis consumes observed stderr without launching another command.
+- Real DeepSeek desktop trials across Windows and Debian produced all six diagnostic results during repair. Schema/content mismatches, a Windows Python installer alias and initial dry-run routing failures are retained in `docs/evaluation-results/desktop-six-repair.jsonl`. File contents and workspace deltas were independently checked. See `docs/desktop-chat-diagnostics.md`. Release holdout remains pending.
+
 ## 2026-12-09 | Six desktop Chat diagnostics and release holdout
 
 - `scripts/desktop_diagnostic_fixtures.py` builds six disposable workspaces. Real DeepSeek and packaged Windows/Debian Qt builds at `52ed4e4` routed 6/6 through Chat. Independent verification passed 0/6. A two-folder comparison showed Completed after one folder read. A raw environment-file preview was declined before any values were exposed.

@@ -442,6 +442,7 @@ class DesktopTests(unittest.TestCase):
             TaskPlan(operation="git_version", criteria=CompletionCriteria(
                 operations=["git_version", "files"], report=None)),
             TaskPlan(operation="files", files=FileRequest(action="tail", path="sample.txt", limit=1)),
+            TaskPlan(operation="complete", message="Git and the file were inspected."),
         ]
         with patch("shell_agent.chat.OpenAI") as client, patch(
             "shell_agent.planner.plan_task", side_effect=steps
@@ -491,10 +492,10 @@ class DesktopTests(unittest.TestCase):
             self.assertNotIn("verified fixture line", ui.output.toPlainText())
             ui.approve.click()
             self.wait_done()
-            self.assertIn("Verified task completion criteria.", ui.output.toPlainText())
+            self.assertIn("Git and the file were inspected.", ui.output.toPlainText())
             self.assertIn("verified fixture line", ui.output.toPlainText())
-            self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Completed")
-            self.assertEqual(planner.call_count, 2)
+            self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Executed")
+            self.assertEqual(planner.call_count, 3)
             ui.review_plan_button.click()
             self.assertIsNone(ui.worker)
 
@@ -777,7 +778,7 @@ class DesktopTests(unittest.TestCase):
         ui.request.setPlainText("Show the two largest .log files.")
         plan = TaskPlan(operation="files", files=FileRequest(action="largest", path=".", limit=2, pattern="*.log"),
                         criteria=CompletionCriteria(operations=["files"], report=None))
-        with patch("shell_agent.planner.plan_task", return_value=plan):
+        with patch("shell_agent.planner.plan_task", side_effect=[plan, TaskPlan(operation="complete", message="Both log sizes are listed.")]):
             ui.task_button.click()
             self.wait_review()
             self.assertTrue(ui.file_results_view.isHidden())
@@ -790,11 +791,11 @@ class DesktopTests(unittest.TestCase):
         self.assertLess(shown.index("large.log"), shown.index("small.log"))
         self.assertNotIn("notes.txt", shown)
         self.assertTrue(ui.file_results_view.isVisible())
-        self.assertTrue(ui.output.isHidden())
+        self.assertTrue(ui.output.isVisible())
         ui.raw_output_button.click()
         self.assertTrue(ui.output.isVisible())
         self.assertIn('"size": 4096', ui.output.toPlainText())
-        self.assertIn("Verified task completion criteria.", ui.output.toPlainText())
+        self.assertIn("Both log sizes are listed.", ui.output.toPlainText())
         ui.timeline.setCurrentItem(ui.timeline.topLevelItem(0).child(0))
         self.assertTrue(ui.file_results_view.isVisible())
         self.assertIn("large.log", ui.file_results_view.toPlainText())
@@ -842,6 +843,7 @@ class DesktopTests(unittest.TestCase):
                 operations=["git_version", "files"], report=None)),
             TaskPlan(operation="clarify", message=question),
             TaskPlan(operation="files", files=FileRequest(action="tail", path="answer.txt")),
+            TaskPlan(operation="complete", message="Read Git and the requested file."),
         ]
         with patch("shell_agent.planner.plan_task", side_effect=plans) as planner:
             ui.task_button.click()
@@ -873,7 +875,7 @@ class DesktopTests(unittest.TestCase):
             self.wait_done()
 
         parent, *steps = self.state.history(self.original)
-        self.assertEqual(parent["phase"], "completed")
+        self.assertEqual(parent["phase"], "executed")
         self.assertEqual([step["step"] for step in steps], [1, 2])
         self.assertEqual([event["event"] for event in parent["events"]][:2],
                          ["clarification_requested", "clarification_answered"])

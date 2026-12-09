@@ -53,6 +53,51 @@ class WorkspaceFileTests(unittest.TestCase):
                           for e in row["events"]]
                 self.assertEqual(events.count("workspace_files_reused"), int(mode == "repeat"))
 
+    def test_compare_inputs_read_after_exact_approval_and_no_values_leak(self):
+        from shell_agent.planner import Comparison
+        from shell_agent.tasks import compare_inputs
+
+        state = State(self.folder / "state")
+        self.addCleanup(state.db.close)
+        template, actual = self.notes / "expected.env", self.notes / ".env.local"
+        template.write_text("FIRST=\nSECOND=\nTHIRD=\n")
+        actual.write_text('FIRST="" # intentionally empty\nTHIRD=private-value-913\n')
+        spec = Comparison(kind="env_keys", left="notes/expected.env", right="notes/.env.local")
+        for decision in ("decline", "approve", "change"):
+            messages, output = [], []
+            def confirm(_):
+                if decision == "change":
+                    actual.write_text("FIRST=something-new\n")
+                return decision != "decline"
+            code = compare_inputs(state.start(self.folder), spec, confirm, messages.append,
+                                  lambda data, _: output.append(json.loads(data)), None, None)
+            self.assertNotIn("private-value-913", str(messages) + str(output))
+            self.assertEqual(code == 0, decision == "approve")
+            self.assertEqual(output, [{"missing": ["SECOND"], "empty": ["FIRST"]}] if decision == "approve" else [])
+
+    def test_one_verified_comparison_does_not_cover_a_second_pair(self):
+        from shell_agent.planner import Comparison, CompletionCriteria
+        from shell_agent.tasks import missing_results
+
+        pairs = [Comparison(kind="filename_stems", left="training", right=right)
+                 for right in ("labels", "predictions")]
+        criteria = CompletionCriteria(operations=["compare"], report=None, comparisons=pairs)
+        evidence = [{"operation": "compare", "inputs": pairs[0].model_dump()}]
+        self.assertEqual(missing_results(criteria, evidence), ["comparison of training and predictions"])
+        evidence.append({"operation": "compare", "inputs": pairs[1].model_dump()})
+        self.assertEqual(missing_results(criteria, evidence), [])
+
+    def test_comparison_rejects_an_unread_side(self):
+        from shell_agent.planner import Comparison
+        from shell_agent.tasks import compare_inputs
+
+        state = State(self.folder / "state")
+        self.addCleanup(state.db.close)
+        spec = Comparison(kind="filename_stems", left="notes", right="absent")
+        result = compare_inputs(state.start(self.folder), spec, lambda _: self.fail("unexpected review"),
+                                lambda _: None, lambda *_: self.fail("unexpected output"), None, None)
+        self.assertNotEqual(result, 0)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

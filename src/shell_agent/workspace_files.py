@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import stat
+from time import time_ns
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -22,9 +23,10 @@ OUTPUT_BYTES = 32 * 1024
 
 class FileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["list", "largest", "tail", "search", "size"]
+    action: Literal["list", "largest", "tail", "search", "size", "env_keys", "names"]
     path: str = "."
     limit: Annotated[int, Field(strict=True, gt=0, le=100)] = 20
+    older_than_days: Annotated[int, Field(strict=True, ge=0)] | None = None
     pattern: str | None = None
     query: str | None = None
 
@@ -33,6 +35,8 @@ class FileRequest(BaseModel):
         path = Path(self.path)
         if not self.path or ":" in self.path or "\x00" in self.path or path.anchor or ".." in path.parts:
             raise ValueError("Choose a relative workspace path without parent traversal.")
+        if self.older_than_days is not None and self.action != "list":
+            raise ValueError("Date filtering requires a directory listing.")
         if self.action == "search":
             if not self.query or len(self.query) > 256 or any(c in self.query for c in "\r\n\x00"):
                 raise ValueError("Search requires one literal text fragment up to 256 characters.")
@@ -76,9 +80,9 @@ def target_directory(workspace, request):
     if parts:
         target /= parts[-1]
     info = target.lstat()
-    if request.action != "tail" and local_directory(info):
+    if request.action not in {"tail", "env_keys"} and local_directory(info):
         return target, info, None
-    if request.action in {"tail", "search"} and request.pattern is None and local_file(info):
+    if request.action in {"tail", "search", "env_keys"} and request.pattern is None and local_file(info):
         return target.parent, target.parent.stat(), target.name
     raise ValueError("Choose a regular workspace file or directory for the requested operation.")
 
@@ -91,11 +95,16 @@ def identity(info, *, fd=None):
 def select_files(folder, request, single_name):
     selected = []
     paths = (folder / single_name,) if single_name is not None else folder.iterdir()
+    cutoff = time_ns() - request.older_than_days * 86400 * 10**9 if request.older_than_days is not None else None
     for path in paths:
         if request.pattern and not fnmatchcase(path.name, request.pattern):
             continue
         info = path.lstat()
         is_file = local_file(info)
+        if cutoff is not None and (not is_file or info.st_mtime_ns >= cutoff):
+            continue
+        if request.action in {"tail", "search"} and re.search(r"(?:^|\.)env(?:\.|$)", path.name, re.I):
+            raise ValueError("Use the key-only reader for environment files.")
         if is_file or (request.action == "list" and local_directory(info)):
             selected.append((path.name, is_file, identity(info)))
         elif single_name is not None:
@@ -104,10 +113,12 @@ def select_files(folder, request, single_name):
         selected.sort(key=lambda entry: (-entry[2][2], entry[0]))
     else:
         selected.sort(key=lambda entry: entry[0])
+    if (request.action == "names" or cutoff is not None) and len(selected) > request.limit:
+        raise ValueError("Selection exceeds the review limit. Narrow the scope.")
     if request.action == "search" and len(selected) > SEARCH_FILES:
         raise ValueError("Too many search targets. Choose a filename pattern or a single file.")
     result = selected if request.action == "search" else selected[:request.limit]
-    if os.name == "nt" and request.action in {"search", "tail"}:
+    if os.name == "nt" and request.action in {"search", "tail", "env_keys"}:
         # Windows path stat lacks the handle change time needed to recognize same-size rewrites.
         for index, (name, _, signature) in enumerate(result):
             with os.fdopen(open_windows_file(folder / name, access=0x80), "rb") as stream:
@@ -199,7 +210,7 @@ def file_results(folder, request, selected, *, single_name):
     skipped = 0
     if request.action == "size":
         return [{"file_count": len(selected), "total_bytes": sum(info[2] for _, _, info in selected)}], partial, skipped
-    if request.action in {"list", "largest"}:
+    if request.action in {"list", "largest", "names"}:
         return [{"name": name, "kind": "file", "size": info[2]} if is_file else
                 {"name": name, "kind": "directory"} for name, is_file, info in selected], partial, skipped
     for name, _, reviewed in selected:
@@ -211,6 +222,25 @@ def file_results(folder, request, selected, *, single_name):
             skipped += 1
             continue
         partial |= truncated
+        if request.action == "env_keys":
+            if truncated:
+                raise ValueError("Configuration exceeds the bounded reader limit.")
+            for line in lines:
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                match = re.fullmatch(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z_0-9]*)\s*=(.*)", line)
+                if not match:
+                    raise ValueError("Expected simple KEY=value assignments.")
+                value = match[2].strip()
+                if value.startswith(("'", '"')):
+                    quoted = re.fullmatch(r"""(['"])(.*?)\1\s*(?:#.*)?""", value)
+                    if quoted is None:
+                        raise ValueError("Expected a single-line quoted value.")
+                    value = quoted[2]
+                elif value.startswith("#"):
+                    value = ""
+                rows.append({"name": match[1], "empty": not value})
+            continue
         if request.action == "tail":
             rows.extend({"file": name, "text": line} for line in lines[-request.limit:])
         else:

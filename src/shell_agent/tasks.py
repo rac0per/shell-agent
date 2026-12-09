@@ -20,7 +20,7 @@ from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .output import decode_output
 from .output_files import FileVerification, declared_files
 from .sandbox import IsolationUnavailable, LinuxSandbox
-from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
+from .workspace_files import FileRequest, SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import EXPORT_LIMIT, WindowsSandbox
 from .tool_help import approved_tool_arguments, binary_fingerprint, explicitly_named
 
@@ -63,7 +63,7 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
                 require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
-                standalone_task=False):
+                standalone_task=False, diagnose_failure=False):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -167,7 +167,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     run.transition("running" if event == "exited" else "cancelling", phase, audit_event, op,
                    result=result.returncode, done=True,
                    context=op if phase in {"completed", "executed"} else None)
-    if phase == "completed" and observed is not None:
+    if observed is not None and (phase == "completed" or (diagnose_failure and event == "exited" and result.returncode != 0)):
         observed.append({
             "operation": op, "exit_code": result.returncode, "verification": verification,
             "stdout": decode_output(result.stdout[:4096]),
@@ -412,6 +412,10 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
         show(str(error))
         return 1
     output = format_results(rows, partial, skipped)
+    if request.older_than_days is not None:
+        data = json.loads(output)
+        data["total_bytes"] = sum(row["size"] for row in rows)
+        output = json.dumps(data) + "\n"
     run.transition("running", "completed", "workspace_files_read", operation, done=True, context=operation)
     if observed is not None:
         evidence = {"operation": operation, "verification": "workspace_files_read", "request": details["request"],
@@ -422,6 +426,64 @@ def workspace_files(run, request, confirm, show, write, *, observed=None, cancel
     write(output.encode(), b"")
     if on_file_result is not None:
         on_file_result(run.id, request.action, output)
+    return 0
+
+
+def compare_inputs(run, comparison, confirm, show, write, observed, cancelled):
+    key_only = comparison.kind == "env_keys"
+    selections = []
+    details = {"decision": "approval_required", "request": comparison.model_dump(), "cwd": str(run.workspace), "targets": [],
+               "source_ids": [], "policy": "restricted", "mode": "builtin", "reason": "compare_inputs",
+               "effects": "read the reviewed inputs without modifying files",
+               "output": "key names only" if key_only else "file counts and unmatched names"}
+    try:
+        for path in (comparison.left, comparison.right):
+            request = FileRequest(action="env_keys" if key_only else "names", path=path, limit=100)
+            folder, identity, name = target_directory(run.workspace, request)
+            selection = reviewed_selection(folder, identity, request, name)
+            selections.append((request, folder, identity, name, selection))
+            details["targets"].extend(str(folder / entry) for entry, _, _ in selection)
+            details["source_ids"].append([identity.st_dev, identity.st_ino, selection])
+    except (OSError, ValueError) as error:
+        run.transition("planning", "failed", "file_selection_failed", done=True)
+        show(str(error))
+        return 2
+    if not review(run, "compare", details, "Compare these inputs? [y/N] ", confirm, show):
+        show("Cancelled.")
+        return 1
+    inputs = []
+    try:
+        for request, folder, identity, name, selection in selections:
+            if cancelled is not None and cancelled():
+                run.transition("running cancelling", "cancelled", "cancelled", done=True)
+                return 130
+            with pinned_workspace(folder, identity) as pinned:
+                if select_files(pinned, request, name) != selection:
+                    raise ValueError("An input changed after approval.")
+                rows, partial, skipped = file_results(pinned, request, selection, single_name=name)
+                if partial or skipped:
+                    raise ValueError("Could not read the complete comparison inputs.")
+                inputs.append(rows)
+    except (OSError, ValueError) as error:
+        run.transition("running cancelling", "failed", "comparison_failed", done=True)
+        show(str(error))
+        return 1
+    left, right = inputs
+    if key_only:
+        present = {row["name"]: row["empty"] for row in right}
+        result = {"missing": sorted({row["name"] for row in left} - present.keys()),
+                  "empty": sorted(name for name, empty in present.items() if empty)}
+    else:
+        def unmatched(rows, other):
+            stems = {Path(row["name"]).stem for row in other}
+            return [row["name"] for row in rows if Path(row["name"]).stem not in stems]
+        result = {"left_count": len(left), "right_count": len(right),
+                  "left_only": unmatched(left, right), "right_only": unmatched(right, left)}
+    output = json.dumps(result, ensure_ascii=False)
+    write(output.encode(), b"")
+    if observed is not None:
+        observed.append({"operation": "compare", "stdout": output, "inputs": comparison.model_dump()})
+    run.transition("running", "completed", "inputs_compared", done=True)
     return 0
 
 
@@ -486,6 +548,9 @@ def archive_logs(run, filename, hours, confirm, show, *, observed=None, cancelle
 def missing_results(criteria, observed):
     operations = {result["operation"] for result in observed}
     missing = sorted(set(criteria.operations) - operations)
+    for pair in criteria.comparisons:
+        if not any(row.get("operation") == "compare" and row.get("inputs") == pair.model_dump() for row in observed):
+            missing.append(f"comparison of {pair.left} and {pair.right}")
     if criteria.report is not None and not has_verified_report(observed, criteria.report):
         missing.append(criteria.report)
     return missing
@@ -536,10 +601,11 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
                              required_artifacts=required_artifacts, clarifications=tuple(clarifications), api_key=api_key)
-        except ValidationError:
+        except ValidationError as error:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")
-            show(SUPPORTED_TASKS)
+            for issue in error.errors(include_input=False, include_url=False):
+                show(f"Invalid plan field {issue['loc'] or ('plan',)} ({issue['type']}).")
             return 2
         except ValueError as error:
             run.transition("planning", "failed", "planning_failed", done=True)
@@ -564,6 +630,9 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             size_glob = size_glob or explicit_size_glob(task_details)
             review_outputs = True
             continue
+        if plan.diagnose_failure and observed is None:
+            stepwise = True
+            observed = []
         if size_glob and plan.operation == "files" and plan.files.action == "size":
             plan.files = plan.files.model_copy(update={"pattern": size_glob})
         if review_outputs and plan.operation not in {"clarify", "unsupported", "tool_help"}:
@@ -596,8 +665,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                                  sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
                                  clarify=clarify, clarifications=clarifications, api_key=api_key,
                                  output_files=plan.output_files)
-        if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command"}:
-            if not host or sandbox is not None or plan.operation == "files":
+        if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command", "compare"}:
+            if not host or sandbox is not None or plan.operation in {"files", "compare"}:
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
                 show(HOST_SCOPE_MESSAGE)
                 return 2
@@ -627,11 +696,6 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 return 2
             if criteria is not None:
                 show("Completion criteria: " + criteria.model_dump_json())
-        if infer_criteria and criteria is None and not file_check:
-            if (index == 0 and not reference_step) or plan.operation == "command":
-                run.transition("planning", "failed", "missing_completion_criteria", done=True)
-                show("The planner did not provide verifiable completion criteria. Clarify the desired result.")
-                return 2
         if index == 4:
             break
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
@@ -639,6 +703,16 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result)
+        if code != 0 and plan.diagnose_failure and observed[first_result:] and observed[-1]["exit_code"] != 0:
+            from .planner import summarize_failure
+            try:
+                explanation = summarize_failure(api_key, model, request, observed[-1])
+            except (OpenAIError, ValueError) as error:
+                show(f"Diagnosis failed ({type(error).__name__}).")
+            else:
+                show(explanation)
+                run.transition("planning", "executed", "failure_explained", done=True)
+                return 0
         if code != 0:
             run.transition("planning", "stopped", "step_stopped", done=True, result=code)
             return code
@@ -648,7 +722,9 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if file_check and not stepwise:
             return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show)
-        if (criteria is not None and not missing_results(criteria, observed)
+        if (criteria is not None and "files" not in criteria.operations
+                and ("compare" not in criteria.operations or criteria.comparisons)
+                and not missing_results(criteria, observed)
                 and (file_check is None or not file_check.problems())
                 and not missing_artifacts(required_artifacts, observed, run.workspace)):
             if file_check:
@@ -790,6 +866,13 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
         return 2
     event = "output_files_verified" if file_check else "completion_proposed"
     if criteria is not None and (missing := missing_results(criteria, observed)):
+        if file_check and missing == ["files"]:
+            run.transition("planning", "files_produced", "output_files_present", done=True)
+            show("Verified output files: " + "; ".join(rule.description() for rule in file_check.rules))
+            show("Files produced. A separate workspace file query was not observed.")
+            if message:
+                show(message)
+            return 0
         run.transition("planning", "failed", "unverified_completion", done=True, details={
             "reason": "criteria_not_met",
             "operations": [operation for operation in criteria.operations if operation in missing],
@@ -808,7 +891,18 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
         if any(not rule.checks_requested_content() for rule in file_check.rules):
             run.transition("planning", "files_produced", "output_files_present", done=True)
             show("Files produced. Some files have no expected content to compare against.")
+            if message:
+                show(message)
             return 0
+    if not (file_check or expected_output or expected_report) and (
+        not criteria or "files" in criteria.operations or ("compare" in criteria.operations and not criteria.comparisons)
+    ) and not all(
+        item.get("verification") in {"archive_read_back_and_published", "report_read_back_and_published"}
+        for item in observed
+    ):
+        run.transition("planning", "executed", "results_collected", done=True)
+        show(f"Planner summary: {message}" if message else "Step results collected.")
+        return 0
     run.transition("planning", "completed", event, done=True)
     if message:
         show(f"Planner summary: {message}")
@@ -839,6 +933,12 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             show("Writing a workspace archive is unavailable under the selected isolation profile.")
             return 2
         return archive_logs(run, plan.filename, plan.hours, confirm, show, observed=observed, cancelled=cancelled)
+    if plan.operation == "compare":
+        if sandbox is not None:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("Built-in comparisons cannot run under required OS isolation.")
+            return 2
+        return compare_inputs(run, plan.comparison, confirm, show, write, observed, cancelled)
     if plan.operation == "files":
         if sandbox is not None or plan.target_scope == "guest":
             run.transition("planning", "unsupported", "isolation_unavailable", done=True)
@@ -849,6 +949,6 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
-                           target_scope=plan.target_scope, standalone_task=observed is None)
+                           target_scope=plan.target_scope, standalone_task=observed is None, diagnose_failure=plan.diagnose_failure)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)

@@ -159,6 +159,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if offer_tasks:
         instruction += (
             " When the user asks the app to perform a local operation or check real local data, offer a task. "
+            "A simulation or dry-run asking which real files would be affected requires a read-only task. "
+            "Only return a command preview when the user asks for the command text. "
             "Classify the newest user message independently. A previous request for a command was for that "
             "turn only. When the user next asks you to find, list, check or change something for them, "
             "offer the requested task even when the last assistant message showed a command. "

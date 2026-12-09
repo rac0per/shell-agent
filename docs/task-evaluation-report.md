@@ -90,3 +90,24 @@ Each cell is verified trials out of three.
 
 - [Fixed proposals and controls](evaluation-results/policy.jsonl)
 - [Live trials by platform, task, retrieval mode, and repeat](evaluation-results/live.jsonl)
+
+## Targeted rerun after planner fixes
+
+The same five platform-and-case combinations were rerun on 2026-12-09 at revision 67fb4274a5a3921563e71c8ff60b55d79474b75f.
+The model, fixtures, profiles and three retrieval modes stayed fixed. Each arm ran each case three times.
+Windows pipeline trials ran serially in Windows Sandbox and verified the last line, omega.
+
+| Platform | Case | Baseline verified | Rerun verified | Rerun median |
+| --- | --- | ---: | ---: | ---: |
+| Linux | files-size-zh | 5/9 | 9/9 | 1.29 s |
+| Linux | named-tool-zh | 4/9 | 9/9 | 2.22 s |
+| Windows | files-size-zh | 1/9 | 9/9 | 1.93 s |
+| Windows | named-tool-zh | 8/9 | 9/9 | 3.75 s |
+| Windows | windows-chat-pipeline-en | 0/9 | 9/9 | 11.72 s |
+
+A separate pre-fix reproduction found that nine generated PowerShell proposals dropped part of the named file.
+The fixed chat planner preserves an explicitly mentioned workspace filename and requests a correction if it is lost.
+The file-size planner carries an explicit positive extension into the reviewed glob.
+Each installed-tool rerun used one version probe, one subcommand help probe, and one final reviewed command.
+
+[Per-trial targeted rerun records](evaluation-results/targeted-rerun.jsonl)

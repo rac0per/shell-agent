@@ -6,7 +6,7 @@ Current phase: reference workflows and planner retrieval are verified. Final rel
 
 - `chat.py` attaches only existing top-level Windows workspace filenames explicitly named in the question. It corrects a missing literal filename before review. The PowerShell reproduction changed `two words.txt` to `words.txt` in nine old previews. Six new previews retained the literal path.
 - `workspace_files.py` and `tasks.py` preserve a positive single extension requirement when the size plan omits its glob. `planner.py` uses a separate final response contract after tool inspection and binds the inspected executable and subcommand locally.
-- Thirty-three focused tests passed. Affected live benchmark cases will be rerun against this revision.
+- Fifty-one focused Windows tests passed. The affected live rerun on Windows and Debian passed all 45 trials, including nine verified Windows Sandbox pipelines. The report and per-trial data are linked from `docs/task-evaluation-report.md`.
 
 ## 2026-12-09 | Run the policy and live retrieval benchmark
 

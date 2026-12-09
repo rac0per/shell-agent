@@ -1,6 +1,7 @@
 """Qt desktop workspace for chat, planning, and reviewed local execution."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from enum import IntEnum
 from functools import partial
 from html import escape
 import json
@@ -15,9 +16,9 @@ from time import monotonic
 from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QFontDatabase, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-    QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QRadioButton, QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .command_input import format_command, parse_command_line
@@ -65,6 +66,35 @@ def page(notebook, title):
     layout.setSpacing(10)
     notebook.addTab(widget, title)
     return layout
+
+
+class PermissionMode(IntEnum):
+    DEFAULT = 0
+    ISOLATED = 1
+    HOST = 2
+
+
+def permission_choices(layout, title="Execution permissions"):
+    box = QGroupBox(title)
+    box.setObjectName("permissions")
+    choices = QVBoxLayout(box)
+    choices.setSpacing(5)
+    group = QButtonGroup(box)
+    for mode, text, tooltip in (
+        (PermissionMode.DEFAULT, "Default",
+         "Use the restricted policy and review eligible general commands in the OS sandbox."),
+        (PermissionMode.ISOLATED, "Require OS isolation",
+         "Only proceed when the OS can enforce file and network isolation."),
+        (PermissionMode.HOST, "Use current account permissions",
+         "A reviewed command can access files and the network as your account."),
+    ):
+        choice = QRadioButton(text)
+        choice.setToolTip(tooltip)
+        group.addButton(choice, mode)
+        choices.addWidget(choice)
+    group.button(PermissionMode.DEFAULT).setChecked(True)
+    layout.addWidget(box)
+    return group
 
 
 def review_document(spec):
@@ -121,9 +151,10 @@ class ChatDraft:
 
 
 DRAFT_DEFAULTS = {
-    "question": "", "chat_host": False, "chat_isolation": False, "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
-    "task_host": False, "task_isolation": False,
-    "command_line": "", "command_output": "", "host": False, "isolation": False,
+    "question": "", "chat_permissions": PermissionMode.DEFAULT,
+    "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
+    "task_permissions": PermissionMode.DEFAULT,
+    "command_line": "", "command_output": "", "command_permissions": PermissionMode.DEFAULT,
 }
 RUN_OPERATIONS = {
     "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
@@ -366,8 +397,8 @@ class Desktop(QMainWindow):
         palette = widget_palette(self.colors)
         self.setPalette(palette)
         self.setStyleSheet(STYLE.substitute(self.colors))
-        for checkbox in self.findChildren(QCheckBox):
-            checkbox.setPalette(palette)
+        for control in self.findChildren(QCheckBox) + self.findChildren(QRadioButton):
+            control.setPalette(palette)
         self.theme_buttons[name].setChecked(True)
 
     def change_theme(self, name):
@@ -394,14 +425,7 @@ class Desktop(QMainWindow):
         controls.addWidget(self.send_button)
         layout.addLayout(controls)
         self.review_chat_button = button("Review latest command", self.review_chat)
-        actions = QHBoxLayout()
-        self.chat_host = QCheckBox("Use current account permissions")
-        self.chat_isolation = QCheckBox("Require OS isolation")
-        self.chat_isolation.toggled.connect(lambda checked: checked and self.chat_host.setChecked(False))
-        self.chat_host.toggled.connect(lambda checked: checked and self.chat_isolation.setChecked(False))
-        actions.addWidget(self.chat_host)
-        actions.addWidget(self.chat_isolation)
-        layout.addLayout(actions)
+        self.chat_permissions = permission_choices(layout, "Command review permissions")
         layout.addWidget(self.review_chat_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def build_task(self):
@@ -412,13 +436,8 @@ class Desktop(QMainWindow):
         layout.addWidget(self.request, 1)
         self.stepwise = QCheckBox("Plan and review one step at a time")
         self.stepwise.setChecked(True)
-        self.task_host = QCheckBox("Use current account permissions")
-        self.task_isolation = QCheckBox("Require OS isolation")
-        self.task_isolation.toggled.connect(lambda checked: checked and self.task_host.setChecked(False))
-        self.task_host.toggled.connect(lambda checked: checked and self.task_isolation.setChecked(False))
         layout.addWidget(self.stepwise)
-        layout.addWidget(self.task_host)
-        layout.addWidget(self.task_isolation)
+        self.task_permissions = permission_choices(layout)
         evidence = QFormLayout()
         self.expected_output = QLineEdit()
         self.expected_report = QLineEdit()
@@ -452,15 +471,10 @@ class Desktop(QMainWindow):
         self.show_guest_output_path(self.command_output.text())
         shell = "PowerShell" if os.name == "nt" else "Bash"
         layout.addWidget(label(f"Quote paths with spaces. For pipes or redirects, use {shell} explicitly.", "muted"))
-        self.host = QCheckBox("Use current account permissions")
-        self.isolation = QCheckBox("Require OS isolation")
-        self.isolation.toggled.connect(lambda checked: checked and self.host.setChecked(False))
-        self.host.toggled.connect(lambda checked: checked and self.isolation.setChecked(False))
-        layout.addWidget(self.host)
-        layout.addWidget(self.isolation)
-        for signal in (self.command_line.textChanged, self.command_output.textChanged,
-                       self.host.toggled, self.isolation.toggled):
-            signal.connect(self.edited)
+        self.command_permissions = permission_choices(layout)
+        self.command_permissions.idToggled.connect(lambda _mode, checked: checked and self.edited())
+        self.command_line.textChanged.connect(self.edited)
+        self.command_output.textChanged.connect(self.edited)
         layout.addStretch()
         self.submit_button = button("Review command", self.submit_command, primary=True)
         layout.addWidget(self.submit_button, alignment=Qt.AlignmentFlag.AlignRight)
@@ -600,7 +614,10 @@ class Desktop(QMainWindow):
         for name in DRAFT_DEFAULTS:
             widget = getattr(self, name)
             with QSignalBlocker(widget):
-                if isinstance(widget, QCheckBox):
+                if isinstance(widget, QButtonGroup):
+                    previous[name] = widget.checkedId()
+                    widget.button(draft[name]).setChecked(True)
+                elif isinstance(widget, QCheckBox):
                     previous[name] = widget.isChecked()
                     widget.setChecked(draft[name])
                 elif isinstance(widget, QPlainTextEdit):
@@ -685,11 +702,12 @@ class Desktop(QMainWindow):
             self.statusBar().showMessage(str(error))
             return
         export_name = self.command_output.text().strip() or None
-        if export_name is not None and self.host.isChecked():
-            self.statusBar().showMessage("Clear current-account permissions to request sandbox output.")
+        mode = self.command_permissions.checkedId()
+        if export_name is not None and mode == PermissionMode.HOST:
+            self.statusBar().showMessage("Choose Default or Require OS isolation to request sandbox output.")
             return
-        self.start_command(argv, host=self.host.isChecked(), kind="direct",
-                           require_isolation=self.isolation.isChecked(), export_name=export_name)
+        self.start_command(argv, host=mode == PermissionMode.HOST, kind="direct",
+                           require_isolation=mode == PermissionMode.ISOLATED, export_name=export_name)
 
     def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None, export_name=None):
         def work(run, confirm, show, write, sandbox):
@@ -716,10 +734,11 @@ class Desktop(QMainWindow):
         if not key:
             self.statusBar().showMessage("Choose DeepSeek key to configure task planning.")
             return
+        mode = self.task_permissions.checkedId()
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
-                       host=self.task_host.isChecked(), cancelled=self.cancelled.is_set)
+                       host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set)
         self.start_job("task", partial(natural_task, request=request, model=None, **options),
-                       summary=request, require_isolation=self.task_isolation.isChecked())
+                       summary=request, require_isolation=mode == PermissionMode.ISOLATED)
 
     def send_chat(self):
         question = self.question.text().strip()
@@ -761,8 +780,9 @@ class Desktop(QMainWindow):
     def review_chat(self):
         if self.worker is None and self.session in self.chat_previews:
             proposal = self.chat_previews.pop(self.session)
-            self.start_command(proposal.command, host=self.chat_host.isChecked(), kind="preview",
-                               require_isolation=self.chat_isolation.isChecked(), target_scope=proposal.target_scope)
+            mode = self.chat_permissions.checkedId()
+            self.start_command(proposal.command, host=mode == PermissionMode.HOST, kind="preview",
+                               require_isolation=mode == PermissionMode.ISOLATED, target_scope=proposal.target_scope)
 
     def start_job(self, kind, work, *, summary, require_isolation=False):
         self.ensure_session()
@@ -1003,7 +1023,7 @@ class Desktop(QMainWindow):
     def update_controls(self):
         idle = self.worker is None
         for widget in (self.send_button, self.submit_button, self.task_button, self.request,
-                       self.task_host, self.task_isolation, self.stepwise, self.chat_host, self.chat_isolation):
+                       self.task_permissions.parent(), self.stepwise, self.chat_permissions.parent()):
             widget.setEnabled(idle)
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())

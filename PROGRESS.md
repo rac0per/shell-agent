@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Desktop permission choices
+
+- `desktop.py` groups Default, OS isolation, and current-account access as radio choices. Session drafts store one permission mode per tab. Changing a pending direct command's mode cancels its existing approval. Stepwise review remains independent.
+- `desktop_theme.py` styles the group in both themes. Windows and Debian each passed 22 desktop tests. Both archives were rebuilt and launched. Both themes were checked at the minimum window size.
+
 ## 2026-12-09 | Standalone desktop and reviewed sandbox output
 
 - `desktop.py` checks isolation before submission and accepts a masked DeepSeek key. Windows uses Credential Manager and Linux keeps the key in memory. `planner.py` accepts an explicit key without changing the process environment.

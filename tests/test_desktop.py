@@ -159,6 +159,8 @@ class DesktopTests(unittest.TestCase):
             window.close()
 
     def test_command_output_decodes_mixed_stream_encodings(self):
+        from shell_agent.desktop import PermissionMode
+
         ui = self.ui
         help_text = "用法: wsl.exe [Argument]"
         stdout = (help_text + "\r\n").encode("utf-16-le")
@@ -167,7 +169,7 @@ class DesktopTests(unittest.TestCase):
                   f"sys.stderr.buffer.write(bytes.fromhex('{stderr.hex()}')); sys.exit(7)")
         ui.tabs.setCurrentIndex(2)
         ui.command_line.setText(shlex.join([sys.executable, "-c", script]))
-        ui.host.setChecked(True)
+        ui.command_permissions.button(PermissionMode.HOST).setChecked(True)
         ui.submit_button.click()
         self.wait_review()
         self.assertIn("Current account permissions", ui.review_permissions.text())
@@ -182,11 +184,40 @@ class DesktopTests(unittest.TestCase):
         self.assertNotIn("\x00", shown)
         self.assertIn("Exit 7", shown)
 
+    def test_execution_permissions_are_exclusive_and_stepwise_is_independent(self):
+        from shell_agent.desktop import PermissionMode
+
+        ui = self.ui
+        for group in (ui.chat_permissions, ui.task_permissions, ui.command_permissions):
+            self.assertEqual(group.checkedId(), PermissionMode.DEFAULT)
+            for mode in (PermissionMode.HOST, PermissionMode.ISOLATED, PermissionMode.DEFAULT):
+                group.button(mode).click()
+                self.assertEqual(group.checkedId(), mode)
+                self.assertEqual(sum(choice.isChecked() for choice in group.buttons()), 1)
+                self.assertTrue(ui.stepwise.isChecked())
+                group.button(mode).click()
+                self.assertEqual(group.checkedId(), mode)
+
+    def test_changing_command_permission_cancels_pending_review(self):
+        from shell_agent.desktop import PermissionMode
+
+        ui = self.ui
+        ui.command_line.setText("git --version")
+        ui.submit_button.click()
+        self.wait_review()
+        ui.command_permissions.button(PermissionMode.HOST).click()
+        self.wait_done()
+        history = self.state.history(self.original)[0]
+        self.assertEqual(history["phase"], "cancelled")
+        self.assertEqual(ui.command_permissions.checkedId(), PermissionMode.HOST)
+
     def test_switching_sessions_restores_each_draft_without_cancelling_approval(self):
+        from shell_agent.desktop import PermissionMode
+
         ui = self.ui
         self.assertEqual(ui.command_line.text(), "")
         ui.request.setPlainText("Make both artifacts.")
-        ui.task_host.setChecked(True)
+        ui.task_permissions.button(PermissionMode.HOST).setChecked(True)
         ui.expected_report.setText("ports.json")
         ui.command_line.setText("git --version")
         ui.submit_button.click()
@@ -194,21 +225,20 @@ class DesktopTests(unittest.TestCase):
 
         ui.session_list.setCurrentRow(1)
         self.assertEqual(ui.request.toPlainText(), "")
-        self.assertFalse(ui.task_host.isChecked())
+        self.assertEqual(ui.task_permissions.checkedId(), PermissionMode.DEFAULT)
         self.assertEqual(ui.expected_report.text(), "")
         self.assertEqual(ui.command_line.text(), "")
         self.assertEqual(ui.review_context.text(), "")
         self.assertFalse(ui.review_context.isVisible())
         ui.request.setPlainText("Second session draft")
-        ui.task_isolation.setChecked(True)
+        ui.task_permissions.button(PermissionMode.ISOLATED).setChecked(True)
         ui.stepwise.setChecked(False)
         ui.command_line.setText("other-command")
         self.assertFalse(ui.cancelled.is_set())
 
         ui.session_list.setCurrentRow(0)
         self.assertEqual(ui.request.toPlainText(), "Make both artifacts.")
-        self.assertTrue(ui.task_host.isChecked())
-        self.assertFalse(ui.task_isolation.isChecked())
+        self.assertEqual(ui.task_permissions.checkedId(), PermissionMode.HOST)
         self.assertTrue(ui.stepwise.isChecked())
         self.assertEqual(ui.expected_report.text(), "ports.json")
         self.assertEqual(ui.command_line.text(), "git --version")
@@ -222,8 +252,7 @@ class DesktopTests(unittest.TestCase):
 
         ui.session_list.setCurrentRow(1)
         self.assertEqual(ui.request.toPlainText(), "Second session draft")
-        self.assertTrue(ui.task_isolation.isChecked())
-        self.assertFalse(ui.task_host.isChecked())
+        self.assertEqual(ui.task_permissions.checkedId(), PermissionMode.ISOLATED)
         self.assertFalse(ui.stepwise.isChecked())
         self.assertEqual(ui.command_line.text(), "other-command")
         self.assertNotIn("Second session draft", "\n".join(self.state.db.iterdump()))
@@ -270,8 +299,10 @@ class DesktopTests(unittest.TestCase):
             reopened.db.close()
 
     def test_edit_and_running_cancellation_across_sessions(self):
+        from shell_agent.desktop import PermissionMode
+
         ui = self.ui
-        ui.host.setChecked(True)
+        ui.command_permissions.button(PermissionMode.HOST).setChecked(True)
         ui.command_line.setText(shlex.join([sys.executable, "-c", "from pathlib import Path; Path('unexpected').touch()"]))
         ui.submit_button.click()
         self.wait_review()
@@ -284,7 +315,7 @@ class DesktopTests(unittest.TestCase):
         ui.tabs.setCurrentIndex(1)
         ui.request.setPlainText("Start a temporary local fixture.")
         ui.stepwise.setChecked(False)
-        ui.task_host.setChecked(True)
+        ui.task_permissions.button(PermissionMode.HOST).setChecked(True)
         from shell_agent.planner import TaskPlan
         command = [sys.executable, "-c", "from pathlib import Path; import time; Path('ready').touch(); time.sleep(20)"]
         with patch("shell_agent.planner.plan_task", return_value=TaskPlan(operation="command", argv=command)):
@@ -688,11 +719,13 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Completed")
 
     def test_stepwise_success_and_decline_show_separate_reviews(self):
+        from shell_agent.desktop import PermissionMode
+
         ui = self.ui
         ui.tabs.setCurrentIndex(1)
         ui.request.setPlainText("Check Git version, then run a local calculation.")
         ui.expected_output.setText("42")
-        ui.task_host.setChecked(True)
+        ui.task_permissions.button(PermissionMode.HOST).setChecked(True)
         from shell_agent.planner import TaskPlan
         first = TaskPlan(operation="git_version")
         second = TaskPlan(operation="command", argv=[sys.executable, "-c", "print(6 * 7)"])

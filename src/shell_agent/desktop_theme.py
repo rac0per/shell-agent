@@ -86,8 +86,13 @@ QLineEdit, QPlainTextEdit, QTextBrowser, QTreeWidget {
 }
 QLineEdit { border-bottom-color: $control_edge; }
 QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus { border-color: $accent; }
-QLineEdit:disabled, QPlainTextEdit:disabled, QCheckBox:disabled { color: $disabled; }
-QCheckBox { spacing: 7px; }
+QLineEdit:disabled, QPlainTextEdit:disabled, QCheckBox:disabled, QRadioButton:disabled { color: $disabled; }
+QCheckBox, QRadioButton { spacing: 7px; }
+QGroupBox#permissions {
+    border: 1px solid $edge; border-radius: 7px; margin-top: 9px; padding: 7px 2px 2px;
+}
+QGroupBox#permissions::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; color: $muted; }
+QGroupBox#permissions::title:disabled { color: $disabled; }
 QTreeWidget::item { padding: 5px; }
 QTreeWidget::item:hover { background: $hover; }
 QTreeWidget::item:selected { background: $selection; color: $text; }

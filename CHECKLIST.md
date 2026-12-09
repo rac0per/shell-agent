@@ -121,6 +121,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Use Qt Widgets through PySide6 Essentials after checking installation and native process integration on Windows and Linux.
 - [x] Build the desktop workspace with session controls, chat, tasks, direct commands, a run timeline and an approval panel backed by the CLI engine.
 - [x] Show provider configuration and sandbox preflight status before submission. Verify the unavailable reason, explicit recheck, key entry for Chat and Tasks, and Windows Credential Manager persistence.
+- [x] Use one explicit execution permission choice in Chat, Tasks, and Commands. Verify the default, session drafts, independence from stepwise review, and cancellation when a pending command's permission changes.
 - [x] Add a Fluent-style desktop theme with light and dark choices. Verify that switching preserves an open review and that the selected theme persists.
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.

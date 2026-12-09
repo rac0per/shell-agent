@@ -130,11 +130,11 @@ def choose_tool_command(key, model, request, evidence, clarifications=()):
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
               expected_output=None, criteria=None, isolated=False, use_references=True, rag="improved",
-              diagnostic=None, required_artifacts=(), host=False, local_tool_help=None, clarifications=()) -> TaskPlan:
+              diagnostic=None, required_artifacts=(), host=False, local_tool_help=None, clarifications=(), api_key=None) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
         raise ValueError("--model must name a DeepSeek model.")
-    key = os.getenv("DEEPSEEK_API_KEY")
+    key = api_key if api_key is not None else os.getenv("DEEPSEEK_API_KEY")
     if not key:
         raise ValueError("Set DEEPSEEK_API_KEY to use natural-language tasks.")
     if local_tool_help is not None:

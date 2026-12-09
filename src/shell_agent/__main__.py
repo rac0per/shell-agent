@@ -28,6 +28,8 @@ def main():
                                  help="Require enforced file and network restrictions")
         permissions.add_argument("--host", action="store_true",
                                  help="Review commands with current-account file and network access")
+    direct.add_argument("--sandbox-output", metavar="NAME",
+                        help="Review one text file for publication from Windows Sandbox")
     task.add_argument("request", help="Task in English or Chinese")
     task.add_argument("--stepwise", action="store_true", help="Plan from reviewed local step results")
     task.add_argument("--expect-output", metavar="TEXT", help="Require text in verified step output")
@@ -59,6 +61,8 @@ def main():
     if args.mode == "task" and args.expect_output is not None:
         if not args.stepwise or not args.expect_output.strip():
             task.error("--expect-output requires --stepwise and non-blank text")
+    if args.mode == "run" and args.sandbox_output is not None and args.host:
+        direct.error("--sandbox-output cannot be combined with --host")
     if args.mode == "desktop":
         try:
             from .desktop import main as desktop_main
@@ -108,7 +112,7 @@ def main():
                                 stepwise=args.stepwise, expected_report=args.expect_report,
                                 expected_output=args.expect_output, host=args.host, sandbox=sandbox, clarify=clarify)
         return run_command(run, args.command, confirm, print, write, host=args.host,
-                           require_isolation=args.require_isolation)
+                           require_isolation=args.require_isolation, export_name=args.sandbox_output)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2

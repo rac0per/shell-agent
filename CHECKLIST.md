@@ -4,7 +4,7 @@ Read the [project overview](docs/project-overview.md) for product scope, V1 find
 
 ## Current priority
 
-The Qt desktop wheel and native isolation profiles are verified. Reference workflow acceptance and the final release remain open.
+The Qt desktop wheel, standalone launch, and native isolation profiles are verified. Reference workflow acceptance and the final release remain open.
 
 - [x] Verify the Windows and Ubuntu GitHub Actions jobs both pass on the CI fixture fix. [CLI #5](https://github.com/rac0per/shell-agent/actions/runs/47795994289)
 - [x] Reproduce the CLI #10 log change detection failure on Windows Python 3.10 and verify the archive rejects a same-size edit after modification time is restored.
@@ -98,6 +98,8 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify that mandatory isolation prevents launch while isolation is unavailable. Check that the outside file and local test endpoint are untouched. Test workspace replacement and destination conflicts for the built-in report export.
 - [x] Verify the Linux sandbox with a launched process. Check project reads, private temporary writes, blocked host writes and sockets, and rejection after workspace replacement.
 - [x] Implement and verify native Windows Sandbox with an approved PowerShell process. Check project reads, private temporary writes, denied project writes and host network access, output capture, and cancellation.
+- [x] Publish one bounded UTF-8 file from Windows Sandbox after a separate approval. Verify a native run, refusal, invalid output, no overwrite, and no abandoned staging file.
+- [ ] Measure Windows Sandbox startup overhead on multi-step tasks. Evaluate keeping guest state within one task while preserving per-command review and explicit publication.
 - [x] Record a run ID, step number, policy reason, approval outcome, executed specification, result, and stop reason. Use per-user application storage outside the repository. Redact credential values in recorded arguments and omit raw diagnostic output by default. Verify with a dummy secret that the audit still identifies the run, decision, and outcome.
 - [x] Verify that refusal, cancellation, and invalid proposals have distinct audit outcomes and do not launch the proposed command.
 
@@ -118,6 +120,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Show one review per executable step and distinct results for success, failure, cancellation, and denial. Require a DeepSeek key for natural-language commands. Keep direct command review independent of the provider.
 - [x] Use Qt Widgets through PySide6 Essentials after checking installation and native process integration on Windows and Linux.
 - [x] Build the desktop workspace with session controls, chat, tasks, direct commands, a run timeline and an approval panel backed by the CLI engine.
+- [x] Show provider configuration and sandbox preflight status before submission. Verify the unavailable reason, explicit recheck, key entry for Chat and Tasks, and Windows Credential Manager persistence.
 - [x] Add a Fluent-style desktop theme with light and dark choices. Verify that switching preserves an open review and that the selected theme persists.
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
@@ -162,6 +165,7 @@ Work through these milestones in order. The numbered sections below track detail
 ## 7. Release and Portfolio Evidence
 
 - [x] Document CLI and desktop installation and startup on Windows and Linux in the README.
+- [x] Build and extract standalone desktop archives. Verify startup on Windows and on Debian with X11 without Python on PATH.
 - [x] Verify the desktop wheel in a fresh Windows Python environment and a clean Linux environment. Cover conversation, task review, denial and cancellation.
 - [x] Verify the covered TCP and log archive request forms wait for both current-run artifacts even when the planner initially names only one.
 - [x] Independently capture the named TCP report and log ZIP across natural paraphrases. Verify that a first-step criterion naming only the report cannot bypass either required output.

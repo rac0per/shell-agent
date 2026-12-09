@@ -15,7 +15,7 @@ from time import monotonic
 from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QFontDatabase, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -23,8 +23,22 @@ from PySide6.QtWidgets import (
 from .command_input import format_command, parse_command_line
 from .desktop_theme import STYLE, THEMES, widget_palette
 from .output import decode_output
+from .sandbox import IsolationUnavailable
 from .state import State
-from .tasks import natural_task, prepare_isolation, report_filename_valid, run_command
+from .tasks import export_filename_valid, natural_task, prepare_isolation, report_filename_valid, run_command, sandbox_backend
+from .windows_sandbox import GUEST_EXPORT
+
+
+CREDENTIAL = ("Shell Agent V2", "DeepSeek API key")
+
+
+if os.name == "nt":
+    from keyring.backends.Windows import WinVaultKeyring, pywintypes
+    from keyring.errors import KeyringError
+
+    CREDENTIAL_ERRORS = (pywintypes.error, KeyringError)
+else:
+    CREDENTIAL_ERRORS = ()
 
 
 def label(text, name=""):
@@ -78,7 +92,8 @@ def review_document(spec):
     for title, key in (
         ("Working directory", "cwd"), ("Host workspace", "workspace_source"), ("Directory", "directory"),
         ("Bytes per file", "bytes_per_file"), ("Maximum entries", "max_entries"),
-        ("Destination", "destination"), ("Output", "output"),
+        ("Guest output path", "guest_output"), ("Destination", "destination"), ("Output", "output"),
+        ("Size in bytes", "size"), ("SHA-256", "sha256"), ("First 1,024 characters", "preview"),
     ):
         if key in spec:
             parts.append(section(title, literal(spec[key])))
@@ -108,11 +123,11 @@ class ChatDraft:
 DRAFT_DEFAULTS = {
     "question": "", "chat_host": False, "chat_isolation": False, "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
     "task_host": False, "task_isolation": False,
-    "command_line": "", "host": False, "isolation": False,
+    "command_line": "", "command_output": "", "host": False, "isolation": False,
 }
 RUN_OPERATIONS = {
     "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
-    "export": "Export TCP report", "log_archive": "Archive logs", "files": "Query workspace files",
+    "sandbox_output": "Publish sandbox output", "export": "Export TCP report", "log_archive": "Archive logs", "files": "Query workspace files",
 }
 
 
@@ -141,6 +156,8 @@ def failure_summary(run):
         return {
             "launch_failed": "The execution environment failed while starting or running the command.",
             "planning_failed": "The planner could not produce a usable plan.",
+            "sandbox_output_invalid": "The command exited successfully, but the sandbox did not return a valid file.",
+            "sandbox_output_publish_failed": "The sandbox file was collected, but publication failed.",
             "missing_completion_criteria": "The planner did not specify how to verify the requested result.",
             "unverified_step": "A step ran but did not produce the evidence required for this task.",
             "verification_failed": "The command exited successfully, but its output did not match the expected result.",
@@ -186,6 +203,16 @@ class Desktop(QMainWindow):
         self.chat_drafts = {}
         self.chat_view_session = None
         self.input_drafts = {}
+        self.credentials = WinVaultKeyring() if os.name == "nt" else None
+        self.environment_key = os.getenv("DEEPSEEK_API_KEY") or ""
+        self.saved_key = ""
+        self.key_notice = ""
+        if self.credentials is not None:
+            self.credentials.persist = "local machine"
+            try:
+                self.saved_key = self.credentials.get_password(*CREDENTIAL) or ""
+            except CREDENTIAL_ERRORS:
+                self.key_notice = "Windows Credential Manager is unavailable."
 
         self.setWindowTitle("Shell Agent")
         self.resize(1330, 800)
@@ -242,6 +269,16 @@ class Desktop(QMainWindow):
         header.addLayout(heading, 1)
         header.addWidget(self.build_theme_picker(), alignment=Qt.AlignmentFlag.AlignTop)
         content.addLayout(header)
+        setup = QHBoxLayout()
+        setup.addWidget(button("DeepSeek key", self.configure_key))
+        self.key_status = label("", "muted")
+        setup.addWidget(self.key_status)
+        self.isolation_status = label("", "muted")
+        setup.addWidget(self.isolation_status, 1)
+        self.probe_button = button("Check sandbox", self.check_isolation)
+        setup.addWidget(self.probe_button, alignment=Qt.AlignmentFlag.AlignTop)
+        content.addLayout(setup)
+        self.update_key_status()
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
         split.setHandleWidth(12)
@@ -261,6 +298,50 @@ class Desktop(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(35)
+        self.check_isolation()
+
+    def update_key_status(self):
+        status = ("DeepSeek key configured" if self.saved_key or self.environment_key
+                  else "DeepSeek key missing")
+        self.key_status.setText(status)
+        self.key_status.setToolTip(self.key_notice)
+
+    def configure_key(self):
+        storage = ("Saved in Windows Credential Manager." if self.credentials is not None
+                   else "Kept for this window. Set DEEPSEEK_API_KEY to reuse it at launch.")
+        key, accepted = QInputDialog.getText(
+            self, "DeepSeek key", f"{storage} Submit a blank value to remove the app's key.",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        key = key.strip()
+        try:
+            if self.credentials is not None:
+                if key:
+                    self.credentials.set_password(*CREDENTIAL, key)
+                elif self.saved_key:
+                    self.credentials.delete_password(*CREDENTIAL)
+        except CREDENTIAL_ERRORS:
+            QMessageBox.warning(self, "DeepSeek key", "Could not update Windows Credential Manager.")
+            return
+        self.saved_key = key
+        self.key_notice = ""
+        self.update_key_status()
+
+    def check_isolation(self):
+        self.probe_button.setEnabled(False)
+        self.isolation_status.setText("Checking OS isolation…")
+        Thread(target=self.probe_isolation, daemon=True).start()
+
+    def probe_isolation(self):
+        try:
+            sandbox_backend().prepare(self.workspace)
+        except IsolationUnavailable as error:
+            status = f"OS isolation unavailable. {error}"
+        else:
+            status = "OS isolation available"
+        self.events.put(("isolation", status))
 
     def build_theme_picker(self):
         picker = QFrame()
@@ -359,7 +440,16 @@ class Desktop(QMainWindow):
         self.command_line.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.command_line.returnPressed.connect(self.submit_command)
         fields.addRow("Command", self.command_line)
+        self.command_output = QLineEdit()
+        self.command_output.setPlaceholderText("Optional new .txt, .md, .json, .csv or .log file")
+        if os.name == "nt":
+            fields.addRow("Sandbox output", self.command_output)
         layout.addLayout(fields)
+        self.guest_output_hint = label("", "muted")
+        if os.name == "nt":
+            layout.addWidget(self.guest_output_hint)
+        self.command_output.textChanged.connect(self.show_guest_output_path)
+        self.show_guest_output_path(self.command_output.text())
         shell = "PowerShell" if os.name == "nt" else "Bash"
         layout.addWidget(label(f"Quote paths with spaces. For pipes or redirects, use {shell} explicitly.", "muted"))
         self.host = QCheckBox("Use current account permissions")
@@ -368,11 +458,17 @@ class Desktop(QMainWindow):
         self.host.toggled.connect(lambda checked: checked and self.isolation.setChecked(False))
         layout.addWidget(self.host)
         layout.addWidget(self.isolation)
-        for signal in (self.command_line.textChanged, self.host.toggled, self.isolation.toggled):
+        for signal in (self.command_line.textChanged, self.command_output.textChanged,
+                       self.host.toggled, self.isolation.toggled):
             signal.connect(self.edited)
         layout.addStretch()
         self.submit_button = button("Review command", self.submit_command, primary=True)
         layout.addWidget(self.submit_button, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def show_guest_output_path(self, value):
+        filename = value.strip()
+        path = GUEST_EXPORT / filename if export_filename_valid(filename) else GUEST_EXPORT
+        self.guest_output_hint.setText(f"Write the output in {path}. Publishing requires a second approval.")
 
     def build_review(self):
         panel = QFrame()
@@ -516,6 +612,7 @@ class Desktop(QMainWindow):
         if save_previous and self.session is not None:
             self.input_drafts[self.session] = previous
         self.session = sid
+        self.show_guest_output_path(self.command_output.text())
 
     def ensure_session(self):
         if self.session is None:
@@ -587,13 +684,18 @@ class Desktop(QMainWindow):
         except ValueError as error:
             self.statusBar().showMessage(str(error))
             return
+        export_name = self.command_output.text().strip() or None
+        if export_name is not None and self.host.isChecked():
+            self.statusBar().showMessage("Clear current-account permissions to request sandbox output.")
+            return
         self.start_command(argv, host=self.host.isChecked(), kind="direct",
-                           require_isolation=self.isolation.isChecked())
+                           require_isolation=self.isolation.isChecked(), export_name=export_name)
 
-    def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None):
+    def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None, export_name=None):
         def work(run, confirm, show, write, sandbox):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
-                               sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope)
+                               sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope,
+                               export_name=export_name)
 
         self.start_job(kind, work, summary=Path(argv[0]).name)
 
@@ -610,7 +712,11 @@ class Desktop(QMainWindow):
         if report is not None and not report_filename_valid(report):
             self.statusBar().showMessage("Enter a new workspace .json filename for the expected report.")
             return
-        options = dict(stepwise=stepwise, expected_output=output, expected_report=report,
+        key = self.saved_key or self.environment_key
+        if not key:
+            self.statusBar().showMessage("Choose DeepSeek key to configure task planning.")
+            return
+        options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
                        host=self.task_host.isChecked(), cancelled=self.cancelled.is_set)
         self.start_job("task", partial(natural_task, request=request, model=None, **options),
                        summary=request, require_isolation=self.task_isolation.isChecked())
@@ -620,9 +726,9 @@ class Desktop(QMainWindow):
         if not question or self.worker is not None:
             return
         self.chat_previews.pop(self.session, None)
-        key = os.getenv("DEEPSEEK_API_KEY")
+        key = self.saved_key or self.environment_key
         if not key:
-            self.chat_status[self.session] = "Set DEEPSEEK_API_KEY before opening the desktop app."
+            self.chat_status[self.session] = "Choose DeepSeek key to configure chat."
             self.render_chat()
             return
         self.ensure_session()
@@ -762,6 +868,10 @@ class Desktop(QMainWindow):
         try:
             while True:
                 event, value = self.events.get_nowait()
+                if event == "isolation":
+                    self.isolation_status.setText(value)
+                    self.probe_button.setEnabled(True)
+                    continue
                 if event == "chat_delta":
                     session, text = value
                     self.chat_drafts[session].answer = text
@@ -1009,7 +1119,7 @@ class Desktop(QMainWindow):
             super().closeEvent(event)
 
 
-def main():
+def main(*, workspace=None, choose_workspace=False):
     if sys.platform.startswith("linux") and not any(
         os.getenv(name) for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
     ):
@@ -1017,9 +1127,15 @@ def main():
         return 2
     app = QApplication(sys.argv[:1])
     app.setStyle("Fusion")
+    if workspace is None and choose_workspace:
+        selected = QFileDialog.getExistingDirectory(None, "Choose a Shell Agent workspace", str(Path.home()))
+        if not selected:
+            return 0
+        workspace = Path(selected)
+    workspace = (workspace or Path.cwd()).resolve()
     state = State()
     try:
-        window = Desktop(Path.cwd().resolve(), state)
+        window = Desktop(workspace, state)
         window.show()
         return app.exec()
     finally:

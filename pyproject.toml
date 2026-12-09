@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 dependencies = ["psutil>=6.0", "openai>=2,<3", "pydantic>=2.10,<3"]
 
 [project.optional-dependencies]
-desktop = ["PySide6-Essentials>=6.8,<7"]
+desktop = ["PySide6-Essentials>=6.8,<7", "keyring>=25,<26; sys_platform == 'win32'"]
+bundle = ["shell-agent[desktop]", "pyinstaller>=6.12,<7"]
 hybrid = ["sentence-transformers>=3,<7"]
 
 [project.scripts]

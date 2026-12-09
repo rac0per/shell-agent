@@ -6,9 +6,10 @@ import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree
 
+from shell_agent.execution import ProcessResult
 from shell_agent.state import State
 from shell_agent.tasks import run_command
-from shell_agent.windows_sandbox import WindowsSandbox, config_xml, copy_workspace
+from shell_agent.windows_sandbox import EXPORT_LIMIT, WindowsSandbox, config_xml, copy_workspace
 
 
 class WindowsSandboxTests(unittest.TestCase):
@@ -32,6 +33,49 @@ class WindowsSandboxTests(unittest.TestCase):
             info = workspace.stat()
             copy_workspace(workspace, root / "snapshot", (info.st_dev, info.st_ino))
             self.assertEqual(list((root / "snapshot").iterdir()), [root / "snapshot" / "inside.txt"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows output publication.")
+    def test_export_approval_cannot_overwrite_or_publish_invalid_output(self):
+        for artifact, decision, conflict, phase in (
+            (b"{}", False, False, "declined"),
+            (b"{}", True, True, "failed"),
+            (None, True, False, "failed"),
+            (b"x" * (EXPORT_LIMIT + 1), True, False, "failed"),
+            (b"not JSON", True, False, "failed"),
+        ):
+            with self.subTest(artifact=artifact[:16] if artifact else artifact, phase=phase), TemporaryDirectory() as name:
+                root = Path(name)
+                workspace = (root / "project")
+                workspace.mkdir()
+                destination = workspace / "report.json"
+                info = workspace.stat()
+                sandbox = WindowsSandbox(workspace, (info.st_dev, info.st_ino), Path("unused"))
+                state = State(root / "state")
+                try:
+                    run = state.start(workspace)
+                    prompts = []
+
+                    def approve(prompt):
+                        prompts.append(prompt)
+                        if len(prompts) == 1:
+                            return True
+                        if conflict:
+                            destination.write_text("existing", encoding="utf-8")
+                        return decision
+
+                    with patch("shell_agent.tasks.execute", return_value=(ProcessResult(0, b"", b"", 0.1, False, artifact), "exited")):
+                        code = run_command(run, ["powershell", "-NoProfile"], approve, lambda _: None,
+                                           lambda *_: None, sandbox=sandbox, export_name=destination.name)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(state.history(run.session)[0]["phase"], phase)
+                    self.assertEqual(len(prompts), 2 if artifact == b"{}" else 1)
+                    if conflict:
+                        self.assertEqual(destination.read_text(encoding="utf-8"), "existing")
+                    else:
+                        self.assertFalse(destination.exists())
+                    self.assertEqual(list(workspace.glob(".shell-agent-*")), [])
+                finally:
+                    state.db.close()
 
     @unittest.skipUnless(os.name == "nt" and os.getenv("SHELL_AGENT_TEST_WINDOWS_SANDBOX") == "1",
                          "Requires Windows Sandbox and wsb.exe.")
@@ -102,3 +146,35 @@ class WindowsSandboxTests(unittest.TestCase):
                 self.assertEqual(code, 130, output)
                 self.assertEqual(state.history(run.session)[-1]["phase"], "cancelled")
                 self.assertFalse(exchange.exists())
+
+    @unittest.skipUnless(os.name == "nt" and os.getenv("SHELL_AGENT_TEST_WINDOWS_SANDBOX") == "1",
+                         "Requires Windows Sandbox and wsb.exe.")
+    def test_real_sandbox_output_requires_publication_approval(self):
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            workspace = root / "project"
+            workspace.mkdir()
+            destination = workspace / "report.txt"
+            state = State(root / "state")
+            try:
+                run = state.start(workspace)
+                messages = []
+                approvals = []
+
+                def approve(prompt):
+                    self.assertFalse(destination.exists())
+                    self.assertIn(prompt, {"Run once? [y/N] ", "Publish sandbox output? [y/N] "})
+                    approvals.append(prompt)
+                    if len(approvals) == 2:
+                        self.assertIn('"preview": "sandbox report"', messages[-1])
+                    return True
+
+                command = r"[IO.File]::WriteAllText('C:\ShellAgent\result\export\report.txt', 'sandbox report')"
+                code = run_command(run, ["powershell", "-NoProfile", "-Command", command], approve,
+                                   messages.append, lambda *_: None, export_name="report.txt")
+                self.assertEqual(code, 0, messages)
+                self.assertEqual(len(approvals), 2)
+                self.assertEqual(destination.read_bytes(), b"sandbox report")
+                self.assertNotIn("sandbox report", str(state.history(run.session)))
+            finally:
+                state.db.close()

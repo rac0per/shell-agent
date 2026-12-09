@@ -9,7 +9,7 @@ from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from shell_agent.state import State
 
@@ -41,6 +41,10 @@ class DesktopTests(unittest.TestCase):
         self.original = self.state.manage("new", "Original")
         self.other = self.state.manage("new", "Other")
         self.state.manage("use", self.original)
+        self.credentials = MagicMock()
+        self.credentials.get_password.return_value = None
+        if os.name == "nt":
+            stack.enter_context(patch("shell_agent.desktop.WinVaultKeyring", return_value=self.credentials))
         self.ui = Desktop(self.folder, self.state)
         self.ui.show()
         self.addCleanup(self.close_window)
@@ -66,6 +70,30 @@ class DesktopTests(unittest.TestCase):
 
     def wait_done(self):
         self.until(lambda: self.ui.worker is None)
+
+    def test_setup_shows_missing_isolation_and_accepts_key_without_restart(self):
+        from shell_agent.desktop import CREDENTIAL
+        from shell_agent.sandbox import IsolationUnavailable
+
+        self.until(self.ui.probe_button.isEnabled)
+        with patch("shell_agent.desktop.sandbox_backend") as backend:
+            backend.return_value.prepare.side_effect = IsolationUnavailable("Sandbox feature is disabled.")
+            self.ui.probe_button.click()
+            self.until(self.ui.probe_button.isEnabled)
+        self.assertIn("Sandbox feature is disabled.", self.ui.isolation_status.text())
+
+        self.ui.environment_key = ""
+        self.ui.update_key_status()
+        self.assertEqual(self.ui.key_status.text(), "DeepSeek key missing")
+        with patch("shell_agent.desktop.QInputDialog.getText", return_value=("sample-key", True)):
+            self.ui.configure_key()
+        if os.name == "nt":
+            self.credentials.set_password.assert_called_once_with(*CREDENTIAL, "sample-key")
+        self.assertEqual(self.ui.key_status.text(), "DeepSeek key configured")
+        self.ui.request.setPlainText("Show Git status")
+        with patch.object(self.ui, "start_job") as start:
+            self.ui.submit_task()
+        self.assertEqual(start.call_args.args[1].keywords["api_key"], "sample-key")
 
     def test_theme_switch_keeps_the_active_review_and_is_restored(self):
         from shell_agent.desktop import Desktop

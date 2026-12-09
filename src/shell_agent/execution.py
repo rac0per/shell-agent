@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import psutil
 
 from .sandbox import LinuxSandbox
-from .windows_sandbox import WindowsSandbox
+from .windows_sandbox import GUEST_EXPORT, WindowsSandbox
 
 
 class PolicyError(ValueError):
@@ -35,16 +35,19 @@ class Proposal:
     mode: str = "direct"
     targets: tuple[str, ...] | None = ()
     sandbox: LinuxSandbox | WindowsSandbox | None = None
+    export_name: str | None = None
 
     def details(self):
         if self.sandbox is not None:
+            export = ({"guest_output": str(GUEST_EXPORT / self.export_name),
+                       "destination": str(self.cwd / self.export_name)} if self.export_name else {})
             return {"decision": "approval_required", "reason": "isolated_command",
                     "executable": str(self.executable), "arguments": self.arguments,
                     "cwd": self.sandbox.guest_workspace, "workspace_source": str(self.cwd),
                     "workspace_identity": self.sandbox.workspace_identity,
                     "mode": self.mode, "policy": "isolated", "targets": None,
                     "output": "captured stdout and stderr",
-                    "effects": self.sandbox.effects}
+                    "effects": self.sandbox.effects, **export}
         return {"decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
                 "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
@@ -112,6 +115,7 @@ class ProcessResult:
     stderr: bytes
     elapsed: float
     truncated: bool
+    artifact: bytes | None = None
 
 
 def available(stream):
@@ -174,8 +178,9 @@ def execute(proposal, run, *, cancelled=None):
         def mark_cancelling():
             run.transition("running", "cancelling", "termination_requested")
 
+        options = {"export_name": proposal.export_name} if proposal.export_name is not None else {}
         result, event = proposal.sandbox.run(
-            [proposal.executable, *proposal.arguments], mark_cancelling, cancelled, OUTPUT_LIMIT,
+            [proposal.executable, *proposal.arguments], mark_cancelling, cancelled, OUTPUT_LIMIT, **options,
         )
         return ProcessResult(*result), event
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}

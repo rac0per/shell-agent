@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Standalone desktop and reviewed sandbox output
+
+- `desktop.py` checks isolation before submission and accepts a masked DeepSeek key. Windows uses Credential Manager and Linux keeps the key in memory. `planner.py` accepts an explicit key without changing the process environment.
+- `windows_sandbox.py` collects one optional text file after VM shutdown. `tasks.py` binds publication to a second approval and atomically creates a new file. Each Windows command still starts a fresh VM.
+- `scripts/build_desktop.py` builds standalone archives. A fresh build environment and hybrid module exclusions kept the Windows bundle from pulling in Torch. Debian X11 verification used the documented Qt libraries. Both extracted archives launched without Python on PATH. Windows passed 111 tests with one Linux-only test skipped, including the real sandbox cases. Debian passed 20 desktop tests.
+
 ## 2026-12-09 | Continue tasks after clarification
 
 - `tasks.py` pauses the existing run for the user's answer. `planner.py` carries the answer alongside observed results and completion criteria. Installed-tool tasks retain both probe outputs. Audit events record the pause and response without storing the text.

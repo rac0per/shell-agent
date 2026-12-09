@@ -1,10 +1,13 @@
 """Run local tasks with a caller-supplied review and output interface."""
+from dataclasses import replace as replace_proposal
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 import re
 from pathlib import Path
 import subprocess
+from tempfile import NamedTemporaryFile
 from time import time_ns
 from zipfile import BadZipFile
 
@@ -17,7 +20,7 @@ from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .output import decode_output
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
-from .windows_sandbox import WindowsSandbox
+from .windows_sandbox import EXPORT_LIMIT, WindowsSandbox
 from .tool_help import approved_tool_arguments, binary_fingerprint, explicitly_named
 
 
@@ -58,12 +61,22 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
-                require_isolation=False, target_scope=None, expected_binary=None):
+                require_isolation=False, target_scope=None, expected_binary=None, export_name=None):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
     elif command[:2] == ["git", "status"]:
         op = "git_status"
+    if export_name is not None:
+        if os.name != "nt" or host or not export_filename_valid(export_name):
+            run.transition("planning", "invalid", "invalid_sandbox_output", op, done=True)
+            show("Choose a new .txt, .md, .json, .csv or .log filename for Windows Sandbox output.")
+            return 2
+        if os.path.lexists(run.workspace / export_name):
+            run.transition("planning", "invalid", "sandbox_output_exists", op, done=True)
+            show("The sandbox output destination already exists. Choose a new filename.")
+            return 2
+        require_isolation = True
     if target_scope == "guest":
         if host:
             run.transition("planning", "clarification_required", "guest_scope_required", op, done=True)
@@ -104,6 +117,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("planning", event, event, op, done=True, details=details)
         show(str(error))
         return 2
+    if export_name is not None:
+        proposal = replace_proposal(proposal, export_name=export_name)
     if expected_binary is not None and binary_fingerprint(proposal.executable) != expected_binary:
         run.transition("planning", "failed", "executable_changed", op, done=True)
         show("The executable changed after help was read. Start a new task to inspect it again.")
@@ -125,6 +140,12 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("running cancelling", "failed", "launch_failed", op, done=True)
         show(str(error))
         return 1
+    if export_name is not None and event == "exited" and result.returncode == 0:
+        write(result.stdout, result.stderr)
+        show(f"Exit 0 | sandbox stopped | {result.elapsed:.3f}s")
+        if result.truncated:
+            show(f"Output truncated to {OUTPUT_LIMIT} bytes per stream.")
+        return publish_sandbox_output(run, proposal, result.artifact, confirm, show, cancelled)
     verification = None
     status = result.returncode
     audit_event = event
@@ -163,6 +184,77 @@ def filename_valid(filename, extension):
             and not (os.name == "nt" and (os.path.isreserved(filename) if hasattr(os.path, "isreserved")
                                          else Path(filename).is_reserved()))
             and not any(c in filename for c in "/\\:\x00"))
+
+
+def export_filename_valid(filename):
+    return (filename_valid(filename, Path(filename).suffix.lower())
+            and Path(filename).suffix.lower() in {".txt", ".md", ".json", ".csv", ".log"}
+            and not any(char in '<>"|?*' or not char.isprintable() for char in filename))
+
+
+def publish_sandbox_output(run, proposal, artifact, confirm, show, cancelled):
+    operation = "sandbox_output"
+    filename = proposal.export_name
+    destination = run.workspace / filename
+    try:
+        if artifact is None:
+            raise ValueError(f"The sandbox did not produce {filename}. No file was published.")
+        if len(artifact) > EXPORT_LIMIT:
+            raise ValueError(f"The sandbox output exceeds {EXPORT_LIMIT // 1024} KiB. No file was published.")
+        try:
+            content = artifact.decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ValueError("The sandbox output is not UTF-8 text. No file was published.") from error
+        if any(ord(char) < 32 and char not in "\r\n\t" for char in content):
+            raise ValueError("The sandbox output contains binary data. No file was published.")
+        if destination.suffix.lower() == ".json":
+            try:
+                json.loads(content)
+            except (json.JSONDecodeError, RecursionError) as error:
+                raise ValueError("The sandbox output is not valid JSON. No file was published.") from error
+        reviewed = run.workspace.stat()
+        if (reviewed.st_dev, reviewed.st_ino) != proposal.sandbox.workspace_identity:
+            raise ValueError("The workspace changed after command approval. No file was published.")
+        if os.path.lexists(destination):
+            raise FileExistsError("The destination already exists. No file was overwritten.")
+    except (OSError, ValueError) as error:
+        run.transition("running", "failed", "sandbox_output_invalid", operation, done=True)
+        show(str(error))
+        return 1
+
+    run.transition("running", "collected", "sandbox_output_collected", operation, result=0)
+    if cancelled is not None and cancelled():
+        run.transition("collected", "cancelled", "cancelled", operation, done=True)
+        return 130
+    preview = "".join(char if char.isprintable() or char in "\n\t" else ascii(char)[1:-1]
+                      for char in content[:1024])
+    details = {"policy": "restricted", "destination": str(destination), "size": len(artifact),
+               "sha256": sha256(artifact).hexdigest(), "preview": preview,
+               "effects": "create one new file in the workspace; existing files are preserved"}
+    if not review(run, operation, details, "Publish sandbox output? [y/N] ", confirm, show):
+        show("No file was published.")
+        return 1
+    try:
+        with pinned_workspace(run.workspace, reviewed) as folder:
+            stream = NamedTemporaryFile(dir=folder, prefix=".shell-agent-", delete=False)
+            staged = Path(stream.name)
+            try:
+                with stream:
+                    stream.write(artifact)
+                if cancelled is not None and cancelled():
+                    run.transition("running", "cancelled", "cancelled", operation, done=True)
+                    show("No file was published.")
+                    return 130
+                os.link(staged, folder / filename)
+            finally:
+                staged.unlink()
+    except (OSError, ValueError) as error:
+        run.transition("running", "failed", "sandbox_output_publish_failed", operation, done=True)
+        show(f"Could not publish the sandbox output. {error}")
+        return 1
+    run.transition("running", "completed", "sandbox_output_published", operation, done=True, result=0)
+    show(f"Published {destination}")
+    return 0
 
 
 def report_filename_valid(filename):
@@ -386,7 +478,7 @@ def verified_reference_step(plan, results):
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
-                 rag="improved", clarify=None):
+                 rag="improved", clarify=None, api_key=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -406,7 +498,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             plan = plan_task(request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
-                             required_artifacts=required_artifacts, clarifications=tuple(clarifications))
+                             required_artifacts=required_artifacts, clarifications=tuple(clarifications), api_key=api_key)
         except ValidationError:
             run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
             show("The model returned an invalid task plan. No command was started for this plan.")
@@ -443,7 +535,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 return 2
             return run_tool_task(run, plan.tool, request, model, confirm, show, write, host=host,
                                  sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
-                                 clarify=clarify, clarifications=clarifications)
+                                 clarify=clarify, clarifications=clarifications, api_key=api_key)
         if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command"}:
             if not host or sandbox is not None or plan.operation == "files":
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
@@ -517,7 +609,7 @@ def collect_clarification(run, question, clarify, cancelled, show):
 
 
 def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sandbox, cancelled, expected_output, rag,
-                  clarify, clarifications):
+                  clarify, clarifications, api_key):
     from openai import OpenAIError
     from .planner import plan_task
 
@@ -561,7 +653,7 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
     while True:
         try:
             plan = plan_task(request, model, session=run.session, host=True, rag=rag, diagnostic=show,
-                             local_tool_help=evidence, clarifications=tuple(clarifications))
+                             local_tool_help=evidence, clarifications=tuple(clarifications), api_key=api_key)
             if plan.operation == "command" and not plan.requires_isolation and plan.target_scope != "guest":
                 arguments = approved_tool_arguments(plan.argv, executable, tool.subcommand, evidence["help"])
                 break

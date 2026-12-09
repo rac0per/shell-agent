@@ -19,6 +19,8 @@ from .sandbox import IsolationUnavailable
 
 
 GUEST_ROOT = PureWindowsPath(r"C:\ShellAgent")
+EXPORT_LIMIT = 256 * 1024
+GUEST_EXPORT = GUEST_ROOT / "result" / "export"
 POWERSHELL = PureWindowsPath(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
 RUNNER_COMMAND = (
     f'{POWERSHELL} -NoProfile -NonInteractive -Command '
@@ -162,7 +164,7 @@ class WindowsSandbox:
             raise IsolationUnavailable(f"Windows Sandbox {args[0]} failed (exit {process.returncode}). {detail}")
         return stdout
 
-    def run(self, argv, on_cancel, cancelled, output_limit):
+    def run(self, argv, on_cancel, cancelled, output_limit, *, export_name=None):
         started = monotonic()
         instance = str(uuid4())
         root = Path(mkdtemp(prefix="shell-agent-wsb-"))
@@ -174,6 +176,8 @@ class WindowsSandbox:
             inputs, results = root / "input", root / "result"
             inputs.mkdir()
             results.mkdir()
+            if export_name is not None:
+                (results / "export").mkdir()
             reviewed = self.workspace.stat()
             if (reviewed.st_dev, reviewed.st_ino) != self.workspace_identity:
                 raise IsolationUnavailable("The sandbox workspace changed after review.")
@@ -219,7 +223,17 @@ class WindowsSandbox:
             stdout = read_result(results, "stdout", output_limit)
             stderr = read_result(results, "stderr", output_limit)
             truncated = metadata["truncated"] is True or max(len(stdout), len(stderr)) > output_limit
-            return (exit_code, stdout[:output_limit], stderr[:output_limit], monotonic() - started, truncated), event
+            artifact = None
+            if exit_code == 0 and export_name is not None:
+                try:
+                    with open_entry(results) as (_, folder):
+                        if folder.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                            raise IsolationUnavailable("The sandbox result directory changed.")
+                        artifact = read_result(results / "export", export_name, EXPORT_LIMIT)
+                except FileNotFoundError:
+                    pass
+            return (exit_code, stdout[:output_limit], stderr[:output_limit],
+                    monotonic() - started, truncated, artifact), event
         except (KeyError, UnicodeError, json.JSONDecodeError) as error:
             raise IsolationUnavailable("Windows Sandbox returned an invalid execution result.") from error
         finally:

@@ -33,7 +33,16 @@ shell-agent listeners --export report.json
 
 ## Desktop
 
-Install the desktop extra from the checkout on Windows or Linux, then launch from the intended workspace.
+Extract the desktop archive, keep the bundled files together, and open **ShellAgent**. Choose a workspace when prompted. The archive includes Python and Qt. Standalone builds are specific to their operating system and architecture.
+
+To build an archive from the checkout, use a fresh virtual environment on the target operating system.
+
+```sh
+python -m pip install ".[bundle]"
+python scripts/build_desktop.py
+```
+
+The build writes the desktop archive to `dist/`. To run from source, install the desktop extra and launch from the intended workspace.
 
 ```sh
 python -m pip install -e ".[desktop]"
@@ -46,9 +55,11 @@ On a minimal Debian or Ubuntu system using X11 or XWayland, install the Qt runti
 sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
 ```
 
+Use **DeepSeek key** to enter a key for Chat and Tasks. Windows saves it in Credential Manager for the current user. Linux keeps it for the open window. Both platforms also read `DEEPSEEK_API_KEY` at launch and prefer any key entered in the app. The status indicates whether a key is configured. **Check sandbox** reports whether the local isolation preflight passes and shows the reason when it fails. A fresh check also runs before any isolated execution.
+
 Choose **Light** or **Dark** in the window header. The desktop follows the system color preference on first launch and remembers your selection afterward.
 
-- **Chat** shows your message in the conversation immediately and streams the DeepSeek reply below it. It shares the recent session history and default reference retrieval with `shell-agent chat`. Set `DEEPSEEK_API_KEY` before opening the window. Once a reply and its command preview are validated, **Review latest command** sends the preview to local review. Each command requires approval before launch. Eligible general commands use OS isolation by default.
+- **Chat** shows your message in the conversation immediately and streams the DeepSeek reply below it. It shares the recent session history and default reference retrieval with `shell-agent chat`. Once a reply and its command preview are validated, **Review latest command** sends the preview to local review. Each command requires approval before launch. Eligible general commands use OS isolation by default.
 - **Tasks** accepts a natural-language request. Enable stepwise planning to see individual steps and approve each one. When the task overview says **Awaiting Approval**, use **Review pending step** to open the exact step. Enter expected output or an expected report filename when the run needs a specific result. If the planner needs more information, answer under **Clarification needed** and select **Continue task**. Completed steps stay in the current run, and the next executable step still needs its own review.
 - **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
 
@@ -118,7 +129,15 @@ Enable Windows Sandbox and install the client update that provides `wsb.exe` on 
 shell-agent run powershell -NoProfile -NonInteractive -Command 'Get-ChildItem -Force'
 ```
 
-The process runs as SYSTEM inside the guest. The VM receives a read-only project copy. Reparse points and hard-linked files are skipped when making the copy. Use relative project paths. Network, clipboard and device redirection are disabled. Guest temporary files are discarded, and only a per-run result directory is writable from the VM. Shell Agent reads bounded stdout and stderr and the exit status from that directory after shutdown. The sandbox does not transfer tools installed on the host or export files back into the project.
+The process runs as SYSTEM inside the guest. The VM receives a read-only project copy. Reparse points and hard-linked files are skipped when making the copy. Use relative project paths. Network, clipboard and device redirection are disabled. The VM has private temporary storage and a per-run writable result directory. A fresh VM starts for each command and stops before Shell Agent collects stdout, stderr, and the exit status. Programs installed on the host are unavailable in the guest.
+
+In desktop **Commands**, enter a new filename in **Sandbox output** to collect one UTF-8 text file up to 256 KiB. Write it to the guest path displayed above the review button. The CLI takes the same option before the command.
+
+```powershell
+shell-agent run --sandbox-output report.txt powershell -NoProfile -NonInteractive -Command "[IO.File]::WriteAllText('C:\ShellAgent\result\export\report.txt', 'Example report')"
+```
+
+The first approval runs the command. After it succeeds and the VM shuts down, the second approval shows the host destination, byte count, SHA-256, and the first 1,024 characters. Approve publication to create the file atomically in the workspace root. Declining publication discards it. Existing files are preserved. Supported extensions are `.txt`, `.md`, `.json`, `.csv`, and `.log`.
 
 ## Stepwise tasks
 

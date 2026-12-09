@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Windows source-install acceptance
+
+- At `a75d988`, a standard user installed the desktop extra from source in a fresh Windows 11 guest. All three Chat cases passed independent first-submission checks with one approval each. `docs/evaluation-results/windows-source-a75d988.json` records the phases, outputs and workspace changes.
+- With application control enforced, the editable install succeeded but importing `_pydantic_core` failed. The functional test used the authorized guest-only setting and the guest was destroyed. `CHECKLIST.md` tracks signed-package acceptance separately. Setup is recorded in `docs/release-acceptance-rc1.md`.
+
 ## 2026-12-09 | RC1 blocker fixes
 
 - Frozen Linux build `6eb80af` passed desktop case 14 on first submission with real DeepSeek and one approval in clean Debian 12.15. An independent CSV parser matched the four requested columns and every value across three rows, including the single missing amount. The source hash and modification time were unchanged. Windows regressions ran 133 tests with three skips. Evidence: `docs/evaluation-results/rc2-csv-6eb80af.json`.

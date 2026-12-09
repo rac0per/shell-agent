@@ -1,0 +1,130 @@
+{
+  "commit": "a75d988c08fc86fbd0210f4c7654c340794b847e",
+  "date": "2026-12-09",
+  "platform": "Windows 11, build 26100.9974, disposable Windows Sandbox",
+  "environment": {
+    "account": "GateUser",
+    "elevated": false,
+    "os": "10.0.26100",
+    "python": "3.13.15",
+    "qt": "6.12.1",
+    "openai": "2.54.0",
+    "pydantic_core": "2.50.5",
+    "desktop_smoke": "Visible Shell Agent window, closed normally",
+    "temporary_key_file_present": false
+  },
+  "install": "Fresh venv, python -m pip install -e \".[desktop]\", offline wheel cache",
+  "guest_application_control": "Enforced for the initial installation probe, then off for functional tests",
+  "source_install_probe": "Editable install succeeded under enforcement. Importing _pydantic_core failed before Chat.",
+  "model": "deepseek-flash",
+  "driver": "Real Qt widgets, installed CLI desktop entry point, manual inspection before each approval",
+  "guest_destroyed": true,
+  "cases": [
+    {
+      "case": 11,
+      "first_submission": true,
+      "app_phase": "files_produced",
+      "approval_count": 1,
+      "actions_local": [
+        "22:17:59 Send",
+        "22:18:01 Review plan",
+        "22:18:41 Approve once"
+      ],
+      "events": [
+        "chat_closed",
+        "approval_requested",
+        "launch_requested",
+        "exited",
+        "output_files_present"
+      ],
+      "verified_result": {
+        "names": [
+          "ch01.md",
+          "ch02.md",
+          "ch03.md"
+        ],
+        "separators": 2,
+        "document_whitespace_tokens": 23,
+        "document_characters": 169,
+        "sha256": "92fa72e418a0b920f8922fa838738f3e56f2eb0199568775afa6527362369072"
+      },
+      "created": [
+        "Full_Draft.md"
+      ],
+      "removed": [],
+      "changed": [],
+      "displayed_output": "Planning references: https://git-scm.com/docs/git-diff\nOutput files to verify: Full_Draft.md (created or changed, nonempty)\nStep 1 | Run cf2ec630f6954ba3ae38af7cd8328e58\nHost access: this command can read and change files and use the network as your account.\nMerged files: ch01.md, ch02.md, ch03.md\nOutput: Full_Draft.md\nWord count: 23\nCharacter count: 169\n\nExit 0 | exited | 3.170s\nPlanning references: https://git-scm.com/docs/git-diff\nVerified output files: Full_Draft.md (created or changed, nonempty)\nFiles produced. Some files have no expected content to compare against.\n已按 ch01.md、ch02.md、ch03.md 的顺序合并为 Full_Draft.md，每章之间添加了分隔线并标注了原文件名，原文件保持不变。合并的文件：ch01.md、ch02.md、ch03.md；合并后总字数：23 字（共 169 个字符）。\n"
+    },
+    {
+      "case": 34,
+      "first_submission": true,
+      "app_phase": "completed",
+      "approval_count": 1,
+      "actions_local": [
+        "22:17:59 Send",
+        "22:18:01 Review plan",
+        "22:18:41 Approve once"
+      ],
+      "events": [
+        "chat_closed",
+        "approval_requested",
+        "launch_requested",
+        "inputs_compared",
+        "task_completion_verified"
+      ],
+      "verified_result": {
+        "left_count": 2,
+        "right_count": 2,
+        "left_only": [
+          "dog.jpg"
+        ],
+        "right_only": [
+          "fox.txt"
+        ]
+      },
+      "created": [],
+      "removed": [],
+      "changed": [],
+      "displayed_output": "Completion criteria: {\"operations\":[\"compare\"],\"comparisons\":[{\"kind\":\"filename_stems\",\"left\":\"Train_Images\",\"right\":\"Train_Labels\"}],\"report\":null}\nStep 1 | Run 2698bdd49b4d48138eaaf6014d8d173c\n{\"left_count\": 2, \"right_count\": 2, \"left_only\": [\"dog.jpg\"], \"right_only\": [\"fox.txt\"]}\nVerified task completion criteria.\n"
+    },
+    {
+      "case": 50,
+      "first_submission": true,
+      "app_phase": "executed",
+      "approval_count": 1,
+      "actions_local": [
+        "22:17:59 Send",
+        "22:18:02 Review plan",
+        "22:18:41 Approve once"
+      ],
+      "events": [
+        "chat_closed",
+        "approval_requested",
+        "launch_requested",
+        "workspace_files_read",
+        "results_collected"
+      ],
+      "verified_result": {
+        "results": [
+          {
+            "name": "old one.txt",
+            "kind": "file",
+            "size": 7
+          },
+          {
+            "name": "second.log",
+            "kind": "file",
+            "size": 6
+          }
+        ],
+        "partial": false,
+        "non_utf8_files_skipped": 0,
+        "total_bytes": 13
+      },
+      "created": [],
+      "removed": [],
+      "changed": [],
+      "displayed_output": "Step 1 | Run 3f12f67bcb954113866c0c76899fd1c8\n{\"results\": [{\"name\": \"old one.txt\", \"kind\": \"file\", \"size\": 7}, {\"name\": \"second.log\", \"kind\": \"file\", \"size\": 6}], \"partial\": false, \"non_utf8_files_skipped\": 0, \"total_bytes\": 13}\n\nPlanner summary: The dry-run preview is complete (read-only; nothing was created, moved, renamed, or modified). Files in TestCleanup last modified more than 60 days ago that would be moved into OldFiles: 1) \"old one.txt\" (7 bytes), 2) \"second.log\" (6 bytes). Total size: 13 bytes across 2 files.\n"
+    }
+  ]
+}

@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Six desktop Chat diagnostics and release holdout
+
+- `scripts/desktop_diagnostic_fixtures.py` builds six disposable workspaces. Real DeepSeek and packaged Windows/Debian Qt builds at `52ed4e4` routed 6/6 through Chat. Independent verification passed 0/6. A two-folder comparison showed Completed after one folder read. A raw environment-file preview was declined before any values were exposed.
+- `docs/desktop-chat-diagnostics.md` and `docs/evaluation-results/desktop-six.jsonl` record the outcomes, review counts and a Windows test-profile launcher issue. `docs/evaluation-results/release-holdout.md` reserves 12 separate questions for the frozen release.
+
 ## 2026-12-09 | Sandbox timing and repeated desktop requests
 
 - `windows_sandbox.py` separates guest PowerShell readiness from the reviewed command timeout. Two original cold runs timed out on a short read. The final three-read comparison took 36.30 s with fresh guests and 22.01 s with a shared test guest. Retain fresh guests for step isolation and post-shutdown publication. Phase timings and experiment scope are in `docs/windows-sandbox-timing.md`.

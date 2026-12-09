@@ -179,6 +179,11 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Fix Windows Chat pipeline filename loss, log-size pattern omissions, and repeated tool-help requests. Verify the affected golden cases in all three retrieval modes on their supported platforms.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
+- [x] Run six development diagnostics from packaged desktop Chat on Windows and Linux, independently score the results, and freeze a separate 12-case release holdout. See [desktop results](docs/desktop-chat-diagnostics.md).
+- [ ] Require evidence from both inputs and the requested comparison before completing a multi-input read-only task.
+- [ ] Verify a read-only dry run and expected-error diagnosis with independently checked textual results.
+- [ ] Verify that a key-only configuration check exposes only missing and empty names throughout review and output.
+- [ ] Diagnose the rejected Markdown merge and CSV projection plans and verify their output files and summaries.
 - [ ] Evaluate previously unseen user requests through the packaged desktop starting in Chat. Include task routing, approval count and independently checked results in the release evidence.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.
 - [ ] Keep task metrics tied to a named version and commit. Use only verified platform support and measured improvements in resume claims.

@@ -4,6 +4,7 @@ Current phase: reference workflows and planner retrieval are verified. Final rel
 
 ## 2026-12-09 | RC1 blocker fixes
 
+- Frozen Linux build `6eb80af` passed desktop case 14 on first submission with real DeepSeek and one approval in clean Debian 12.15. An independent CSV parser matched the four requested columns and every value across three rows, including the single missing amount. The source hash and modification time were unchanged. Windows regressions ran 133 tests with three skips. Evidence: `docs/evaluation-results/rc2-csv-6eb80af.json`.
 - `planner.py` treats an empty set of built-in operation checks as absent. Independent output checks still decide whether a file was produced. `tests/test_output_files.py` covers missing and newly written outputs and rejects malformed command proposals.
 - `scripts/build_desktop.py` and `scripts/sign_desktop.ps1` add opt-in signing before release archiving. Of the 116 executable, library, extension and script files inspected in the Windows bundle, 111 had valid signatures and five were unsigned. A missing publisher key stops signing. Clean Windows acceptance still requires a trusted signer.
 

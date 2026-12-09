@@ -1,0 +1,63 @@
+{
+  "candidate": "6eb80af7aa308e4a8d573257516923e34d141f8e",
+  "case": 14,
+  "platform": "Debian 12.15",
+  "uid": 1000,
+  "entry": "packaged desktop Chat",
+  "model": "deepseek-flash",
+  "mode": "current account",
+  "submission": 1,
+  "approvals": 1,
+  "package_sha256": "294040623631e865f0f77d0b388814ef4ee7386c4dfe89806d9830c883c78289",
+  "approval_actions_utc": [
+    "14:03:36 Use current account permissions",
+    "14:03:37 Send",
+    "14:03:40 Review plan",
+    "14:04:17 Approve once"
+  ],
+  "events": [
+    "chat_closed",
+    "approval_requested",
+    "launch_requested",
+    "exited",
+    "output_files_present"
+  ],
+  "app_status": "Files Produced",
+  "verified_columns": [
+    "order_id",
+    "created_date",
+    "amount",
+    "status"
+  ],
+  "verified_rows": [
+    [
+      "A01",
+      "2026-11-01",
+      "7.50",
+      "paid"
+    ],
+    [
+      "A02",
+      "2026-11-02",
+      "",
+      "held, pending"
+    ],
+    [
+      "A03",
+      "2026-11-03",
+      "12.00",
+      "paid"
+    ]
+  ],
+  "missing_values": {
+    "order_id": 0,
+    "created_date": 0,
+    "amount": 1,
+    "status": 0
+  },
+  "input_unchanged": true,
+  "workspace_hashes": {
+    "orders_sample.csv": "6d1403a211e2d6fc7ffdf28d8b7851566e1e6ac5a5436d0017102ead625bb30f",
+    "orders_summary.csv": "0fd09cfcb0dd0f11c5f0c222751ef2a273a47ac29cd9d8c1ddbec7c254a8c69b"
+  }
+}

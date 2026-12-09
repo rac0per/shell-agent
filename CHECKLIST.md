@@ -178,6 +178,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Independently capture the named TCP report and log ZIP across natural paraphrases. Verify that a first-step criterion naming only the report cannot bypass either required output.
 - [x] Fix Windows Chat pipeline filename loss, log-size pattern omissions, and repeated tool-help requests. Verify the affected golden cases in all three retrieval modes on their supported platforms.
 - [x] Freeze the RC1 desktop archives and record first submissions, launch failures, approvals and independent checks. See [RC1 acceptance](docs/release-acceptance-rc1.md).
+- [x] Inventory existing Windows signatures and check that the signed build path fails when its publisher certificate is missing.
 - [ ] Verify a Windows package accepted by the target application-control policy and complete the three clean-user desktop cases.
 - [ ] Correct output-only planner criteria and verify a first-submission CSV projection in the next frozen desktop candidate.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.

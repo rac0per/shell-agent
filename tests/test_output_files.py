@@ -35,6 +35,22 @@ class OutputFileTests(unittest.TestCase):
     def command(self, script, *rules):
         return TaskPlan(operation="command", argv=[self.exe, "-c", script], output_files=list(rules))
 
+    def test_file_only_plan_accepts_empty_operation_checks_and_verifies_output(self):
+        payload = {"operation": "command", "argv": [self.exe, "-c", "print('done')"],
+                   "criteria": {"operations": [], "report": None}, "output_files": [{"path": "summary.csv"}]}
+        finish = TaskPlan(operation="complete", message="Done.")
+        for script, expected in [("print('done')", (2, "failed")),
+                                 ("from pathlib import Path; Path('summary.csv').write_text('a,b')",
+                                  (0, "files_produced"))]:
+            payload["argv"][-1] = script
+            plan = TaskPlan.model_validate_json(json.dumps(payload))
+            self.assertIsNone(plan.criteria)
+            self.assertEqual(self.task("Write a summary to summary.csv.", [plan, finish], stepwise=True)[:2],
+                             expected)
+        for invalid in ({"argv": []}, {"criteria": {"operations": ["invented"], "report": None}}):
+            with self.assertRaises(ValueError):
+                TaskPlan.model_validate({**payload, **invalid})
+
     def test_named_tool_checks_the_requested_file_even_when_planner_omits_it(self):
         request = f'Use "{self.exe}" to write its version into version.txt in this workspace.'
         inspect = TaskPlan(operation="tool_help", tool=ToolRequest(program=self.exe))

@@ -42,7 +42,15 @@ python -m pip install ".[bundle]"
 python scripts/build_desktop.py
 ```
 
-The build writes the desktop archive to `dist/`. To run from source, install the desktop extra and launch from the intended workspace.
+The build writes the desktop archive to `dist/`. Windows application control can block an unsigned development build at launch. For distribution, use a publisher certificate trusted by the target policy, with its private key accessible in the current user's Personal store. Supply the issuer's Authenticode timestamp URL.
+
+```powershell
+python scripts/build_desktop.py --sign-windows $publisherThumbprint $timestampUrl
+```
+
+This creates `dist/ShellAgent-windows-signed.zip` after verifying the bundled executable, native libraries, extensions and PowerShell script. Existing valid vendor signatures are preserved. Check launch with the target Windows application-control policy before release. [Microsoft signing guide](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control)
+
+To run from source, install the desktop extra and launch from the intended workspace.
 
 ```sh
 python -m pip install -e ".[desktop]"

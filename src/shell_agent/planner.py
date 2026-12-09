@@ -7,7 +7,7 @@ import stat
 from typing import Annotated, Literal
 
 from openai import OpenAI
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .retrieval import planner_index, retrieve
 from .output_files import OutputFile, declared_files
@@ -41,12 +41,6 @@ class CompletionCriteria(BaseModel):
     comparisons: list[Comparison] = Field(default_factory=list, max_length=4)
     report: str | None
 
-    @model_validator(mode="after")
-    def require_evidence(self):
-        if not self.operations and self.report is None and not self.comparisons:
-            raise ValueError("Completion criteria must name at least one required result.")
-        return self
-
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -73,6 +67,13 @@ class TaskPlan(BaseModel):
     files: FileRequest | None = None
     tool: ToolRequest | None = None
     output_files: list[OutputFile] = Field(default_factory=list, max_length=32)
+
+    @field_validator("criteria")
+    @classmethod
+    def optional_operation_checks(cls, criteria):
+        if criteria is not None and not criteria.operations and not criteria.comparisons and criteria.report is None:
+            return None
+        return criteria
 
     @model_validator(mode="after")
     def validate_payload(self):
@@ -301,7 +302,9 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                 ' For the first executable proposal, include criteria when the request has multiple required results. '
                 ' A single listeners, log_archive, or files step can be verified directly by the executor. '
                 'Example: {"operations":["git_version","git_status"],"report":null}. '
-                'For ordinary commands, diagnosis and transformations omit criteria. Actual stdout, stderr and exit status '
+                'For file transformations declare destinations in output_files. Set criteria to null unless there '
+                'are additional built-in operations to verify. For ordinary commands and diagnosis omit criteria. '
+                'Actual stdout, stderr and exit status '
                 'are observations. A user need not already know the answer. Do not invent operation names. '
                 'Set report to the requested local JSON filename when applicable. '
                 'If the requested result or filename is ambiguous, ask for clarification.'

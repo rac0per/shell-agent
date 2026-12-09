@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | RC1 blocker fixes
+
+- `planner.py` treats an empty set of built-in operation checks as absent. Independent output checks still decide whether a file was produced. `tests/test_output_files.py` covers missing and newly written outputs and rejects malformed command proposals.
+- `scripts/build_desktop.py` and `scripts/sign_desktop.ps1` add opt-in signing before release archiving. Of the 116 executable, library, extension and script files inspected in the Windows bundle, 111 had valid signatures and five were unsigned. A missing publisher key stops signing. Clean Windows acceptance still requires a trusted signer.
+
 ## 2026-12-09 | RC1 clean-environment acceptance
 
 - Frozen desktop packages at `49314f2` are on hold. Windows build 26100 enforced application control against the unsigned executable (events 3077 and 3033). No Windows task started. In clean Debian, diagnosis and key comparison passed. CSV projection failed criteria validation before approval.

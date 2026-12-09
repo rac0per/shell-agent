@@ -2,6 +2,11 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Product readiness audit
+
+- At `f6b1ad5`, a scripted planner proposed printing Python's version for a request to save it to `version.txt`. With three approvals, the real executable exited successfully and `tasks.py` marked the parent complete despite the missing file. `CHECKLIST.md` tracks the missing result check.
+- `scripts/evaluate_tasks.py` selects the entry and permission profile from each case. The existing benchmark measures those flows. The checklist now also tracks unseen requests starting in the packaged desktop Chat.
+
 ## 2026-12-09 | Workspace switching and readable task results
 
 - `desktop.py` adds Change workspace beside the path. Runs capture the folder at launch. Drafts remain scoped to sessions and folders, and switching invalidates unreviewed chat offers.

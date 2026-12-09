@@ -165,6 +165,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Compare RAG disabled, the existing retrieval approach, and improved retrieval using the same model, task set, and executor. Report parameter correctness, verified task completion, and added latency in the [workflow comparison](docs/workflow-rag-comparison.md).
 - [x] Add and verify official daily-use references for chat and planning. Check held-out English and Chinese queries against the prior corpus and keep the documented baseline separate. See the [coverage check](docs/official-reference-coverage.md).
 - [x] Inspect only explicitly named installed tools. Verify separate approvals for version, subcommand help and execution, plus refusal of unlisted options and changed command identities.
+- [ ] Verify requested output files before marking a named-tool task complete. Cover a successful command that prints the expected information but never creates the requested file.
 - [x] Define cross-platform golden requests, controlled fixtures, and independent expected results for the broader evaluation. See the [evaluation tasks](docs/evaluation-tasks.md).
 - [x] Compare the expanded official corpus against the prior corpus and disabled RAG on a broader end-to-end task set. Measure proposal review matches, verified task completion, fixed-proposal false denials, reviews and latency. See the [benchmark report](docs/task-evaluation-report.md).
 
@@ -178,5 +179,6 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Fix Windows Chat pipeline filename loss, log-size pattern omissions, and repeated tool-help requests. Verify the affected golden cases in all three retrieval modes on their supported platforms.
 - [ ] Verify the final release on clean Windows and Linux environments. Document unsupported shells and enforcement capabilities per platform.
 - [ ] Run the reference workflow with the DeepSeek API and verify the result using observed output or a generated artifact.
+- [ ] Evaluate previously unseen user requests through the packaged desktop starting in Chat. Include task routing, approval count and independently checked results in the release evidence.
 - [ ] Publish the fixture set, environment, raw results, and before-and-after measures for normal-task false denial, approvals per task, verified completion, disallowed side effects, and latency.
 - [ ] Keep task metrics tied to a named version and commit. Use only verified platform support and measured improvements in resume claims.

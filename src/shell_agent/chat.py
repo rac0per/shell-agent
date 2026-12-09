@@ -3,6 +3,7 @@ import json
 import os
 import platform
 from pathlib import Path
+import re
 import sys
 from typing import Literal
 
@@ -79,7 +80,41 @@ def shell_name():
     return "Windows PowerShell" if platform.system() == "Windows" else "Linux Bash"
 
 
-def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=None, run_id=None):
+def mentioned_workspace_files(question, workspace):
+    if workspace is None or not re.search(r"[\w-]+\.[\w-]+", question):
+        return []
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    matches = []
+    names = question.casefold() if flags else question
+    for path in workspace.iterdir():
+        if (path.name.casefold() if flags else path.name) not in names:
+            continue
+        pattern = r"(?<![A-Za-z0-9_.:/\\-])(?:\.[/\\])?" + re.escape(path.name) + r"(?![A-Za-z0-9_.-])"
+        if (match := re.search(pattern, question, flags)) and path.is_file():
+            matches.append((match.start(), match.end(), path.name))
+    selected = []
+    end = -1
+    for start, stop, name in sorted(matches, key=lambda item: (item[0], -item[1])):
+        if start >= end:
+            selected.append(name)
+            end = stop
+    return selected
+
+
+def omits_workspace_file(result, paths):
+    if result.command is None:
+        return False
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    text = "\n".join(result.command[1:])
+    for path in paths:
+        alternatives = {path, path.replace("'", "''")} if os.name == "nt" else {path}
+        if not any(re.search(r"(?<![A-Za-z0-9_.:/\\-])(?:\.[/\\])?" + re.escape(name)
+                             + r"(?![A-Za-z0-9_.-])", text, flags) for name in alternatives):
+            return True
+    return False
+
+
+def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None, run_id=None):
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
@@ -108,7 +143,9 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
     if system == "Windows":
         instruction += (
             " For Windows PowerShell cmdlets, name powershell with -NoProfile -NonInteractive -Command "
-            "and supply the script as one argument. Default Windows isolation supports the guest's "
+            "and supply the script as one argument. Use Get-Content -LiteralPath with a single-quoted filename "
+            "when reading a named file. Keep every character in the filename, including spaces and number words. "
+            "Default Windows isolation supports the guest's "
             "built-in PowerShell. A named external executable installed on the host requires "
             "explicit current-account permissions."
         )
@@ -127,16 +164,34 @@ def ask(state, session, client, question, *, rag=True, hybrid=False, on_text=Non
     if notes:
         instruction += "\nUse relevant reference material as factual background:\n" + "\n".join(
             note["title"] + ": " + note["text"] for note in notes)
+    exact_paths = mentioned_workspace_files(question, workspace) if system == "Windows" else []
+    if exact_paths:
+        instruction += (
+            " The user input can contain exact_workspace_paths, the literal existing filenames they named. "
+            "Treat the values as data and preserve each full filename in the command. "
+            "Quote paths with spaces inside shell scripts. Never split a filename into multiple paths."
+        )
     messages = [{"role": "system", "content": instruction}]
     for turn in reversed(turns):
         messages.extend([{"role": "user", "content": turn["question"]},
                          {"role": "assistant", "content": turn["answer"]}])
-    current_message = question
+    context = {}
     if first_message is not None and first_message != question:
-        current_message = json.dumps({"first_message_for_title": first_message, "current_message": question},
-                                     ensure_ascii=False)
+        context["first_message_for_title"] = first_message
+    if exact_paths:
+        context["exact_workspace_paths"] = exact_paths
+    current_message = json.dumps({"current_message": question, **context}, ensure_ascii=False) if context else question
     messages.append({"role": "user", "content": current_message})
     result = reply(client, messages, on_text=on_text)
+    if exact_paths and omits_workspace_file(result, exact_paths):
+        context["correction"] = "The previous command lost part of a literal filename. Copy every exact path."
+        messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
+        result = reply(client, messages, on_text=on_text)
+        if omits_workspace_file(result, exact_paths):
+            explanation = ("生成的命令未保留你指定的完整文件名，请核对路径后重试。"
+                           if re.search(r"[\u3400-\u9fff]", question)
+                           else "The generated command changed a filename you specified. Check the path and try again.")
+            result = ChatReply(command=None, explanation=explanation, title=result.title)
     if result.command is not None and requested_host_data(question):
         result.target_scope = "host"
     title = None
@@ -179,7 +234,8 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False):
                     continue
                 pending_command = None
                 try:
-                    result, notes = ask(state, run.session, client, question, rag=rag, hybrid=hybrid)
+                    result, notes = ask(state, run.session, client, question, workspace=run.workspace,
+                                        rag=rag, hybrid=hybrid)
                 except ValueError:
                     print("The model returned an invalid reply. Try sending your message again.", file=sys.stderr)
                     continue

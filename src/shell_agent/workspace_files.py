@@ -4,6 +4,7 @@ from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
+import re
 import stat
 from typing import Annotated, Literal
 
@@ -42,6 +43,22 @@ class FileRequest(BaseModel):
         ):
             raise ValueError("Use a filename pattern only for a directory selection.")
         return self
+
+
+def explicit_size_glob(text):
+    """Recognize a single positive extension filter on a file-size request."""
+    match = re.search(
+        r"(?:\b(?:all|only|the)\s+(?:regular\s+)?|(?:所有|仅|只统计|只计算|只计)\s*)"
+        r"(\*?\.[a-z0-9][a-z0-9_-]*)(?=\s*(?:regular\s+)?(?:files?\b|常规文件|文件))",
+        text, re.IGNORECASE,
+    )
+    if match is None or re.search(r"(?:\bnot\s+|\bexclude\s+|排除\s*|不含\s*)$",
+                                  text[:match.start()], re.IGNORECASE):
+        return None
+    extension = match[1].lstrip("*")
+    extensions = set(re.findall(r"(?<![A-Za-z0-9_\\/.])\*?(\.[a-z0-9][a-z0-9_-]*)(?![a-z0-9_.-])",
+                               text, re.IGNORECASE))
+    return "*" + extension if extensions == {extension} else None
 
 
 def local_directory(info):

@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Preserve requested command and file scope
+
+- `chat.py` attaches only existing top-level Windows workspace filenames explicitly named in the question. It corrects a missing literal filename before review. The PowerShell reproduction changed `two words.txt` to `words.txt` in nine old previews. Six new previews retained the literal path.
+- `workspace_files.py` and `tasks.py` preserve a positive single extension requirement when the size plan omits its glob. `planner.py` uses a separate final response contract after tool inspection and binds the inspected executable and subcommand locally.
+- Thirty-three focused tests passed. Affected live benchmark cases will be rerun against this revision.
+
 ## 2026-12-09 | Run the policy and live retrieval benchmark
 
 - `scripts/evaluate_tasks.py` ran the pinned commit on native Windows and Debian with Bubblewrap. All 33 valid proposals reached approval without provider calls, and all 16 controls passed. A preliminary Windows sandbox timeout and the Linux outer container mask were resolved for the pinned run.

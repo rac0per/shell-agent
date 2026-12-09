@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from shell_agent.chat import chat
+from shell_agent.chat import ask, chat
 from shell_agent.command_input import format_command
 from shell_agent.sandbox import IsolationUnavailable
 from shell_agent.state import State
@@ -97,6 +97,38 @@ class ChatPreviewTests(unittest.TestCase):
         self.assertEqual(chat_spec["policy"], "isolated")
         self.assertFalse(any(e["event"] == "launch_requested"
                              for row in state.history(run.session) for e in row["events"]))
+
+    def test_windows_pipeline_repairs_the_exact_named_path_before_review(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            workspace = root / "project"
+            workspace.mkdir()
+            (workspace / "two words.txt").write_text("right file", encoding="utf-8")
+            (workspace / "words.txt").write_text("other file", encoding="utf-8")
+            state = State(root / "state")
+            try:
+                sid = state.manage("new", "Pipeline")
+                with patch("shell_agent.chat.platform.system", return_value="Windows"), patch(
+                    "shell_agent.chat.OpenAI"
+                ) as model:
+                    client = model.return_value
+                    create = client.chat.completions.create
+                    good = "Get-Content -LiteralPath '.\\two words.txt' | Select-Object -Last 1"
+                    wrong = "Get-Content -LiteralPath 'words.txt' | Select-Object -Last 1"
+                    argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
+                    create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+                        content=json.dumps({"command": argv + [script], "explanation": "Read one line."})
+                    ))]) for script in (wrong, good)]
+                    result, _ = ask(state, sid, client, "Read two words.txt through a PowerShell pipeline.",
+                                    workspace=workspace, rag=False)
+                    self.assertEqual(result.command, argv + [good])
+                    self.assertEqual(create.call_count, 2)
+                    payload = json.loads(create.call_args.kwargs["messages"][-1]["content"])
+                    self.assertEqual(payload["exact_workspace_paths"], ["two words.txt"])
+                    self.assertIn("correction", payload)
+                    self.assertEqual(len(state.chat_turns(sid)), 1)
+            finally:
+                state.db.close()
 
     @patch("shell_agent.chat.os.getenv", return_value="fixture")
     @patch("shell_agent.chat.OpenAI")

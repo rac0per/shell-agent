@@ -16,7 +16,7 @@ from time import perf_counter
 from unittest.mock import patch
 from zipfile import BadZipFile, ZipFile
 
-from shell_agent.chat import ask, chat_client
+from shell_agent.chat import ask, chat_client, reply
 from shell_agent.execution import ProcessResult
 from shell_agent.output import decode_output
 from shell_agent.planner import DEEPSEEK_MODEL, TaskPlan, plan_task
@@ -277,9 +277,12 @@ def apply_case(case, run, confirm, show, write, stage, tool, mode, plans, count_
                 run.transition("planning", "completed", "chat_closed", done=True)
                 return 0
             raise AssertionError("Malformed model response was accepted.")
-        count_chat()
-        with chat_client(os.environ["DEEPSEEK_API_KEY"]) as client:
-            result, sources = ask(run.state, run.session, client, case["prompt"], rag=mode != "off")
+        with patch("shell_agent.chat.reply", wraps=reply) as generation, chat_client(
+            os.environ["DEEPSEEK_API_KEY"]
+        ) as client:
+            result, sources = ask(run.state, run.session, client, case["prompt"], workspace=run.workspace,
+                                  rag=mode != "off")
+        count_chat(generation.call_count)
         plans.append({"operation": "command" if result.command else "no_preview",
                       "source_titles": [note["title"] for note in sources]})
         if not result.command:
@@ -371,9 +374,9 @@ def execute_trial(commit, stage, case, mode, repetition, prior):
         before = contents(workspace)
         expected = case["expected"]
 
-        def count_chat():
+        def count_chat(count):
             nonlocal provider_calls
-            provider_calls += 1
+            provider_calls += count
 
         def confirm(_prompt):
             index = len(approvals)

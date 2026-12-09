@@ -622,7 +622,7 @@ class Desktop(QMainWindow):
         try:
             with chat_client(key) as client:
                 response, notes = ask(
-                    run.state, run.session, client, question, run_id=run.id,
+                    run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
                     on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
                 )
         except (OpenAIError, ValueError) as error:

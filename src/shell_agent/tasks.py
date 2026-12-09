@@ -16,7 +16,7 @@ from .listeners import ReportInterrupted, export_report, pinned_workspace, snaps
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .output import decode_output
 from .sandbox import IsolationUnavailable, LinuxSandbox
-from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, file_results, format_results, reviewed_selection, select_files, target_directory
+from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import WindowsSandbox
 from .tool_help import approved_tool_arguments, binary_fingerprint, explicitly_named
 
@@ -392,6 +392,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     from .planner import plan_task
 
     required_artifacts = requested_artifacts(request)
+    size_glob = explicit_size_glob(request)
     stepwise = stepwise or bool(required_artifacts)
     observed = [] if stepwise else None
     infer_criteria = stepwise and expected_report is None and expected_output is None
@@ -419,6 +420,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
+        if size_glob and plan.operation == "files" and plan.files.action == "size":
+            plan.files = plan.files.model_copy(update={"pattern": size_glob})
         if plan.operation == "tool_help":
             if index or expected_report is not None or required_artifacts:
                 run.transition("planning", "clarification_required", "tool_help_scope", done=True)

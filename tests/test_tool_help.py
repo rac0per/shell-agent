@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from shell_agent.planner import TaskPlan
+from shell_agent.planner import TaskPlan, choose_tool_command
 from shell_agent.state import State
 from shell_agent.tasks import natural_task
 from shell_agent.tool_help import ToolRequest
@@ -60,6 +60,21 @@ class ToolHelpTests(unittest.TestCase):
         code, planner, specs, output, runs = self.run_task(proposal, answers=(True, True))
         self.assertEqual((code, planner.call_count, len(specs), len(output)), (2, 2, 2, 2))
         self.assertEqual(runs[-3]["phase"], "clarification_required")
+
+    def test_post_help_request_only_accepts_final_arguments_or_clarification(self):
+        evidence = {"executable": str(self.executable), "subcommand": "export",
+                    "help": "Usage: export --format FORMAT", "version": "2.4"}
+        with patch("shell_agent.planner.model_content", return_value=json.dumps({
+            "operation": "command", "arguments": ["--format", "json"],
+        })) as provider:
+            plan = choose_tool_command("fixture", "deepseek-flash", "Use the tool to export JSON.", evidence)
+        self.assertEqual(plan.argv, [str(self.executable), "export", "--format", "json"])
+        prompt = provider.call_args.args[2][0]["content"]
+        self.assertIn("inspection is complete", prompt)
+        self.assertNotIn('"operation":"tool_help"', prompt)
+        with patch("shell_agent.planner.model_content", return_value='{"operation":"tool_help"}'):
+            with self.assertRaises(ValueError):
+                choose_tool_command("fixture", "deepseek-flash", "Use the tool.", evidence)
 
     def test_subcommand_and_documented_options_are_exact(self):
         from shell_agent.tool_help import approved_tool_arguments

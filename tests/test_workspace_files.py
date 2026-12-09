@@ -59,6 +59,14 @@ class WorkspaceFileTests(unittest.TestCase):
         result = self.results(self.cli(args))
         self.assertEqual(result["results"], [{"file_count": 2, "total_bytes": 32}])
 
+    def test_explicit_size_extension_reaches_review_when_model_omits_it(self):
+        (self.notes / "service.log").write_bytes(b"running")
+        plan = {"operation": "files", "files": {"action": "size", "path": "notes"}}
+        with deepseek_http_fixture(lambda _: plan) as (provider, _):
+            result = self.cli(["task", "统计 notes 目录中所有 .log 文件的大小，不含其他扩展名"], **provider)
+        self.assertEqual(self.results(result)["results"], [{"file_count": 1, "total_bytes": 7}])
+        self.assertIn('"pattern": "*.log"', result.stdout)
+
     def test_decline_and_target_change_do_not_read(self):
         state = State(self.folder / "state")
         self.addCleanup(state.db.close)

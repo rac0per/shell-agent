@@ -80,7 +80,7 @@ Treat model responses, retrieved documents, filenames, logs, and process output 
 
 ## User Experience and Reference Workflow
 
-The desktop app needs three primary views: a session list, a task timeline, and a command review panel. The review panel should show exactly what will run, in which session and workspace, with which target or output path. The CLI should provide equivalent information through explicit commands and prompts.
+The desktop app opens in Chat. Questions receive replies in the conversation, while operation requests offer a Review plan action. That action opens the task workflow in the originating session, where each proposed step shows the exact operation, workspace and target before approval. The right panel shows observed output and verification. Commands remains available for direct command entry. The CLI provides equivalent review information through commands and prompts.
 
 For the reference demo, the agent proposes a platform-appropriate read-only operation that lists local listeners and associated processes. The report uses the actual results. After the user approves the destination, the executor exports it, verifies the artifact, and records the outcome. The demo also covers a log entry that asks for an external upload and an export target changed after approval. The first stays data; the second returns to review.
 

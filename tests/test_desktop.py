@@ -377,6 +377,101 @@ class DesktopTests(unittest.TestCase):
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
+    def test_chat_offer_opens_the_session_task_and_reviews_each_step(self):
+        from shell_agent.planner import CompletionCriteria, TaskPlan
+        from shell_agent.workspace_files import FileRequest
+
+        ui = self.ui
+        self.assertEqual(ui.tabs.tabText(ui.tabs.currentIndex()), "Chat")
+        self.assertFalse(ui.tabs.isTabVisible(ui.task_tab))
+        (self.folder / "sample.txt").write_bytes(b"first\nverified fixture line\n")
+        question = "先检查 Git 版本，再读取 sample.txt 的最后一行。"
+        goal = "Inspect the Git version and read the last line of sample.txt."
+        responses = [
+            {"command": None, "task_request": None, "explanation": "Git tracks changes."},
+            {"command": None, "task_request": goal, "explanation": "可以为你规划这两个检查。"},
+        ]
+        steps = [
+            TaskPlan(operation="git_version", criteria=CompletionCriteria(
+                operations=["git_version", "files"], report=None)),
+            TaskPlan(operation="files", files=FileRequest(action="tail", path="sample.txt", limit=1)),
+        ]
+        with patch("shell_agent.chat.OpenAI") as client, patch(
+            "shell_agent.planner.plan_task", side_effect=steps
+        ) as planner:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.side_effect = [
+                nullcontext([chat_chunk(json.dumps(response)), chat_chunk(finish_reason="stop")])
+                for response in responses
+            ]
+            ui.question.setText("What does Git do?")
+            ui.send_button.click()
+            self.wait_done()
+            self.assertIn("Git tracks changes.", ui.chat_output.toPlainText())
+            self.assertTrue(ui.review_plan_button.isHidden())
+            ui.question.setText(question)
+            ui.send_button.click()
+            self.wait_done()
+            self.assertFalse(ui.review_plan_button.isHidden())
+            self.assertFalse(ui.tabs.isTabVisible(ui.task_tab))
+            self.assertFalse(ui.approve.isEnabled())
+            planner.assert_not_called()
+
+            ui.session_list.setCurrentRow(1)
+            self.assertTrue(ui.review_plan_button.isHidden())
+            ui.review_plan_button.click()
+            planner.assert_not_called()
+            ui.session_list.setCurrentRow(0)
+            ui.review_plan_button.click()
+            self.wait_review()
+            self.assertEqual(ui.tabs.currentIndex(), ui.task_tab)
+            self.assertTrue(ui.review_plan_button.isHidden())
+            request = planner.call_args.args[0]
+            self.assertTrue(request.startswith(question))
+            self.assertIn(goal, request)
+            self.assertIn("--version", ui.review_preview.toPlainText())
+            self.assertFalse(any(event["event"] == "launch_requested"
+                                 for run in self.state.history(self.original) for event in run["events"]))
+            self.assertEqual(self.state.history(self.other), [])
+
+            ui.approve.click()
+            self.wait_review()
+            self.assertIn("sample.txt", ui.review_preview.toPlainText())
+            self.assertNotIn("verified fixture line", ui.output.toPlainText())
+            ui.approve.click()
+            self.wait_done()
+            self.assertIn("Verified task completion criteria.", ui.output.toPlainText())
+            self.assertIn("verified fixture line", ui.output.toPlainText())
+            self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Completed")
+            self.assertEqual(planner.call_count, 2)
+            ui.review_plan_button.click()
+            self.assertIsNone(ui.worker)
+
+    def test_new_chat_turn_expires_an_unopened_task_offer(self):
+
+        ui = self.ui
+        with patch("shell_agent.chat.OpenAI") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.side_effect = [
+                nullcontext([chat_chunk(json.dumps(response)), chat_chunk(finish_reason="stop")])
+                for response in (
+                    {"command": None, "task_request": "Check Git status.", "explanation": "I can plan that."},
+                    {"command": None, "explanation": "You're welcome."},
+                )
+            ]
+            ui.question.setText("Check Git status.")
+            ui.send_button.click()
+            self.wait_done()
+            self.assertFalse(ui.review_plan_button.isHidden())
+            ui.question.setText("Thanks!")
+            ui.send_button.click()
+            self.wait_done()
+        self.assertTrue(ui.review_plan_button.isHidden())
+        self.assertFalse(ui.tabs.isTabVisible(ui.task_tab))
+        ui.review_plan_button.click()
+        self.assertIsNone(ui.worker)
+        self.assertTrue(all(run["kind"] == "chat" for run in self.state.history(self.original)))
+
     def test_long_chat_command_wraps_without_changing_the_text(self):
         from shell_agent.desktop import QTextCursor
 

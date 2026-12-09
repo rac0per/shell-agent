@@ -126,6 +126,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Verify for desktop direct commands that editing a proposal resets approval and that changing sessions preserves run ownership.
 - [x] Make an active desktop command cancellable and show the eventual result in the originating run.
 - [x] Add desktop conversation using the shared DeepSeek chat and session history. Verify a follow-up, session separation and explicit local review of a generated command.
+- [x] Open the desktop in Chat and offer Review plan for requests to operate locally. Verify question answering, explicit command previews, session ownership, separate step approvals, and observed task results.
 - [x] Show sent messages in the desktop transcript immediately and stream the reply into the originating session. Verify that an incomplete stream cannot save a turn or offer command review.
 - [x] Wrap long chat command previews within the transcript width. Verify that selection and review retain the original command text.
 - [x] Create desktop sessions without a title prompt and use DeepSeek to name the originating session from its first chat message.

@@ -175,7 +175,7 @@ class State:
 
     def chat_turns(self, sid):
         return self.db.execute(
-            "SELECT question,answer FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
+            "SELECT question,answer,run_id FROM chat_turns WHERE session=? ORDER BY rowid DESC LIMIT 12",
             (sid,),
         ).fetchall()
 

@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Start desktop tasks in Chat
+
+- `chat.py` returns an optional task offer for desktop operation requests. Questions stream answers and explicit command requests keep the command preview flow. `state.py` exposes the chat run ID so the action stays tied to the latest turn in its session.
+- `desktop.py` opens Task review from the conversation. A fixed Review plan button stays visible below the transcript when it scrolls. Opening it starts the existing stepwise planner, with separate approvals and observed results.
+- Windows and Debian each passed 24 desktop tests, and Windows passed 13 chat and state regressions. Both archives launched after extraction. Live DeepSeek in native Windows Qt classified all three request types and verified the two largest matching log files after approval.
+
 ## 2026-12-09 | Desktop permission choices
 
 - `desktop.py` groups Default, OS isolation, and current-account access as radio choices. Session drafts store one permission mode per tab. Changing a pending direct command's mode cancels its existing approval. Stepwise review remains independent.

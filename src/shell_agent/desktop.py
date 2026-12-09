@@ -230,6 +230,8 @@ class Desktop(QMainWindow):
         self.live = {}
         self.run_summaries = {}
         self.chat_previews = {}
+        self.chat_task_turns = {}
+        self.task_sessions = set()
         self.chat_status = {}
         self.chat_drafts = {}
         self.chat_view_session = None
@@ -412,24 +414,28 @@ class Desktop(QMainWindow):
         self.chat_output = QTextBrowser()
         self.chat_output.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.chat_output.setOpenLinks(False)
-        self.chat_output.setPlaceholderText("Ask Shell Agent a question to start this conversation.")
+        self.chat_output.setPlaceholderText("Ask a question or tell Shell Agent what you want done.")
         layout.addWidget(self.chat_output, 1)
+        self.review_plan_button = button("Review plan", self.review_chat_plan, primary=True)
+        layout.addWidget(self.review_plan_button, alignment=Qt.AlignmentFlag.AlignLeft)
         self.chat_notice = label("", "muted")
         layout.addWidget(self.chat_notice)
         controls = QHBoxLayout()
         self.question = QLineEdit()
-        self.question.setPlaceholderText("Ask a question or request a command preview")
+        self.question.setPlaceholderText("Ask a question or request a local task")
         self.question.returnPressed.connect(self.send_chat)
         self.send_button = button("Send", self.send_chat, primary=True)
         controls.addWidget(self.question, 1)
         controls.addWidget(self.send_button)
         layout.addLayout(controls)
         self.review_chat_button = button("Review latest command", self.review_chat)
-        self.chat_permissions = permission_choices(layout, "Command review permissions")
+        self.chat_permissions = permission_choices(layout)
         layout.addWidget(self.review_chat_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def build_task(self):
-        layout = page(self.tabs, "Tasks")
+        layout = page(self.tabs, "Task review")
+        self.task_tab = self.tabs.indexOf(layout.parentWidget())
+        self.tabs.setTabVisible(self.task_tab, False)
         layout.addWidget(label("Describe a task", "heading"))
         self.request = QPlainTextEdit()
         self.request.setPlaceholderText("For example, show the Git version and then check the repository status.")
@@ -682,6 +688,8 @@ class Desktop(QMainWindow):
             self.statusBar().showMessage(str(error))
             return
         self.chat_previews.pop(sid, None)
+        self.chat_task_turns.pop(sid, None)
+        self.task_sessions.discard(sid)
         self.chat_status.pop(sid, None)
         self.chat_drafts.pop(sid, None)
         if action == "delete":
@@ -737,6 +745,10 @@ class Desktop(QMainWindow):
         mode = self.task_permissions.checkedId()
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
                        host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set)
+        self.ensure_session()
+        self.task_sessions.add(self.session)
+        self.tabs.setTabVisible(self.task_tab, True)
+        self.tabs.setCurrentIndex(self.task_tab)
         self.start_job("task", partial(natural_task, request=request, model=None, **options),
                        summary=request, require_isolation=mode == PermissionMode.ISOLATED)
 
@@ -744,13 +756,14 @@ class Desktop(QMainWindow):
         question = self.question.text().strip()
         if not question or self.worker is not None:
             return
-        self.chat_previews.pop(self.session, None)
         key = self.saved_key or self.environment_key
         if not key:
             self.chat_status[self.session] = "Choose DeepSeek key to configure chat."
             self.render_chat()
             return
         self.ensure_session()
+        self.chat_previews.pop(self.session, None)
+        self.chat_task_turns.pop(self.session, None)
         self.question.clear()
         self.chat_status.pop(self.session, None)
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
@@ -767,7 +780,7 @@ class Desktop(QMainWindow):
             with chat_client(key) as client:
                 response, notes = ask(
                     run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
-                    on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
+                    offer_tasks=True, on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
                 )
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)
@@ -775,7 +788,34 @@ class Desktop(QMainWindow):
         else:
             run.transition("planning", "completed", "chat_closed", done=True)
             notice = "\n".join(f"Retrieved: {note['title']} ({note['source']})" for note in notes)
-        self.events.put(("chat", (run.session, response, notice)))
+        self.events.put(("chat", (run.session, run.id, response, notice)))
+
+    def review_chat_plan(self):
+        if self.worker is not None:
+            return
+        turn_id = self.chat_task_turns.get(self.session)
+        if turn_id is None:
+            return
+        history = self.state.chat_turns(self.session)
+        if not history or history[0]["run_id"] != turn_id:
+            self.chat_task_turns.pop(self.session)
+            self.render_chat()
+            return
+        if not (self.saved_key or self.environment_key):
+            self.statusBar().showMessage("Choose DeepSeek key to configure task planning.")
+            return
+        current = history[0]
+        goal = json.loads(current["answer"])["task_request"].strip()
+        request = current["question"]
+        if goal != request:
+            request += f"\n\nContext resolving the same request:\n{goal}"
+        self.chat_task_turns.pop(self.session)
+        self.request.setPlainText(request)
+        self.stepwise.setChecked(True)
+        self.expected_output.clear()
+        self.expected_report.clear()
+        self.task_permissions.button(self.chat_permissions.checkedId()).setChecked(True)
+        self.submit_task()
 
     def review_chat(self):
         if self.worker is None and self.session in self.chat_previews:
@@ -916,7 +956,7 @@ class Desktop(QMainWindow):
                     else:
                         focus_clarification = True
                 elif event == "chat":
-                    session, response, notice = value
+                    session, turn_id, response, notice = value
                     self.chat_status[session] = notice
                     if response is not None:
                         self.chat_drafts.pop(session)
@@ -924,6 +964,8 @@ class Desktop(QMainWindow):
                             self.reload_sessions()
                         if response.command:
                             self.chat_previews[session] = response
+                        if response.task_request:
+                            self.chat_task_turns[session] = turn_id
                     changed_chat |= session == self.session
                 else:
                     self.worker.join()
@@ -945,6 +987,9 @@ class Desktop(QMainWindow):
                     self.refresh(chat=False, keep_selection=True)
 
     def refresh(self, *, chat=True, keep_selection=False):
+        if self.session not in self.task_sessions and self.tabs.currentIndex() == self.task_tab:
+            self.tabs.setCurrentIndex(0)
+        self.tabs.setTabVisible(self.task_tab, self.session in self.task_sessions)
         selected = self.timeline.currentItem()
         selected_id = selected.data(0, Qt.ItemDataRole.UserRole) if selected else None
         self.timeline.blockSignals(True)
@@ -1027,7 +1072,10 @@ class Desktop(QMainWindow):
             widget.setEnabled(idle)
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())
-        self.review_chat_button.setEnabled(idle and self.session in self.chat_previews)
+        self.review_plan_button.setEnabled(idle)
+        has_preview = self.session in self.chat_previews
+        self.review_chat_button.setVisible(has_preview)
+        self.review_chat_button.setEnabled(idle and has_preview)
         self.cancel_button.setEnabled(not idle and self.job_kind != "chat" and not self.cancelled.is_set())
 
     def render_chat(self):
@@ -1039,6 +1087,8 @@ class Desktop(QMainWindow):
         accent = self.colors["accent"]
         draft = self.chat_drafts.get(self.session)
         history = draft.history if draft else self.state.chat_turns(self.session)
+        task_turn = self.chat_task_turns.get(self.session)
+        self.review_plan_button.setVisible(bool(history and task_turn and history[0]["run_id"] == task_turn))
         for turn in reversed(history):
             reply = json.loads(turn["answer"])
             question = escape(turn["question"]).replace("\n", "<br>")

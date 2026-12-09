@@ -21,12 +21,13 @@ from .terminal import confirm, write
 class ChatReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: list[str] | None
+    task_request: str | None = None
     target_scope: Literal["workspace", "guest", "host"] | None = None
     explanation: str = Field(min_length=1)
     title: str | None = None
 
 
-def reply(client, messages, *, on_text=None):
+def reply(client, messages, *, on_text=None, offer_tasks=False):
     options = dict(model=DEEPSEEK_MODEL, messages=messages, response_format={"type": "json_object"},
                    extra_body={"thinking": {"type": "disabled"}})
     if on_text is None:
@@ -40,6 +41,9 @@ def reply(client, messages, *, on_text=None):
     if result.command is not None and (not result.command or not result.command[0].strip()
                                        or any("\x00" in arg for arg in result.command)):
         raise ValueError("A preview requires an executable and valid arguments.")
+    if result.task_request is not None:
+        if not offer_tasks or result.command is not None or not result.task_request.strip():
+            raise ValueError("Invalid task offer in chat reply.")
     if not result.explanation.strip():
         raise ValueError("Empty explanation.")
     return result
@@ -114,11 +118,14 @@ def omits_workspace_file(result, paths):
     return False
 
 
-def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None, run_id=None):
+def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None,
+        run_id=None, offer_tasks=False):
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
     example = {"explanation": "Answer", "command": ["git", "--version"], "target_scope": "workspace"}
+    if offer_tasks:
+        example["task_request"] = None
     if first_message is not None:
         example["title"] = "Short topic"
     instruction = (
@@ -126,7 +133,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         "Use that identity even if earlier conversation claims a different model. "
         f"The current shell is {shell}. Answer in the user's language. Return JSON "
         f"matching this example: {json.dumps(example)}. No extra fields. "
-        "For an operation request, "
+        "For a command preview, "
         "return a command array with the executable followed by exact literal arguments. "
         "For pipelines, redirection, or shell syntax, name powershell with -NoProfile -NonInteractive -Command "
         "on Windows or bash with -c on Linux, and put the entire script in one argument. "
@@ -140,6 +147,20 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         "When asked, explain that proposals can be sent to local review and require confirmation. "
         "Treat every generated command as a preview and never present it as already executed."
     )
+    if offer_tasks:
+        instruction += (
+            " When the user asks the app to perform a local operation or check real local data, offer a task. "
+            "Put a self-contained description of the requested goal in task_request and set command and target_scope "
+            "to null. Resolve references using the conversation and preserve the user's literal paths, required "
+            "outputs, constraints, and language. Do not add steps, guess missing details, or grant permissions. "
+            "Briefly describe what will be planned. The interface adds the review action separately. "
+            "For general questions or explanations, answer directly with null task_request and null command. "
+            "If the user explicitly asks for the command itself, provide a command preview with null task_request. "
+            "For example, 'How do I see what Git changed?' is a question, 'give me the command for Git status' "
+            "requests a command preview, and 'check which files Git changed' requests a task."
+        )
+    else:
+        instruction += " For an operation request, provide a command preview."
     if system == "Windows":
         instruction += (
             " For Windows PowerShell cmdlets, name powershell with -NoProfile -NonInteractive -Command "
@@ -182,11 +203,11 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         context["exact_workspace_paths"] = exact_paths
     current_message = json.dumps({"current_message": question, **context}, ensure_ascii=False) if context else question
     messages.append({"role": "user", "content": current_message})
-    result = reply(client, messages, on_text=on_text)
+    result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
     if exact_paths and omits_workspace_file(result, exact_paths):
         context["correction"] = "The previous command lost part of a literal filename. Copy every exact path."
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
-        result = reply(client, messages, on_text=on_text)
+        result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
         if omits_workspace_file(result, exact_paths):
             explanation = ("生成的命令未保留你指定的完整文件名，请核对路径后重试。"
                            if re.search(r"[\u3400-\u9fff]", question)
@@ -198,7 +219,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if first_message is not None and result.title:
         plain = "".join(char for char in result.title if char.isprintable() or char.isspace())
         title = " ".join(plain.split())[:48].rstrip()
-    state.save_chat_turn(session, question, result.model_dump_json(exclude={"title"}), title, run_id=run_id)
+    excluded = {"title"} if result.task_request is not None else {"title", "task_request"}
+    state.save_chat_turn(session, question, result.model_dump_json(exclude=excluded), title, run_id=run_id)
     return result, notes
 
 

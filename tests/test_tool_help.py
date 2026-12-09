@@ -42,7 +42,7 @@ class ToolHelpTests(unittest.TestCase):
         self.assertIn("-V", evidence["help"])
         self.assertEqual([spec["arguments"] for spec in specs], [["--version"], ["--help"], ["-V"]])
         self.assertIn(b"Python", output[-1][0])
-        self.assertEqual([run["phase"] for run in runs], ["completed"] * 4)
+        self.assertEqual([run["phase"] for run in runs], ["executed", "completed", "completed", "completed"])
 
     def test_host_opt_in_and_explicit_tool_name_are_required(self):
         for host, request in ((False, self.request), (True, "Use a tool to show its version.")):

@@ -1,0 +1,179 @@
+"""Verify workspace files requested as task results."""
+from contextlib import contextmanager, ExitStack
+import json
+import ntpath
+import os
+from pathlib import Path, PureWindowsPath
+import re
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .listeners import pinned_workspace
+from .log_archive import local_file, source_identity
+from .workspace_files import open_readonly
+
+
+class OutputFile(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    path: str = Field(min_length=1)
+    contains: str | None = Field(default=None, min_length=1)
+    equals: str | None = None
+    tool_version: bool = False
+
+    @field_validator("path")
+    @classmethod
+    def valid_path(cls, value):
+        path = value.replace("\\", "/").removeprefix("./")
+        parts = path.split("/")
+        if PureWindowsPath(path).anchor or any(
+            part in {"", ".", ".."} or (ntpath.isreserved(part) if hasattr(ntpath, "isreserved")
+                                       else PureWindowsPath(part).is_reserved())
+            or part.endswith((" ", ".")) or any(c in '<>:"|?*' or not c.isprintable() for c in part)
+            for part in parts
+        ):
+            raise ValueError("Use a relative output path inside the workspace.")
+        return path
+
+    def check_content(self, stream, version):
+        suffix = Path(self.path).suffix.casefold()
+        text_format = suffix in {".txt", ".log", ".md", ".csv", ".json"}
+        if self.equals is None and os.fstat(stream.fileno()).st_size == 0:
+            raise ValueError("the output file is empty")
+        if not (text_format or self.contains or self.equals is not None or self.tool_version):
+            return
+        data = stream.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024:
+            raise ValueError("content verification exceeds the 1 MiB limit")
+        text = data.decode("utf-8-sig")
+        if "\x00" in text:
+            raise ValueError("expected a UTF-8 text file")
+        if suffix == ".json":
+            json.loads(text)
+        if self.equals is not None and text != self.equals:
+            raise ValueError("the file does not match the expected text")
+        if self.contains is not None and self.contains not in text:
+            raise ValueError("the expected text is missing from the file")
+        if self.tool_version and (not version or version not in text):
+            raise ValueError("the inspected tool version is missing from the file")
+
+    def description(self):
+        checks = ["created or changed"]
+        if Path(self.path).suffix.casefold() == ".json":
+            checks.append("valid JSON")
+        if self.equals is not None:
+            checks.append("exact text " + json.dumps(self.equals, ensure_ascii=False))
+        if self.contains is not None:
+            checks.append("contains " + json.dumps(self.contains, ensure_ascii=False))
+        if self.tool_version:
+            checks.append("contains the inspected tool version")
+        if len(checks) == 1:
+            checks.append("nonempty")
+        return f"{self.path} ({', '.join(checks)})"
+
+    def checks_requested_content(self):
+        return self.equals is not None or self.contains is not None or self.tool_version
+
+
+# Preserve explicit destinations even when the proposed command omits them.
+_FILE = (r"(?:[\"'\x60“]([^\"'\x60”\r\n]+)[\"'\x60”]|([^\s\"'\x60，。；、,;!?()]+?\.[a-z0-9_-]+)"
+         r"(?=$|[\s，。；、,;!?()]|\.(?:\s|$)|和|以及))")
+_DESTINATION = re.compile(
+    r"(?:\b(?:to|into|as|write|create|export|save|named)\s+|写入|存入|保存到|保存为|导出到|导出为|文件名为|创建)"
+    r"\s*(?:(?:工作区|当前目录)(?:下的|中的|的)\s*)?" + _FILE, re.I)
+_NEXT_DESTINATION = re.compile(r"\s*(?:,\s*(?:and\s+)?|\band\s+|、|以及|和)\s*" + _FILE, re.I)
+_WRITE = re.compile(r"\b(?:save|write|create|export|generate|store)\b|保存|写入|生成|导出|创建|存入", re.I)
+
+
+def declared_files(request, proposed, *, named_tool=False):
+    files = {}
+    normalized_request = request.replace("\\", "/")
+    for rule in proposed:
+        mention = r"(?<![A-Za-z0-9_./:-])(?:\./)?" + re.escape(rule.path) + r"(?![A-Za-z0-9_:/-]|\.[\w.-])"
+        if not re.search(mention, normalized_request, re.I if os.name == "nt" else 0):
+            raise ValueError("Name the output path in the task before verifying it.")
+        if any(value is not None and value not in request for value in (rule.equals, rule.contains)):
+            raise ValueError(f"The proposed content check for {rule.path} is not literal text from the request.")
+        previous = files.get(rule.path)
+        if previous and previous != rule:
+            fields = previous.model_dump()
+            for key in ("equals", "contains"):
+                value = getattr(rule, key)
+                if value is not None:
+                    if fields[key] is not None and fields[key] != value:
+                        raise ValueError(f"Conflicting content requirements for {rule.path}.")
+                    fields[key] = value
+            fields["tool_version"] |= rule.tool_version
+            rule = OutputFile(**fields)
+        files[rule.path] = rule
+    for clause in re.split(r"[;\n；。]|\bbut\b|但是", request, flags=re.I):
+        if not _WRITE.search(clause) or re.search(r"\b(?:do not|don't|never)\s+(?:write|save|export|create)\b|(?:不要|无需|不必)(?:保存|写入|导出|创建)", clause, re.I):
+            continue
+        for match in _DESTINATION.finditer(clause):
+            while match:
+                path = match[1] or match[2]
+                if not Path(path).suffix:
+                    break
+                candidate = OutputFile(path=path)
+                path = candidate.path
+                rule = files.setdefault(path, candidate)
+                if named_tool and re.search(
+                    r"\bversion\s+(?:line\s+)?(?:to|into|in|as)\b|版本(?:号|信息)?\s*(?:写入|存入|保存)", clause, re.I
+                ):
+                    files[path] = rule.model_copy(update={"tool_version": True})
+                match = _NEXT_DESTINATION.match(clause, match.end())
+    return list(files.values())
+
+
+class FileVerification:
+    def __init__(self, workspace, rules):
+        self.workspace = workspace
+        self.root = workspace.stat()
+        self.rules = rules
+        self.before = {rule.path: self.inspect(rule, before=True) for rule in rules}
+
+    @contextmanager
+    def target(self, name):
+        parts = name.split("/")
+        with pinned_workspace(self.workspace, self.root) as parent, ExitStack() as directories:
+            for part in parts[:-1]:
+                child = parent / part
+                if os.name == "nt":
+                    parent = directories.enter_context(pinned_workspace(child, child.lstat()))
+                else:
+                    fd = os.open(child, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+                    directories.callback(os.close, fd)
+                    parent = Path("/proc/self/fd") / str(fd)
+            yield parent / parts[-1]
+
+    def inspect(self, rule, *, before=False, version=None):
+        try:
+            with self.target(rule.path) as target:
+                info = target.lstat()
+                if not local_file(info):
+                    raise ValueError("expected a regular file without links")
+                with os.fdopen(open_readonly(target), "rb") as stream:
+                    fd = stream.fileno()
+                    opened = os.fstat(fd)
+                    if not local_file(opened) or not os.path.samestat(info, opened):
+                        raise ValueError("the output changed during verification")
+                    identity = source_identity(opened, fd=fd)
+                    if before:
+                        return identity
+                    if identity == self.before[rule.path]:
+                        raise ValueError("the file was already present and did not change")
+                    rule.check_content(stream, version)
+                    if source_identity(os.fstat(fd), fd=fd) != identity or not os.path.samestat(opened, target.lstat()):
+                        raise ValueError("the output changed during verification")
+        except FileNotFoundError:
+            if before:
+                return None
+            raise ValueError("the requested output file is missing") from None
+
+    def problems(self, version=None):
+        errors = []
+        for rule in self.rules:
+            try:
+                self.inspect(rule, version=version)
+            except (OSError, ValueError, RecursionError) as error:
+                errors.append(f"{rule.path}: {error}")
+        return errors

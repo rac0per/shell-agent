@@ -8,6 +8,7 @@ from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .retrieval import planner_index, retrieve
+from .output_files import OutputFile
 from .tool_help import ToolRequest
 from .workspace_files import FileRequest
 
@@ -50,6 +51,7 @@ class TaskPlan(BaseModel):
     criteria: CompletionCriteria | None = None
     files: FileRequest | None = None
     tool: ToolRequest | None = None
+    output_files: list[OutputFile] = Field(default_factory=list, max_length=32)
 
     @model_validator(mode="after")
     def validate_payload(self):
@@ -80,6 +82,7 @@ class ToolCommandChoice(BaseModel):
     operation: Literal["command", "clarify"]
     arguments: list[str] | None = None
     message: str | None = None
+    output_files: list[OutputFile] = Field(default_factory=list, max_length=32)
 
 
 PLAN_SCHEMA = json.dumps(TaskPlan.model_json_schema(), separators=(",", ":"))
@@ -108,6 +111,8 @@ def choose_tool_command(key, model, request, evidence, clarifications=()):
         'or {"operation":"clarify","message":"Which output format should I use?"}. '
         "If the help cannot support the request, ask one question in the user's language. "
         "Use any clarification answers to finish the current request. "
+        "If a clarification names an output file, include its workspace path and literal content requirements "
+        "in output_files on the final command, for example [{\"path\":\"report.json\"}]. "
         "Return no extra fields. Do not propose another inspection."
     )
     payload = {"request": request, "local_tool_help": evidence}
@@ -125,7 +130,8 @@ def choose_tool_command(key, model, request, evidence, clarifications=()):
     argv = [evidence["executable"]]
     if evidence["subcommand"] is not None:
         argv.append(evidence["subcommand"])
-    return TaskPlan(operation="command", argv=argv + choice.arguments, target_scope="host")
+    return TaskPlan(operation="command", argv=argv + choice.arguments, target_scope="host",
+                    output_files=choice.output_files)
 
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
@@ -160,6 +166,12 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "the installed version and relevant subcommand before guessing its flags. The tool's program "
         "must appear verbatim in the request. Provide a bare subcommand name if one is applicable. "
         "Use the built-in operations for their documented scope. "
+        "On the first executable proposal, including tool_help, declare ALL requested workspace output files "
+        "in output_files, using paths explicitly supplied by the user. Never include inputs or console output. "
+        "Ask for a path if it is ambiguous. The application opens each file after execution. "
+        "Use contains for required literal text, equals for exact text (empty string for an empty file), "
+        "or tool_version for the full version line from the installed tool probe. JSON is checked for valid syntax. "
+        "Do not invent expected text. Output files alone can serve as completion criteria. "
         "For other command requests, use operation command with argv containing the executable "
         "and each literal argument separately. Use command for Git status with options; git_status is only "
         "for plain git status. Only command accepts argv. For command, leave message and filename null. "

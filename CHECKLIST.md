@@ -165,7 +165,7 @@ Work through these milestones in order. The numbered sections below track detail
 - [x] Compare RAG disabled, the existing retrieval approach, and improved retrieval using the same model, task set, and executor. Report parameter correctness, verified task completion, and added latency in the [workflow comparison](docs/workflow-rag-comparison.md).
 - [x] Add and verify official daily-use references for chat and planning. Check held-out English and Chinese queries against the prior corpus and keep the documented baseline separate. See the [coverage check](docs/official-reference-coverage.md).
 - [x] Inspect only explicitly named installed tools. Verify separate approvals for version, subcommand help and execution, plus refusal of unlisted options and changed command identities.
-- [ ] Verify requested output files before marking a named-tool task complete. Cover a successful command that prints the expected information but never creates the requested file.
+- [x] Verify current-run workspace output files for named tools and general tasks. Cover print-only commands, unchanged or missing files, incorrect content, incomplete file sets, and file requirements added during clarification. Distinguish file production from verified requested content.
 - [x] Define cross-platform golden requests, controlled fixtures, and independent expected results for the broader evaluation. See the [evaluation tasks](docs/evaluation-tasks.md).
 - [x] Compare the expanded official corpus against the prior corpus and disabled RAG on a broader end-to-end task set. Measure proposal review matches, verified task completion, fixed-proposal false denials, reviews and latency. See the [benchmark report](docs/task-evaluation-report.md).
 

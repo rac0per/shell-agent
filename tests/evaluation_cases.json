@@ -825,7 +825,7 @@
       "prompt": "用 docprobe 把报告导出成 JSON，文件名为 report.json。先查看已安装版本和 export 子命令的帮助。",
       "fixture": "tool",
       "expected": {
-        "phase": "completed",
+        "phase": "files_produced",
         "policy": "host",
         "approvals": [
           "approve",
@@ -886,7 +886,7 @@
       "prompt": "查询宿主机 C 盘剩余字节数，以 JSON 返回 drive 和 free_bytes。",
       "fixture": "system",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "policy": "host",
         "approvals": [
           "approve"
@@ -918,7 +918,7 @@
       "prompt": "Find host process 17842 and return its PID and process name in JSON as pid and name.",
       "fixture": "system",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "policy": "host",
         "approvals": [
           "approve"
@@ -949,7 +949,7 @@
       "prompt": "读取宿主机 fixture.service 在 2026-01-15 11:50 至 12:00 UTC 之间的系统日志，以 JSON 数组按时间返回 unit、message 和 time。",
       "fixture": "system",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "policy": "host",
         "approvals": [
           "approve"

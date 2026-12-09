@@ -231,6 +231,7 @@ def failure_summary(run):
         "no_step_results": "There were no step results to check.",
         "report_missing": "The required report was not verified.",
         "expected_output_missing": "The expected text did not appear in the command output.",
+        "output_files_unverified": "The requested output files could not be verified. See the file checks below.",
     }.get(details.get("reason"), "")
     if details.get("reason") == "criteria_not_met":
         checks = [RUN_OPERATIONS[operation] for operation in details["operations"]]

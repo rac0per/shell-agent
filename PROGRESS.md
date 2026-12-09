@@ -2,6 +2,12 @@
 
 Current phase: reference workflows and planner retrieval are verified. Final release acceptance and portfolio evidence are open.
 
+## 2026-12-09 | Shared output-file verification
+
+- `output_files.py`, `planner.py`, and `tasks.py` fix the print-only false completion. Named tools and ordinary tasks check new or changed workspace files, UTF-8 literals, JSON syntax and inspected tool versions. Format-only evidence yields Files Produced. Standalone general commands without a result check yield Executed. `desktop.py` explains failed checks.
+- `tests/test_output_files.py` exercises real Python and Git processes, stale files, missing outputs, wrong content, multiple files and clarification. Windows regression ran 126 tests with three skips. All eight new Windows regressions and 22 focused Debian checks passed after normalizing relative paths.
+- Live DeepSeek wrote exactly `ready` into a real Windows fixture. In a separate three-mode named-tool benchmark, prior and expanded retrieval passed. The retrieval-off trial returned an invalid initial plan and reached no approval. `tests/evaluation_cases.json` records the revised expected phases.
+
 ## 2026-12-09 | Product readiness audit
 
 - At `f6b1ad5`, a scripted planner proposed printing Python's version for a request to save it to `version.txt`. With three approvals, the real executable exited successfully and `tasks.py` marked the parent complete despite the missing file. `CHECKLIST.md` tracks the missing result check.

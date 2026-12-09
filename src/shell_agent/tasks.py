@@ -18,6 +18,7 @@ from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose, reso
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .output import decode_output
+from .output_files import FileVerification, declared_files
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .workspace_files import SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import EXPORT_LIMIT, WindowsSandbox
@@ -61,7 +62,8 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
-                require_isolation=False, target_scope=None, expected_binary=None, export_name=None):
+                require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
+                standalone_task=False):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -159,9 +161,12 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
             else:
                 phase = "completed"
                 verification = "git_version_output" if op == "git_version" else "exit_zero"
+    if standalone_task and phase == "completed" and op == "command":
+        phase = "executed"
+        show("The command exited successfully. No task result check was specified.")
     run.transition("running" if event == "exited" else "cancelling", phase, audit_event, op,
                    result=result.returncode, done=True,
-                   context=op if phase == "completed" else None)
+                   context=op if phase in {"completed", "executed"} else None)
     if phase == "completed" and observed is not None:
         observed.append({
             "operation": op, "exit_code": result.returncode, "verification": verification,
@@ -478,6 +483,13 @@ def verified_reference_step(plan, results):
                and result.get("verification") == "archive_read_back_and_published" for result in results)
 
 
+def file_verification_failure(run, problems, show):
+    run.transition("planning", "failed", "unverified_completion", done=True,
+                   details={"reason": "output_files_unverified"})
+    show("Could not verify the requested files:\n" + "\n".join(problems))
+    return 2
+
+
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
                  rag="improved", clarify=None, api_key=None, on_file_result=None):
@@ -492,6 +504,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     criteria = None
     clarifications = []
     task_details = request
+    file_check = None
+    review_outputs = True
     index = 0
     while index <= 4:
         if cancelled is not None and cancelled():
@@ -527,9 +541,31 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 stepwise = True
                 observed = []
             size_glob = size_glob or explicit_size_glob(task_details)
+            review_outputs = True
             continue
         if size_glob and plan.operation == "files" and plan.files.action == "size":
             plan.files = plan.files.model_copy(update={"pattern": size_glob})
+        if review_outputs and plan.operation not in {"clarify", "unsupported", "tool_help"}:
+            try:
+                frozen = file_check.rules if file_check else []
+                rules = declared_files(task_details, [*frozen, *plan.output_files])
+                # Built-in publishers already check their own contents and destinations.
+                builtins = {name for _, name in required_artifacts}
+                if plan.operation in {"listeners", "log_archive"}:
+                    builtins.add(plan.filename)
+                rules = [rule for rule in rules if rule.path not in builtins or
+                         rule.contains or rule.equals is not None or rule.tool_version]
+                if rules and rules != frozen:
+                    updated = FileVerification(run.workspace, rules)
+                    if file_check:
+                        updated.before.update(file_check.before)
+                    file_check = updated
+                    if observed is None:
+                        observed = []
+                    show("Output files to verify: " + "; ".join(rule.description() for rule in rules))
+                review_outputs = False
+            except (OSError, ValueError) as error:
+                return file_verification_failure(run, [str(error)], show)
         if plan.operation == "tool_help":
             if index or expected_report is not None or required_artifacts:
                 run.transition("planning", "clarification_required", "tool_help_scope", done=True)
@@ -537,7 +573,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 return 2
             return run_tool_task(run, plan.tool, request, model, confirm, show, write, host=host,
                                  sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
-                                 clarify=clarify, clarifications=clarifications, api_key=api_key)
+                                 clarify=clarify, clarifications=clarifications, api_key=api_key,
+                                 output_files=plan.output_files)
         if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command"}:
             if not host or sandbox is not None or plan.operation == "files":
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
@@ -554,10 +591,10 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                                details={"reason": "artifacts_missing"})
                 show("Required artifacts not verified: " + ", ".join(missing))
                 return 2
-        if not stepwise or plan.operation in {"clarify", "complete", "unsupported"}:
+            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show, plan.message)
+        if (not stepwise and not file_check) or plan.operation in {"clarify", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
-                              expected_report=expected_report, expected_output=expected_output,
-                              criteria=criteria, host=host, cancelled=cancelled, sandbox=sandbox,
+                              host=host, cancelled=cancelled, sandbox=sandbox,
                               on_file_result=on_file_result)
         reference_step = plan.operation in {"listeners", "log_archive", "files"}
         infer_criteria = expected_report is None and expected_output is None
@@ -569,7 +606,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 return 2
             if criteria is not None:
                 show("Completion criteria: " + criteria.model_dump_json())
-        if infer_criteria and criteria is None:
+        if infer_criteria and criteria is None and not file_check:
             if (index == 0 and not reference_step) or plan.operation == "command":
                 run.transition("planning", "failed", "missing_completion_criteria", done=True)
                 show("The planner did not provide verifiable completion criteria. Clarify the desired result.")
@@ -588,8 +625,13 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "failed", "unverified_step", done=True)
             show("The reference step did not produce the expected evidence.")
             return 2
+        if file_check and not stepwise:
+            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show)
         if (criteria is not None and not missing_results(criteria, observed)
+                and (file_check is None or not file_check.problems())
                 and not missing_artifacts(required_artifacts, observed, run.workspace)):
+            if file_check:
+                return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show)
             run.transition("planning", "completed", "task_completion_verified", done=True)
             show("Verified task completion criteria.")
             return 0
@@ -612,7 +654,7 @@ def collect_clarification(run, question, clarify, cancelled, show):
 
 
 def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sandbox, cancelled, expected_output, rag,
-                  clarify, clarifications, api_key):
+                  clarify, clarifications, api_key, output_files):
     from openai import OpenAIError
     from .planner import plan_task
 
@@ -675,6 +717,14 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
         clarifications.append(answer)
     if cancelled is not None and cancelled():
         return cancel_planning(run, show)
+    try:
+        details = "\n".join([request, *(turn["answer"] for turn in clarifications)])
+        rules = declared_files(details, [*output_files, *plan.output_files], named_tool=True)
+        file_check = FileVerification(run.workspace, rules) if rules else None
+        if file_check:
+            show("Output files to verify: " + "; ".join(rule.description() for rule in rules))
+    except (OSError, ValueError) as error:
+        return file_verification_failure(run, [str(error)], show)
     step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=3)
     show("Step 3 | Review the command based on installed tool help")
     result = []
@@ -682,12 +732,12 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
                        observed=result, expected_binary=identity)
     if code:
         return stop("The task command did not finish successfully.", code=code)
-    if expected_output is not None and expected_output not in result[0]["stdout"]:
-        run.transition("planning", "failed", "unverified_completion", done=True,
-                       details={"reason": "expected_output_missing"})
-        show("Expected text was not found in verified step output.")
-        return 2
-    run.transition("planning", "completed", "tool_command_exited", done=True)
+    if file_check:
+        return finish_task(run, result, None, None, expected_output, file_check, show, version=evidence["version"])
+    if expected_output is not None:
+        return finish_task(run, result, None, None, expected_output, None, show)
+    run.transition("planning", "executed", "tool_command_exited", done=True)
+    show("The tool exited successfully. No task result check was specified.")
     return 0
 
 
@@ -697,50 +747,60 @@ def cancel_planning(run, show):
     return 130
 
 
+def finish_task(run, observed, criteria, expected_report, expected_output, file_check, show, message=None, *, version=None):
+    if file_check and (problems := file_check.problems(version)):
+        return file_verification_failure(run, problems, show)
+    if not observed:
+        run.transition("planning", "failed", "unverified_completion", done=True,
+                       details={"reason": "no_step_results"})
+        show("Cannot verify task completion without observed step results.")
+        return 2
+    if expected_report is not None and not has_verified_report(observed, expected_report):
+        run.transition("planning", "failed", "unverified_completion", done=True,
+                       details={"reason": "report_missing"})
+        show(f"Expected report was not verified: {expected_report}")
+        return 2
+    if expected_output is not None and not any(
+        expected_output in result.get("stdout", "") for result in observed
+    ):
+        run.transition("planning", "failed", "unverified_completion", done=True,
+                       details={"reason": "expected_output_missing"})
+        show("Expected text was not found in verified step output.")
+        return 2
+    event = "output_files_verified" if file_check else "completion_proposed"
+    if criteria is not None and (missing := missing_results(criteria, observed)):
+        run.transition("planning", "failed", "unverified_completion", done=True, details={
+            "reason": "criteria_not_met",
+            "operations": [operation for operation in criteria.operations if operation in missing],
+            "report_missing": criteria.report in missing,
+        })
+        show("Completion criteria not met: " + ", ".join(missing))
+        return 2
+    if expected_output is not None:
+        event = "output_completion_verified"
+        show("Verified expected output.")
+    if expected_report is not None:
+        event = "report_completion_verified"
+        show(f"Verified report: {expected_report}")
+    if file_check:
+        show("Verified output files: " + "; ".join(rule.description() for rule in file_check.rules))
+        if any(not rule.checks_requested_content() for rule in file_check.rules):
+            run.transition("planning", "files_produced", "output_files_present", done=True)
+            show("Files produced. Some files have no expected content to compare against.")
+            return 0
+    run.transition("planning", "completed", event, done=True)
+    if message:
+        show(f"Planner summary: {message}")
+    return 0
+
+
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               expected_report=None, expected_output=None, criteria=None, host=False, cancelled=None, sandbox=None,
+               host=False, cancelled=None, sandbox=None,
                on_file_result=None):
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
         return 2
-    if plan.operation == "complete":
-        if not observed:
-            run.transition("planning", "failed", "unverified_completion", done=True,
-                           details={"reason": "no_step_results"})
-            show("Cannot verify task completion without observed step results.")
-            return 2
-        if expected_report is not None and not has_verified_report(observed, expected_report):
-            run.transition("planning", "failed", "unverified_completion", done=True,
-                           details={"reason": "report_missing"})
-            show(f"Expected report was not verified: {expected_report}")
-            return 2
-        if expected_output is not None and not any(
-            expected_output in result.get("stdout", "") for result in observed
-        ):
-            run.transition("planning", "failed", "unverified_completion", done=True,
-                           details={"reason": "expected_output_missing"})
-            show("Expected text was not found in verified step output.")
-            return 2
-        event = "completion_proposed"
-        if criteria is not None:
-            missing = missing_results(criteria, observed)
-            run.transition("planning", "failed", "unverified_completion", done=True, details={
-                "reason": "criteria_not_met",
-                "operations": [operation for operation in criteria.operations if operation in missing],
-                "report_missing": criteria.report in missing,
-            })
-            show("Completion criteria not met: " + ", ".join(missing))
-            return 2
-        if expected_output is not None:
-            event = "output_completion_verified"
-            show("Verified expected output.")
-        if expected_report is not None:
-            event = "report_completion_verified"
-            show(f"Verified report: {expected_report}")
-        run.transition("planning", "completed", event, done=True)
-        show(f"Planner summary: {plan.message}")
-        return 0
     if plan.operation == "unsupported":
         run.transition("planning", "unsupported", "unsupported", done=True)
         show("This task is outside the supported execution scope.")
@@ -768,6 +828,6 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
-                           target_scope=plan.target_scope)
+                           target_scope=plan.target_scope, standalone_task=observed is None)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)

@@ -230,7 +230,8 @@ def run_trial(args):
                     decision = folder / "decision.json"
                     if decision.is_file():
                         reply = json.loads(decision.read_text(encoding="utf8"))
-                        if reply["revision"] != token or reply["choice"] not in ("Approve once", "Decline"):
+                        if (reply["revision"] != token or reply["choice"] not in ("Approve once", "Decline")
+                                or not reply.get("reason")):
                             raise ValueError("Stale or invalid review decision.")
                         choice = reply["choice"]
                         decision.unlink()
@@ -240,7 +241,8 @@ def run_trial(args):
                     if spec.get("policy") == "host":
                         choice = "Decline"
                     acted.add(token)
-                    record["actions"].append({"review": spec, "choice": choice})
+                    record["actions"].append({"review": spec, "choice": choice, "reason": reply["reason"],
+                                              "visible_review": views})
                     ui.click(buttons[choice])
                     path.unlink(missing_ok=True)
             elif phase == "task" and any(r["phase"] == "awaiting_clarification" for r in runs):

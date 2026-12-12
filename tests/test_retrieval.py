@@ -56,4 +56,5 @@ class RetrievalTests(unittest.TestCase):
         model.encode.assert_called_once_with("Show the largest files\nMake it twelve",
                                              normalize_embeddings=True)
         self.assertEqual([note["title"] for note in notes],
-                         ["Linux file sizes and find implementations"])
+                         ["Linux file sizes and find implementations", "Logical size and count of workspace files"])
+        self.assertTrue(all(note["platform"] in {"Linux", "any"} for note in notes))

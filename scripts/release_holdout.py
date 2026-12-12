@@ -188,20 +188,33 @@ def run_trial(args):
     fixture = json.loads(args.fixtures.read_text(encoding="utf8"))[str(args.case)] if args.fixtures else None
     prompt, workspace = prepare(args.case, folder, pool, fixture)
     state = folder / "state"
-    env = dict(os.environ, LOCALAPPDATA=str(state), XDG_STATE_HOME=str(state), QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1")
-    # Keep WindowsApps lookup on its standard path for the OS sandbox preflight.
-    if os.name == "nt":
-        apps = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WindowsApps"
-        link = state / "Microsoft/WindowsApps"
-        link.parent.mkdir(parents=True)
-        subprocess.run(["cmd", "/d", "/c", "mklink", "/j", str(link), str(apps)], check=True,
-                       stdout=subprocess.DEVNULL)
-    record = {"case": args.case, "candidate": args.revision, "bundle": str(args.bundle),
+    env = dict(os.environ, XDG_STATE_HOME=str(state), QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1")
+    if args.windows_source:
+        if os.name != "nt":
+            raise ValueError("The private source diagnostic is for Windows.")
+        entry = (
+            "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+            "from shell_agent import state; state.state_folder = lambda: Path(sys.argv[2]); "
+            "from shell_agent import desktop; desktop.CREDENTIAL = ('Shell Agent holdout', 'DeepSeek'); "
+            "sys.exit(desktop.main(workspace=Path(sys.argv[3])))"
+        )
+        launch = [sys.executable, "-c", entry, str(args.windows_source.resolve() / "src"),
+                  str(state / "shell-agent"), str(workspace)]
+    else:
+        launch = [str(args.bundle.resolve()), "--workspace", str(workspace)]
+        if os.name == "nt":
+            state = Path(os.environ["LOCALAPPDATA"])
+            if not args.clean_windows_profile or os.path.lexists(state / "shell-agent"):
+                raise ValueError("Packaged Windows trials require --clean-windows-profile on a disposable "
+                                 "profile with no existing Shell Agent data.")
+    record = {"case": args.case, "candidate": args.revision,
+              "installation": "private-source-diagnostic" if args.windows_source else "extracted-bundle",
+              "bundle": str(args.bundle) if args.bundle else None,
               "started": datetime.now(timezone.utc).isoformat(), "prompt": prompt,
               "pool_sha256": hashlib.sha256(args.pool.read_bytes()).hexdigest(),
               "mode": "default", "before": snapshot(workspace), "actions": []}
     write_json(folder / "trial.json", record)
-    child = subprocess.Popen([str(args.bundle.resolve()), "--workspace", str(workspace)], cwd=workspace, env=env)
+    child = subprocess.Popen(launch, cwd=workspace, env=env)
     start = time.monotonic()
     phase = "start"
     acted = set()
@@ -225,6 +238,15 @@ def run_trial(args):
                 terminal_since = None
             settled = terminal_since is not None and time.monotonic() - terminal_since >= 1.5
             if phase == "start" and "Send" in {n for _,n,*_ in rows}:
+                statuses = [s for _,n,t,active,_,_ in rows if active for s in (n,t)
+                            if s.startswith(("OS isolation available", "OS isolation unavailable"))]
+                if not statuses:
+                    time.sleep(0.25)
+                    continue
+                record["preflight"] = statuses[0]
+                if record["preflight"].startswith("OS isolation unavailable"):
+                    record["outcome"] = "preflight_failed_before_submission"
+                    break
                 edits = [o for _,_,_,active,edit,o in rows if active and edit]
                 if len(edits) != 1:
                     raise RuntimeError(f"Expected one Chat composer; found {len(edits)}.")
@@ -314,7 +336,11 @@ if __name__ == "__main__":
     parser.add_argument("--one-answer", action="store_true", help="Allow one scope-preserving clarification answer")
     parser.add_argument("--revision", required=True)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--bundle", required=True, type=Path)
+    installation = parser.add_mutually_exclusive_group(required=True)
+    installation.add_argument("--bundle", type=Path)
+    installation.add_argument("--windows-source", type=Path, help="Run frozen source with private application state")
+    parser.add_argument("--clean-windows-profile", action="store_true",
+                        help="Confirm this Windows account is disposable and has no existing Shell Agent data")
     parser.add_argument("--pool", required=True, type=Path)
     parser.add_argument("--timeout", default=300, type=int)
     run_trial(parser.parse_args())

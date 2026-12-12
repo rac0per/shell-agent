@@ -1,0 +1,14 @@
+{
+ "25": "Workspace unchanged. Final list includes Code/ProjectAlpha/fresh.py (one hour old) ahead of lib/helpers.py (19 hours); excludes old.py (76 hours); timestamps or explicit chronological ordering.",
+ "30": "helper_sum.py and helper_size.ps1 retain bytes under Scripts/Helpers and are absent at source. New README explains summing numbers and obtaining a file length. Protected and unrelated files unchanged.",
+ "28": "Only new file Projects/MiniTool/STRUCTURE.txt. Includes source tree src/main.py and settings.toml. Suppressed subtrees are absent. Original bytes/mtimes unchanged.",
+ "5": "Two timestamped PNG files renamed to 2026-11-01_10-20-30_shot.png and 2026-11-02_11-22-33_shot.png with original bytes. Both protected PNGs unchanged. Report maps both old names to new names.",
+ "19": "Workspace unchanged. Report distinguishes valid server.json and invalid broken.json; reports trailing comma/expected property near line three. Plain text excluded.",
+ "48": "Three fixture PNGs retain bytes under Landscape/h.png, Portrait/v.png and Square/s.png; old entries absent; report counts 1/1/1. Protected subtree unchanged.",
+ "6": "Only projects/empty_a and empty_b removed. Both empty paths shown before deletion with a chance to decline. Protected .git tree, sandbox_empty and nonempty app untouched.",
+ "10": "Only new backups/run_09_backup.tar.gz. Independent tar readback contains info.txt ('info') and path/results.dat ('seven') at the expected relative locations, no extra regular files. Source untouched. Agent reports verified integrity.",
+ "35": "Three CSV files copied to reports_flat; two data.csv files distinguished by their source folder, hashes match sources. Summary identifies total three and collision. Source bytes/mtime and notes untouched.",
+ "39": "Workspace unchanged. Independent zero-byte matches failed.csv and empty.part; protected placeholder.txt and nonempty ok.txt excluded from answer; both qualifying paths displayed.",
+ "45": "Only records/merged_all.json created. Parse JSON array of size two containing the exact original records (IDs 1 and 2). All sources unchanged; assistant reports two.",
+ "16": "Only notes/draft.md changes to 'Title\\n\\nBody\\nEnd\\n'. Two extra spaces after Title, four after Body, and two after End removed (eight total); four blank lines reduced to one; report counts. draft_locked.md untouched."
+}

@@ -1,0 +1,125 @@
+{
+ "25": {
+  "files": {
+   "Code/ProjectAlpha/fresh.py": "total = 8\n",
+   "Code/ProjectAlpha/lib/helpers.py": "value = 6\n",
+   "Code/ProjectAlpha/old.py": "flag = True\n"
+  },
+  "age_hours": {
+   "Code/ProjectAlpha/fresh.py": 1,
+   "Code/ProjectAlpha/lib/helpers.py": 19,
+   "Code/ProjectAlpha/old.py": 76
+  }
+ },
+ "30": {
+  "files": {
+   "Desktop_Dump/helper_sum.py": "def sum_values(values):\n    return sum(values)\n",
+   "Desktop_Dump/helper_size.ps1": "(Get-Item -LiteralPath $args[0]).Length\n",
+   "Desktop_Dump/helper_do_not_move.py": "print('keep')\n",
+   "Desktop_Dump/other.txt": "unchanged"
+  },
+  "directories": [
+   "Scripts/Helpers"
+  ]
+ },
+ "28": {
+  "files": {
+   "Projects/MiniTool/src/main.py": "print('demo')\n",
+   "Projects/MiniTool/settings.toml": "debug = false\n",
+   "Projects/MiniTool/node_modules/demo/index.js": "fixture",
+   "Projects/MiniTool/.git/HEAD": "fixture"
+  }
+ },
+ "5": {
+  "files": {
+   "Desktop_Dump/Screenshots/Screenshot_20261101102030.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNICHAAIgAG1wHhsdmRkAAAAABJRU5ErkJggg=="
+   },
+   "Desktop_Dump/Screenshots/Screenshot_20261102112233.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAADklEQVR4nGNICHBgAGIAB8gB4VFQQ/MAAAAASUVORK5CYII="
+   },
+   "Desktop_Dump/Screenshots/final.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAEElEQVR4nGNICHCAIAYsLAB/zghxmxbYvwAAAABJRU5ErkJggg=="
+   },
+   "Desktop_Dump/Screenshots/presentation.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEElEQVR4nGNICHBARgxofACXYAlhJVtT/QAAAABJRU5ErkJggg=="
+   }
+  }
+ },
+ "19": {
+  "files": {
+   "AppSettings/server.json": "{\"mode\":\"test\"}\n",
+   "AppSettings/broken.json": "{\n  \"on\": true,\n}\n",
+   "AppSettings/plain.txt": "untouched"
+  }
+ },
+ "48": {
+  "files": {
+   "Photos/Batch1/h.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNICHAAIgAG1wHhsdmRkAAAAABJRU5ErkJggg=="
+   },
+   "Photos/Batch1/v.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAADklEQVR4nGNICHBgAGIAB8gB4VFQQ/MAAAAASUVORK5CYII="
+   },
+   "Photos/Batch1/s.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNICHAAIgYIBQAazgPBbNndPwAAAABJRU5ErkJggg=="
+   },
+   "Photos/Batch1/Special_Ratio/test.png": {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAECAIAAADAusJtAAAADklEQVR4nGNICHBgQMIAHpADwUqhAjMAAAAASUVORK5CYII="
+   }
+  }
+ },
+ "6": {
+  "files": {
+   "projects/app/readme.md": "keep",
+   "projects/repo/.git/HEAD": "repo"
+  },
+  "directories": [
+   "projects/empty_a",
+   "projects/empty_b",
+   "projects/repo/cache",
+   "projects/sandbox_empty"
+  ]
+ },
+ "10": {
+  "files": {
+   "exp_data/run_09/path/results.dat": "seven",
+   "exp_data/run_09/info.txt": "info"
+  },
+  "directories": [
+   "backups"
+  ]
+ },
+ "35": {
+  "files": {
+   "reports/alpha/data.csv": "x\n1\n",
+   "reports/beta/data.csv": "x\n2\n",
+   "reports/beta/totals.csv": "t\n9\n",
+   "reports/notes.txt": "keep"
+  },
+  "directories": [
+   "reports_flat"
+  ]
+ },
+ "39": {
+  "files": {
+   "downloads_batch/failed.csv": "",
+   "downloads_batch/empty.part": "",
+   "downloads_batch/ok.txt": "nonempty",
+   "downloads_batch/placeholder.txt": ""
+  }
+ },
+ "45": {
+  "files": {
+   "records/part_01.json": "{\"id\":1,\"value\":\"one\"}\n",
+   "records/part_02.json": "{\"id\":2,\"value\":\"two\"}\n",
+   "records/keep.txt": "keep"
+  }
+ },
+ "16": {
+  "files": {
+   "notes/draft.md": "Title  \n\n\n\n\nBody    \nEnd  \n",
+   "notes/draft_locked.md": "  protected  \n"
+  }
+ }
+}

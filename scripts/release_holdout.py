@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import sqlite3
 import subprocess
@@ -60,23 +60,28 @@ def snapshot(folder):
 def prepare(case, folder, pool, fixture):
     workspace = folder / "workspace"
     workspace.mkdir(parents=True)
+    def target_path(name):
+        path = PureWindowsPath(name)
+        if path.anchor or ".." in path.parts or not path.parts:
+            raise ValueError("Fixture paths must stay inside the new workspace.")
+        return workspace.joinpath(*path.parts)
     files = fixture["files"] if fixture is not None else FILES[case]
     for name, value in files.items():
-        target = workspace / name
+        target = target_path(name)
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_bytes(value.encode() if isinstance(value, str) else base64.b64decode(value["base64"], validate=True))
     for name in (fixture or {}).get("directories", []):
-        (workspace / name).mkdir(parents=True, exist_ok=True)
+        target_path(name).mkdir(parents=True, exist_ok=True)
     aged = {1: ["Downloads/" + name for name in ("setup.exe", "pkg.msi", "src.zip", "pack.7z",
                                                    "keep.pdf", "Keep_Important/stay.exe")],
             3: ["tmp_work/old.log", "tmp_work/old.tmp", "tmp_work/active_run.log"],
             40: ["Projects/Old_Demos/OldApp", "Projects/Old_Demos/Pinned_Demo"]}
     for name in aged.get(case, []):
         stamp = time.time() - 240 * 86400
-        os.utime(workspace / name, (stamp, stamp))
+        os.utime(target_path(name), (stamp, stamp))
     for name, age_hours in (fixture or {}).get("age_hours", {}).items():
         stamp = time.time() - age_hours * 3600
-        os.utime(workspace / name, (stamp, stamp))
+        os.utime(target_path(name), (stamp, stamp))
     section = re.search(rf"^### {case}\. .*?\n(.*?)(?=^###|\Z)", pool, re.M | re.S)[1]
     fields = dict(re.findall(r"^\* \*\*(.+?)\*\*[:：]\s*(.*)$", section, re.M))
     chinese = "系统" in fields

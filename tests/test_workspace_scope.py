@@ -14,7 +14,7 @@ class WorkspaceScopeTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.parent = Path(temp.name)
+        self.parent = Path(temp.name).resolve()
         self.workspace = self.parent / "my desktop sample"
         self.workspace.mkdir()
         self.folder = self.workspace / "notes"
@@ -92,6 +92,17 @@ class WorkspaceScopeTests(unittest.TestCase):
         self.assertNotEqual(self.run_task("List linked.", [self.read(link)]), 0)
         self.confirm.assert_not_called()
         self.assertNotIn("private.txt", "\n".join(self.messages))
+
+    @unittest.skipUnless(os.name == "nt", "Windows short path aliases")
+    def test_short_alias_requires_clarification_before_read(self):
+        import ctypes
+
+        name = ctypes.create_unicode_buffer(32768)
+        self.assertGreater(ctypes.windll.kernel32.GetShortPathNameW(str(self.folder), name, len(name)), 0)
+        if Path(name.value).is_relative_to(self.workspace):
+            self.skipTest("The volume did not provide an alternate workspace spelling.")
+        self.assertEqual(self.run_task("List that directory.", [self.read(name.value)]), 2)
+        self.confirm.assert_not_called()
 
     def test_guest_temp_cannot_answer_request_for_host_temp(self):
         self.assertEqual(self.run_task("统计当前用户的临时目录。", [self.read(".", target_scope="guest")]), 2)

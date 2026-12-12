@@ -4,10 +4,13 @@ import ctypes
 from dataclasses import dataclass
 import errno
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 from tempfile import TemporaryFile
+
+
+EXPORT_LIMIT = 256 * 1024
 
 
 class IsolationUnavailable(ValueError):
@@ -47,6 +50,7 @@ class LinuxSandbox:
     workspace_identity: tuple[int, int]
     launcher: Path = Path("/usr/bin/bwrap")
     guest_workspace = "/workspace"
+    guest_export = PurePosixPath("/result")
     effects = "workspace and system runtime read-only; private temporary files; network disabled"
 
     @classmethod
@@ -94,7 +98,7 @@ class LinuxSandbox:
             os.close(fd)
 
     @contextmanager
-    def launch(self, command):
+    def launch(self, command, *, output_fd=None, output_name=None):
         with TemporaryFile() as filter_file, self.workspace_fd() as workspace_fd:
             fd = filter_file.fileno()
             write_filter(fd)
@@ -110,6 +114,15 @@ class LinuxSandbox:
                     args.extend(("--symlink", os.readlink(path), str(path)))
                 elif path.is_dir():
                     args.extend(("--ro-bind", str(path), str(path)))
+            fds = (fd, workspace_fd)
+            if output_fd is not None:
+                if not Path("/usr/bin/prlimit").is_file():
+                    raise IsolationUnavailable("Install util-linux to limit the sandbox output size.")
+                args.extend(("--dir", str(self.guest_export), "--bind-fd", str(output_fd),
+                             str(self.guest_export / output_name)))
+                fds += (output_fd,)
+                limit = EXPORT_LIMIT + 1
+                command = ["/usr/bin/prlimit", f"--fsize={limit}:{limit}", "--", *command]
             args.extend((
                 "--ro-bind-fd", str(workspace_fd), "/workspace", "--tmpfs", "/tmp",
                 "--dev", "/dev", "--proc", "/proc", "--remount-ro", "/",
@@ -117,4 +130,4 @@ class LinuxSandbox:
                 "--setenv", "HOME", "/tmp", "--setenv", "TMPDIR", "/tmp",
                 "--seccomp", str(fd), "--", *(str(part) for part in command),
             ))
-            yield args, (fd, workspace_fd)
+            yield args, fds

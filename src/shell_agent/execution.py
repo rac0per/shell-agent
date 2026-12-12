@@ -4,14 +4,15 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import signal
 import subprocess
 from time import monotonic, sleep
 
 import psutil
 
-from .sandbox import LinuxSandbox
-from .windows_sandbox import GUEST_EXPORT, WindowsSandbox
+from .sandbox import EXPORT_LIMIT, LinuxSandbox
+from .windows_sandbox import WindowsSandbox
 
 
 class PolicyError(ValueError):
@@ -39,7 +40,7 @@ class Proposal:
 
     def details(self):
         if self.sandbox is not None:
-            export = ({"guest_output": str(GUEST_EXPORT / self.export_name),
+            export = ({"guest_output": str(self.sandbox.guest_export / self.export_name),
                        "destination": str(self.cwd / self.export_name)} if self.export_name else {})
             return {"decision": "approval_required", "reason": "isolated_command",
                     "executable": str(self.executable), "arguments": self.arguments,
@@ -199,11 +200,19 @@ def execute(proposal, run, *, cancelled=None):
     stdout, stderr = bytearray(), bytearray()
     truncated = False
     event = "exited"
+    artifact = None
     with ExitStack() as stack:
         argv = [proposal.executable, *proposal.arguments]
         launch_options = {}
+        staged = None
         if proposal.sandbox is not None:
-            argv, fds = stack.enter_context(proposal.sandbox.launch(argv))
+            options = {}
+            if proposal.export_name is not None:
+                staged = stack.enter_context(NamedTemporaryFile(buffering=0))
+                # An untouched slot is different from an explicitly generated empty text file.
+                staged.write(b"\xff")
+                options = {"output_fd": staged.fileno(), "output_name": proposal.export_name}
+            argv, fds = stack.enter_context(proposal.sandbox.launch(argv, **options))
             launch_options["pass_fds"] = fds
         process = stack.enter_context(subprocess.Popen(
             argv, cwd="/" if proposal.sandbox is not None else proposal.cwd, env=env,
@@ -232,4 +241,7 @@ def execute(proposal, run, *, cancelled=None):
                 buffer.extend(data[:remaining])
                 truncated |= len(data) > remaining
                 queued -= len(data)
-    return ProcessResult(process.returncode, bytes(stdout), bytes(stderr), monotonic() - started, truncated), event
+        if staged is not None and event == "exited" and process.returncode == 0:
+            data = os.pread(staged.fileno(), EXPORT_LIMIT + 1, 0)
+            artifact = None if data == b"\xff" else data
+    return ProcessResult(process.returncode, bytes(stdout), bytes(stderr), monotonic() - started, truncated, artifact), event

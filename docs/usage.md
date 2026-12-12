@@ -124,6 +124,23 @@ shell-agent run --require-isolation git status --short
 - A command can write to its private `/tmp`. That directory is discarded on exit and does not carry between steps. Files in the host project are read-only in this mode.
 - The sandbox disables TCP, UDP and Unix socket creation. Host listener inspection and report export are unavailable in this mode.
 
+To export one new workspace file, enter its name in **Sandbox output** or use
+`--sandbox-output NAME`. Write UTF-8 directly into the staged file
+`/result/NAME`. The executor binds only that file into the guest. Use a normal
+write or truncate operation. The command cannot create, rename or replace other
+files in the result directory. Export runs require util-linux's
+`/usr/bin/prlimit`, which bounds individual file writes during that run.
+
+```sh
+shell-agent run --sandbox-output summary.txt bash -c 'wc -l < source.txt > /result/summary.txt'
+```
+
+On both platforms, publication requires a successful exit and a second approval
+showing the staged bytes' preview, size, SHA-256, and host destination. Supported
+outputs are new UTF-8 `.txt`, `.md`, `.json`, `.csv`, or `.log` files up to
+256 KiB in the workspace root. The task planner can request the same review for
+an explicitly named output file. Declining publication leaves the workspace unchanged.
+
 ### Windows
 
 Enable Windows Sandbox and install the client update that provides `wsb.exe` on Windows 11 24H2 or later. Close any existing Sandbox instance before use. This backend runs the guest's built-in Windows PowerShell in a fresh VM for each approved command.

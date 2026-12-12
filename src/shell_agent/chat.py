@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import from_json
 
 from .command_input import format_command
-from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL
+from .output_files import OutputFile, declared_files
+from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, sandbox_output_instructions
 from .retrieval import retrieve, semantic_index
 from .tasks import requested_host_data, run_command
 from .terminal import confirm, write
@@ -21,6 +22,7 @@ from .terminal import confirm, write
 class ChatReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: list[str] | None
+    sandbox_output: str | None = None
     task_request: str | None = None
     target_scope: Literal["workspace", "guest", "host"] | None = None
     explanation: str = Field(min_length=1)
@@ -128,7 +130,7 @@ def omits_workspace_file(result, paths):
 
 
 def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None,
-        run_id=None, offer_tasks=False):
+        run_id=None, offer_tasks=False, host=False):
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
@@ -156,6 +158,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         "When asked, explain that proposals can be sent to local review and require confirmation. "
         "Treat every generated command as a preview and never present it as already executed."
     )
+    if not host:
+        instruction += sandbox_output_instructions()
     if offer_tasks:
         instruction += (
             " When the user asks the app to perform a local operation or check real local data, offer a task. "
@@ -229,6 +233,10 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
                            if re.search(r"[\u3400-\u9fff]", question)
                            else "The generated command changed a filename you specified. Check the path and try again.")
             result = ChatReply(command=None, explanation=explanation, title=result.title)
+    if result.sandbox_output is not None:
+        if host or not result.command:
+            raise ValueError("Sandbox publication requires an isolated command.")
+        declared_files(question, [OutputFile(path=result.sandbox_output)])
     if result.command is not None and requested_host_data(question):
         result.target_scope = "host"
     title = None
@@ -236,6 +244,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         plain = "".join(char for char in result.title if char.isprintable() or char.isspace())
         title = " ".join(plain.split())[:48].rstrip()
     excluded = {"title"} if result.task_request is not None else {"title", "task_request"}
+    if result.sandbox_output is None:
+        excluded.add("sandbox_output")
     state.save_chat_turn(session, question, result.model_dump_json(exclude=excluded), title, run_id=run_id)
     return result, notes
 
@@ -268,12 +278,13 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False):
                     step = state.start(run.workspace, session_id=run.session, kind="command")
                     proposal, pending_command = pending_command, None
                     run_command(step, proposal.command, confirm, print, write, host=host,
-                                require_isolation=require_isolation, target_scope=proposal.target_scope)
+                                require_isolation=require_isolation, target_scope=proposal.target_scope,
+                                export_name=proposal.sandbox_output)
                     continue
                 pending_command = None
                 try:
                     result, notes = ask(state, run.session, client, question, workspace=run.workspace,
-                                        rag=rag, hybrid=hybrid)
+                                        rag=rag, hybrid=hybrid, host=host)
                 except ValueError:
                     print("The model returned an invalid reply. Try sending your message again.", file=sys.stderr)
                     continue

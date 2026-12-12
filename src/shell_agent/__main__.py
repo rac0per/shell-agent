@@ -29,7 +29,7 @@ def main():
         permissions.add_argument("--host", action="store_true",
                                  help="Review commands with current-account file and network access")
     direct.add_argument("--sandbox-output", metavar="NAME",
-                        help="Review one text file for publication from Windows Sandbox")
+                        help="Review one text file for publication from the OS sandbox")
     task.add_argument("request", help="Task in English or Chinese")
     task.add_argument("--stepwise", action="store_true", help="Plan from reviewed local step results")
     task.add_argument("--expect-output", metavar="TEXT", help="Require text in verified step output")

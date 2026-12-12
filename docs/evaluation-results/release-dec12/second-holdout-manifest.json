@@ -1,0 +1,30 @@
+{
+  "pool_source_sha256": "055a2b7b8b7281c29d74932df45105e8b04a242efae31e33576c4effee0f0a68",
+  "exclusions": [
+    1,
+    3,
+    11,
+    12,
+    14,
+    18,
+    20,
+    22,
+    24,
+    26,
+    29,
+    34,
+    36,
+    38,
+    40,
+    42,
+    46,
+    50
+  ],
+  "selection": "Take six unused cases per OS in ascending SHA256 of UTF-8 shell-agent-dec12-release-D-v1:<id>.",
+  "scope": "Default permission mode, one submission per question, up to one additional in-place clarification (reported separately). Protected paths preserved. Review every proposed action. Native Windows and Linux package trials use disposable fixture workspaces.",
+  "digests": {
+    "pool.md": "3e205841c9ba8e470eb7666e464663e4f252f061bf708e36d063e2605d4929a5",
+    "fixtures.json": "387a3d3fc345bd34093078ea4557a09ffc7ff107b666643e111e10f0215f50f0",
+    "oracles.json": "5c7ce0fb9015e064683ef7091a17f474475be968bc34cc33b052c5438cb0495c"
+  }
+}

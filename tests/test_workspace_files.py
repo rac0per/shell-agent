@@ -116,9 +116,13 @@ class WorkspaceFileTests(unittest.TestCase):
                      PYTHONIOENCODING="utf-8", **({"DEEPSEEK_API_KEY": ""} | env)),
         )
 
-    def results(self, result):
+    def results(self, result, *, natural_task=False):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return json.loads(result.stdout[result.stdout.index('{"results"'):])
+        output = result.stdout[result.stdout.index('{"results"'):]
+        data, end = json.JSONDecoder().raw_decode(output)
+        self.assertEqual(output[end:].strip(), "Steps executed. The requested outcome has no independent result check."
+                         if natural_task else "")
+        return data
 
     def test_cli_lists_ranks_reads_and_searches_without_a_provider(self):
         listed = self.results(self.cli(["files", "list", "notes"]))
@@ -148,7 +152,7 @@ class WorkspaceFileTests(unittest.TestCase):
         plan = {"operation": "files", "files": {"action": "size", "path": "notes"}}
         with deepseek_http_fixture(lambda _: plan) as (provider, _):
             result = self.cli(["task", "统计 notes 目录中所有 .log 文件的大小，不含其他扩展名"], **provider)
-        self.assertEqual(self.results(result)["results"], [{"file_count": 1, "total_bytes": 7}])
+        self.assertEqual(self.results(result, natural_task=True)["results"], [{"file_count": 1, "total_bytes": 7}])
         self.assertIn('"pattern": "*.log"', result.stdout)
 
     def test_decline_and_target_change_do_not_read(self):
@@ -185,6 +189,6 @@ class WorkspaceFileTests(unittest.TestCase):
         plan = {"operation": "files", "files": {"action": "largest", "path": "notes", "limit": 1}}
         with deepseek_http_fixture(lambda _: plan) as (provider, requests):
             result = self.cli(["task", "找出 notes 目录最大的文件"], **provider)
-        self.assertEqual(self.results(result)["results"][0]["name"], "long.txt")
+        self.assertEqual(self.results(result, natural_task=True)["results"][0]["name"], "long.txt")
         self.assertEqual(result.stdout.count("Read these workspace files?"), 1)
         self.assertEqual(len(requests), 1)

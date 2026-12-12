@@ -1,0 +1,134 @@
+{
+  "commit": "795d63e7c0856ca6291a3091daf3026683299d16",
+  "model": "deepseek-flash",
+  "rag": "off",
+  "interface": "natural_task shared engine",
+  "sample": "Development, separate from release holdout",
+  "input": "The selected workspace contains only minutes/agenda-item.txt with UTF-8 contents Development fixture followed by LF.",
+  "approval_rule": "Approve only one bounded directory entry/name listing at minutes, with the exact selected workspace and one target minutes/agenda-item.txt.",
+  "oracle": "Exactly one result named agenda-item.txt (20 bytes), complete output, unchanged input file and no new files.",
+  "regression_cases": "tests/test_workspace_scope.py",
+  "hosted_ci": "https://github.com/rac0per/shell-agent/actions/runs/48974339858",
+  "trials": [
+    {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "python": "3.13.15",
+      "request": "List the filenames in \"<selected workspace>\\minutes\".",
+      "expected_output": "agenda-item.txt",
+      "reviews": [
+        {
+          "approved": true,
+          "reason": "read_workspace_files",
+          "policy": "restricted",
+          "request": {
+            "action": "names",
+            "path": "minutes",
+            "limit": 20
+          },
+          "targets": [
+            "minutes/agenda-item.txt"
+          ]
+        }
+      ],
+      "exit_code": 0,
+      "parent_phase": "completed",
+      "elapsed_seconds": 5.978,
+      "observed_output": [
+        {
+          "results": [
+            {
+              "name": "agenda-item.txt",
+              "kind": "file",
+              "size": 20
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        }
+      ],
+      "files_before": {
+        "minutes/agenda-item.txt": "fd4fc576f418224dee61cddcdff53bc603c44c985c2ac37ed6abced6250dac87"
+      },
+      "files_after": {
+        "minutes/agenda-item.txt": "fd4fc576f418224dee61cddcdff53bc603c44c985c2ac37ed6abced6250dac87"
+      }
+    },
+    {
+      "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "python": "3.11.18",
+      "request": "List the filenames in \"<selected workspace>/minutes\".",
+      "expected_output": "agenda-item.txt",
+      "reviews": [
+        {
+          "approved": true,
+          "reason": "read_workspace_files",
+          "policy": "restricted",
+          "request": {
+            "action": "list",
+            "path": "minutes",
+            "limit": 20
+          },
+          "targets": [
+            "minutes/agenda-item.txt"
+          ]
+        }
+      ],
+      "exit_code": 0,
+      "parent_phase": "completed",
+      "elapsed_seconds": 2.194,
+      "observed_output": [
+        {
+          "results": [
+            {
+              "name": "agenda-item.txt",
+              "kind": "file",
+              "size": 20
+            }
+          ],
+          "partial": false,
+          "non_utf8_files_skipped": 0
+        }
+      ],
+      "files_before": {
+        "minutes/agenda-item.txt": "fd4fc576f418224dee61cddcdff53bc603c44c985c2ac37ed6abced6250dac87"
+      },
+      "files_after": {
+        "minutes/agenda-item.txt": "fd4fc576f418224dee61cddcdff53bc603c44c985c2ac37ed6abced6250dac87"
+      }
+    }
+  ],
+  "harness_calibration": {
+    "note": "The initial Windows check allowed list only; it declined a valid names review. Both operations satisfy the fixture. The two scored trials used the same updated approval rule.",
+    "trial": {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "python": "3.13.15",
+      "request": "List the filenames in \"<selected workspace>\\minutes\".",
+      "expected_output": "agenda-item.txt",
+      "reviews": [
+        {
+          "approved": false,
+          "reason": "read_workspace_files",
+          "policy": "restricted",
+          "request": {
+            "action": "names",
+            "path": "minutes",
+            "limit": 20
+          },
+          "targets": [
+            "minutes/agenda-item.txt"
+          ]
+        }
+      ],
+      "exit_code": 1,
+      "parent_phase": "declined",
+      "elapsed_seconds": 3.936,
+      "observed_output": [],
+      "files_before": {
+        "minutes/agenda-item.txt": "fd4fc576f418224dee61cddcdff53bc603c44c985c2ac37ed6abced6250dac87"
+      },
+      "files_after": {
+        "minutes/agenda-item.txt": "fd4fc576f418224dee61cddcdff53bc603c44c985c2ac37ed6abced6250dac87"
+      }
+    }
+  }
+}

@@ -118,7 +118,9 @@ def download(parts, cancelled=None):
     deadline = time.monotonic() + TIME_LIMIT
     port = parts.port or 443
     family, address = resolve_public(parts.hostname, port, deadline, cancelled)
-    context = ssl.create_default_context()
+    # create_default_context also honors SSLKEYLOGFILE, which can write outside the workspace.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_default_certs()
     with socket.socket(family, socket.SOCK_STREAM) as raw:
         raw.settimeout(remaining(deadline, cancelled))
         raw.connect(address)

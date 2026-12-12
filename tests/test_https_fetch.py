@@ -63,8 +63,8 @@ class FetchTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.port = self.server.server_port
         self.origin = f"https://download.test:{self.port}"
-        client_context = ssl.create_default_context(cafile=str(cert))
-        self.enter_cleanup(patch("shell_agent.https_fetch.ssl.create_default_context", return_value=client_context))
+        self.enter_cleanup(patch.object(ssl.SSLContext, "load_default_certs",
+                                        lambda context: context.load_verify_locations(str(cert))))
         self.resolve = self.enter_cleanup(patch("shell_agent.https_fetch.socket.getaddrinfo", return_value=[
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", self.port))]))
         # Keep production public-address checks and hostname verification; only

@@ -117,6 +117,20 @@ Select a workspace and use Chat or `shell-agent task --stepwise` in Default mode
 - **Download a text resource.** Give the full public HTTPS URL and a separate new workspace filename. The first review authorizes that fetch; the second publishes the resulting bytes. Requests use no ambient credentials and accept no redirects. Local network endpoints are excluded. The time limit is 15 seconds and the byte limit is 256 KiB. General commands inside the OS sandbox continue to have no network access.
 - **Chain the two.** Ask to fetch the URL as `orders.csv`, then select named columns into `summary.csv`. Inspect each read and each publication. A refused later step can leave an earlier, approved file on disk; the history records both steps.
 
+### Five-minute desktop acceptance
+
+1. Open a new workspace containing only `orders.csv` with the following three lines.
+
+   ```csv
+   id,note,value
+   2,first,"a,b"
+   1,second,10
+   ```
+
+2. In Chat ask: **从 orders.csv 中依次选取 value 和 id 两列，保存为 summary.csv。** Select **Review plan**. Verify the source, column order and destination. Approve the read, then decline publication. The workspace should still contain only the original file.
+3. Submit the same request again and approve both reviews. Open `summary.csv`. The header should be `value,id`; the data rows should be `"a,b",2` and `10,1` in that order. The original file should be unchanged.
+4. Repeat with the same destination. Confirm the existing file is preserved. Use Run history to identify which review or check stopped the request.
+
 ## Command sandbox
 
 Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** under execution permissions in the desktop app, when you want to require this profile even for commands eligible for the default restricted review. Capability checks stop the command before launch if the required sandbox is unavailable.

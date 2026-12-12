@@ -55,12 +55,23 @@ def prepare_isolation(run, show, *, operation=None):
         return None
 
 
-def requested_host_data(request):
-    text = request.casefold()
+def relative_workspace_mentions(request, workspace):
+    if workspace is None:
+        return request
+    pattern = re.escape(str(workspace))
+    if os.name == "nt":
+        pattern = pattern.replace(re.escape("\\"), r"[\\/]")
+    return re.sub(pattern + r"""(?=$|[\\/\s"'，。,;)])""", ".", request, flags=re.I if os.name == "nt" else 0)
+
+
+def requested_host_data(request, workspace=None):
+    text = relative_workspace_mentions(request, workspace)
+    # Explicit host concepts in prose. Quoted path names are still data.
+    text = re.sub(r"""["'`“][^"'“”`\n]*[\\/][^"'“”`\n]*["'”`]""", " ", text)
     return bool(re.search(
-        r"\b(?:host|local machine|my computer|current user(?:'s)?|my)\b.{0,40}\b(?:temp(?:orary)?|desktop)\b"
-        r"|(?:本机|宿主机|当前用户|我电脑|我的电脑).{0,24}(?:临时目录|临时文件|桌面)",
-        text,
+        r"\b(?:my|host(?:'s)?|current user(?:'s)?|(?:my|the) computer's)\s+(?:temp(?:orary)?(?:\s+directory)?|desktop)\b"
+        r"|(?:本机|宿主机|当前用户|我的电脑)(?:的|当前用户的?)?(?:临时目录|临时文件|桌面)",
+        text, re.I,
     ))
 
 
@@ -621,21 +632,25 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     file_check = None
     file_cache = {}
     review_outputs = True
+    clarified_scope = None
     index = 0
     while index <= 4:
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
         try:
-            plan = plan_task(planner_request, model, previous=run.context(), session=run.session,
+            plan = plan_task(planner_request, model, previous=run.context(), session=run.session, workspace=run.workspace,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
                              required_artifacts=required_artifacts, clarifications=tuple(clarifications), api_key=api_key)
         except ValidationError as error:
-            run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
-            show("The model returned an invalid task plan. No command was started for this plan.")
-            for issue in error.errors(include_input=False, include_url=False):
-                show(f"Invalid plan field {issue['loc'] or ('plan',)} ({issue['type']}).")
-            return 2
+            issues = error.errors(include_input=False, include_url=False)
+            if any(issue["type"] != "outside_workspace" for issue in issues):
+                run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
+                show("The model returned an invalid task plan. No command was started for this plan.")
+                for issue in issues:
+                    show(f"Invalid plan field {issue['loc'] or ('plan',)} ({issue['type']}).")
+                return 2
+            plan = None
         except ValueError as error:
             run.transition("planning", "failed", "planning_failed", done=True)
             show(str(error))
@@ -646,6 +661,34 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
+        if clarified_scope is not None and plan is not None and plan.operation not in {"complete", "unsupported", "clarify"}:
+            if plan.operation != "files" or Path(plan.files.path) != clarified_scope:
+                run.transition("planning", "clarification_required", "target_mismatch", done=True)
+                show(f"The proposal does not read the confirmed workspace path {str(clarified_scope)!r}. No step started.")
+                return 2
+        scoped_read = plan is not None and plan.operation in {"files", "compare", "command"}
+        host_target = scoped_read and (plan.target_scope == "host"
+                                       or clarified_scope is None and requested_host_data(task_details, run.workspace))
+        if plan is None or (host_target and (not host or sandbox is not None or plan.operation != "command")):
+            if clarify is None or clarified_scope is not None:
+                run.transition("planning", "clarification_required", "host_scope_required", done=True)
+                show(HOST_SCOPE_MESSAGE)
+                return 2
+            question = (f"The proposed target needs host access. Selected workspace: {run.workspace}. "
+                        "To read a different target here, enter a relative file or folder (. for the workspace). "
+                        "To keep the original host target, cancel and select current-account permissions.")
+            answer = collect_clarification(run, question, clarify, cancelled, show)
+            if answer is None:
+                return 130
+            try:
+                path = FileRequest(action="list", path=answer["answer"].strip()).path
+            except ValueError:
+                run.transition("planning", "clarification_required", "host_scope_required", done=True)
+                show("Enter a relative workspace path without parent traversal. No permission was changed.")
+                return 2
+            clarified_scope = Path(path)
+            clarifications.append(answer)
+            continue
         if plan.operation == "clarify" and clarify is not None:
             answer = collect_clarification(run, plan.message, clarify, cancelled, show)
             if answer is None:
@@ -713,11 +756,6 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                                  sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
                                  clarify=clarify, clarifications=clarifications, api_key=api_key,
                                  output_files=rules)
-        if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command", "compare"}:
-            if not host or sandbox is not None or plan.operation in {"files", "compare"}:
-                run.transition("planning", "clarification_required", "host_scope_required", done=True)
-                show(HOST_SCOPE_MESSAGE)
-                return 2
         if plan.requires_isolation and sandbox is None and (host or plan.operation != "command"):
             run.transition("planning", "unsupported", "isolation_not_selected", done=True)
             show("This proposal requires OS isolation. Submit it as a sandbox-compatible command.")
@@ -839,7 +877,7 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
         return cancel_planning(run, show)
     while True:
         try:
-            plan = plan_task(request, model, session=run.session, host=True, rag=rag, diagnostic=show,
+            plan = plan_task(request, model, session=run.session, workspace=run.workspace, host=True, rag=rag, diagnostic=show,
                              local_tool_help=evidence, clarifications=tuple(clarifications), api_key=api_key)
             if plan.operation == "command" and not plan.requires_isolation and plan.target_scope != "guest":
                 arguments = approved_tool_arguments(plan.argv, executable, tool.subcommand, evidence["help"])

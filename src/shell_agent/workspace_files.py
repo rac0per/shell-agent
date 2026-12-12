@@ -9,7 +9,8 @@ import stat
 from time import time_ns
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from .listeners import pinned_workspace
 from .log_archive import READ_FLAGS, local_file, source_identity
@@ -21,10 +22,23 @@ SIZE_ENTRIES = 1000
 OUTPUT_BYTES = 32 * 1024
 
 
+def planned_workspace_path(value, info):
+    workspace = (info.context or {}).get("workspace")
+    if workspace is None:
+        return value
+    path = Path(value)
+    if ".." in path.parts or (path.anchor and not path.is_relative_to(workspace)):
+        raise PydanticCustomError("outside_workspace", "The proposed read target is outside the selected workspace.")
+    return str(path.relative_to(workspace)) if path.anchor else value
+
+
+WorkspaceReadPath = Annotated[str, AfterValidator(planned_workspace_path)]
+
+
 class FileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["list", "largest", "tail", "search", "size", "env_keys", "names"]
-    path: str = "."
+    path: WorkspaceReadPath = "."
     limit: Annotated[int, Field(strict=True, gt=0, le=100)] = 20
     older_than_days: Annotated[int, Field(strict=True, ge=0)] | None = None
     pattern: str | None = None

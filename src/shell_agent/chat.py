@@ -237,7 +237,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         if host or not result.command:
             raise ValueError("Sandbox publication requires an isolated command.")
         declared_files(question, [OutputFile(path=result.sandbox_output)])
-    if result.command is not None and requested_host_data(question):
+    if result.command is not None and requested_host_data(question, workspace):
         result.target_scope = "host"
     title = None
     if first_message is not None and result.title:

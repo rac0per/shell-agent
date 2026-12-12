@@ -21,3 +21,28 @@ Two other trials with the original launcher timed out on a trivial read, once at
 ## Decision
 
 Keep one guest per approved command. The shared guest saved about 14 seconds in the final comparison. It also retained the earlier command's processes and writable guest state while later commands ran as guest SYSTEM. A later approval could no longer assume a fresh interpreter environment. The current publication path stops the VM before reading and approving the exported bytes. A shared VM would require an independently protected per-step result channel and process cleanup before offering equivalent guarantees. Ordinary read-only workspace file queries use the built-in reader and avoid a VM launch.
+
+## Reviewed text export on December 12
+
+One Windows 11 build 26300 trial used Python 3.13.15 and an installed wheel built from the integration working tree. The wheel SHA-256 was `2862220403b4f3cce61ba8bfc719b876576817ed53d46ab497132cb2f01fd573`. This is a development measurement. A separate planning turn asked DeepSeek for the installed Git version and took 3.333 s. The timed export used fixed PowerShell arguments so model variability could not change the workload.
+
+| Export phase | Seconds |
+| --- | ---: |
+| Preflight and first approval display | 0.705 |
+| From approval decision to guest start request | 0.011 |
+| Guest startup and PowerShell readiness | 4.434 |
+| Approved command runner invocation | 5.645 |
+| Guest shutdown and result collection | 0.874 |
+| Prepare publication preview | 0.022 |
+| Publish reviewed bytes after approval and return | 0.021 |
+| Total fixed export | 11.711 |
+
+The automated reviewer decided both prompts within 0.001 s. The timer starts at task submission and excludes user think time and application launch. The verifier read the workspace and found exactly one file containing the six approved bytes. Both native phase messages appear in the live execution output. This single trial does not establish a latency percentile.
+
+To repeat on a Windows installation with an available Sandbox, install the wheel being tested into a venv, then run the script from this checkout using that venv's Python. The optional `--live-planner` flag uses the configured DeepSeek key for a separate read-only planning measurement.
+
+```powershell
+python scripts/measure_windows_timing.py --live-planner --output timing.json
+```
+
+The [raw trial record](evaluation-results/windows-timing-20261212.json) contains monotonic offsets for both review decisions, guest startup, readiness, execution, shutdown and publication.

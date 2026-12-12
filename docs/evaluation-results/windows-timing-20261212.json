@@ -1,0 +1,49 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.15",
+  "events": [
+    {
+      "event": "execution_review_open",
+      "elapsed_seconds": 0.7045
+    },
+    {
+      "event": "execution_review_decided",
+      "elapsed_seconds": 0.7045
+    },
+    {
+      "event": "vm_start",
+      "elapsed_seconds": 0.7152
+    },
+    {
+      "event": "runner_start",
+      "elapsed_seconds": 5.1496
+    },
+    {
+      "event": "shutdown_start",
+      "elapsed_seconds": 10.7943
+    },
+    {
+      "event": "vm_stopped_result_read",
+      "elapsed_seconds": 11.6679
+    },
+    {
+      "event": "publication_review_open",
+      "elapsed_seconds": 11.6902
+    },
+    {
+      "event": "publication_review_decided",
+      "elapsed_seconds": 11.6902
+    },
+    {
+      "event": "workflow_returned",
+      "elapsed_seconds": 11.7113
+    }
+  ],
+  "separate_planner_probe": {
+    "model": "deepseek-flash",
+    "seconds": 3.333,
+    "operation": "git_version"
+  },
+  "exit_code": 0,
+  "verified": true
+}

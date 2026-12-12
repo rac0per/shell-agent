@@ -11,12 +11,24 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .retrieval import planner_index, retrieve
 from .output_files import OutputFile, declared_files
+from .sandbox import LinuxSandbox
+from .windows_sandbox import WindowsSandbox
+from .https_fetch import FetchRequest
+from .csv_projection import CsvProjection
 from .tool_help import ToolRequest
 from .workspace_files import FileRequest
 
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 DEEPSEEK_MODEL = "deepseek-flash"
+
+
+def sandbox_output_instructions():
+    directory = WindowsSandbox.guest_export if os.name == "nt" else LinuxSandbox.guest_export
+    return (f" For a command producing one explicitly named new workspace text file, set sandbox_output "
+            f"to its basename and write UTF-8 to {directory / 'NAME'} (replace NAME with that basename). "
+            "The user separately approves publication of the resulting bytes. Supported extensions: "
+            ".txt, .md, .log, .json, .csv; limit 256 KiB. Otherwise omit sandbox_output.")
 
 
 class Comparison(BaseModel):
@@ -44,9 +56,10 @@ class CompletionCriteria(BaseModel):
 
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["command", "git_version", "git_status", "listeners", "log_archive", "files",
+    operation: Literal["fetch_https", "project_csv", "command", "git_version", "git_status", "listeners", "log_archive", "files",
                        "clarify", "complete", "unsupported", "tool_help", "compare"]
     argv: list[str] | None = None
+    sandbox_output: str | None = None
     diagnose_failure: bool = False
     requires_isolation: bool = False
     target_scope: Literal["workspace", "guest", "host"] | None = None
@@ -65,6 +78,8 @@ class TaskPlan(BaseModel):
     criteria: CompletionCriteria | None = None
     comparison: Comparison | None = None
     files: FileRequest | None = None
+    projection: CsvProjection | None = None
+    fetch: FetchRequest | None = None
     tool: ToolRequest | None = None
     output_files: list[OutputFile] = Field(default_factory=list, max_length=32)
 
@@ -77,6 +92,13 @@ class TaskPlan(BaseModel):
 
     @model_validator(mode="after")
     def validate_payload(self):
+        if self.sandbox_output is not None and (self.operation != "command" or self.sandbox_output not in
+                                                {item.path for item in self.output_files}):
+            raise ValueError("A sandbox output requires a command and its destination in output_files.")
+        if (self.operation == "fetch_https") != (self.fetch is not None):
+            raise ValueError("Only fetch_https takes a download request.")
+        if (self.operation == "project_csv") != (self.projection is not None):
+            raise ValueError("Only project_csv takes a projection.")
         if self.diagnose_failure and self.operation != "command":
             raise ValueError("Only a command can request failure diagnosis.")
         if (self.operation == "compare") != (self.comparison is not None):
@@ -224,6 +246,13 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         '{"kind":"filename_stems","left":"images","right":"labels"}}. For missing or empty config keys '
         'use compare kind env_keys with template on left and actual file on right. Never tail configuration '
         'files to inspect keys. Freeze every requested pair in criteria.comparisons on the first step, with the same kind, left and right fields. Use operations ["compare"]. For a read-only date/size preview use list with older_than_days. '
+        "For selecting columns from one workspace CSV into a new CSV, use project_csv with projection "
+        "{source, destination, columns}. Preserve the requested column order. Name all required outputs. "
+        "Ask for missing filenames or columns. Do not use project_csv for row filtering or aggregation. "
+        "For a download use fetch_https with fetch={url,destination}. The user must give the exact public "
+        "HTTPS URL and a new workspace text filename. Ask for either if missing. For download then project, "
+        "ask for the intermediate CSV filename if unnamed. After publication, continue with project_csv. "
+        "Both operations can run in default mode and cannot run under required OS isolation. "
         "Use the built-in operations for their documented scope. "
         "On the first executable proposal, including tool_help, declare ALL requested workspace output files "
         "in output_files, using paths explicitly supplied by the user. Never include inputs or console output. "
@@ -254,7 +283,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
             instruction += (
                 " The requested execution uses Windows Sandbox with a read-only project copy. "
                 "Use operation command and the guest's built-in powershell with -NoProfile -NonInteractive -Command. "
-                "Use relative project paths. Only guest temporary storage is writable for the current command."
+                "Use relative project paths. Temporary storage is private to the current command."
             )
         else:
             instruction += (
@@ -280,6 +309,8 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                         "with an approved platform command, even when no built-in matches. Use PowerShell on Windows "
                         "or python3 -c on Linux for Markdown, CSV and similar formats. Output relative paths. "
                         'Example: "output_files":[{"path":"result.csv"}]. Omit unused optional fields.')
+    if not host:
+        instruction += sandbox_output_instructions()
     if runtimes:
         instruction += (" For inline scripts use an exact executable path from these local interpreters: "
                         + json.dumps(runtimes) + ". Windows Store installation aliases are excluded.")

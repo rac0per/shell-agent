@@ -499,6 +499,39 @@ class DesktopTests(unittest.TestCase):
             ui.review_plan_button.click()
             self.assertIsNone(ui.worker)
 
+    def test_chat_projects_csv_after_two_reviews(self):
+        from shell_agent.planner import TaskPlan
+
+        ui = self.ui
+        source = self.folder / "orders.csv"
+        destination = self.folder / "summary.csv"
+        original = b'id,unused,value\r\n2,x,"a,b"\r\n1,y,10\r\n'
+        source.write_bytes(original)
+        goal = "Select value and id from orders.csv and save to summary.csv."
+        proposal = TaskPlan(operation="project_csv", projection={
+            "source": "orders.csv", "destination": "summary.csv", "columns": ["value", "id"],
+        }, output_files=[{"path": "summary.csv"}])
+        reply = {"command": None, "task_request": goal, "explanation": "Review the CSV transformation."}
+        with patch("shell_agent.chat.OpenAI") as client, patch("shell_agent.planner.plan_task", side_effect=[
+            proposal, TaskPlan(operation="complete", message="The requested CSV was produced.")
+        ]):
+            client.return_value.__enter__.return_value.chat.completions.create.return_value = nullcontext(
+                [chat_chunk(json.dumps(reply)), chat_chunk(finish_reason="stop")])
+            ui.question.setText(goal)
+            ui.send_button.click()
+            self.wait_done()
+            ui.review_plan_button.click()
+            self.wait_review()
+            self.assertIn("orders.csv", ui.review_preview.toPlainText())
+            ui.approve.click()
+            self.wait_review()
+            self.assertIn("summary.csv", ui.review_preview.toPlainText())
+            self.assertFalse(destination.exists())
+            ui.approve.click()
+            self.wait_done()
+        self.assertEqual(destination.read_bytes(), b'value,id\r\n"a,b",2\r\n10,1\r\n')
+        self.assertEqual(source.read_bytes(), original)
+
     def test_new_chat_turn_expires_an_unopened_task_offer(self):
 
         ui = self.ui

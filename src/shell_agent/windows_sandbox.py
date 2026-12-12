@@ -1,7 +1,8 @@
 """Run an approved command inside a dedicated Windows Sandbox VM."""
 from contextlib import contextmanager
 import ctypes
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Callable
 from importlib.resources import files
 import json
 import os
@@ -15,11 +16,10 @@ from uuid import uuid4
 from xml.etree import ElementTree as ET
 
 from .listeners import pinned_workspace
-from .sandbox import IsolationUnavailable
+from .sandbox import EXPORT_LIMIT, IsolationUnavailable
 
 
 GUEST_ROOT = PureWindowsPath(r"C:\ShellAgent")
-EXPORT_LIMIT = 256 * 1024
 GUEST_EXPORT = GUEST_ROOT / "result" / "export"
 POWERSHELL = PureWindowsPath(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
 RUNNER_COMMAND = (
@@ -107,7 +107,9 @@ class WindowsSandbox:
     workspace: Path
     workspace_identity: tuple[int, int]
     launcher: Path
+    progress: Callable[[str], None] | None = field(default=None, repr=False, compare=False)
     guest_workspace = str(GUEST_ROOT / "workspace")
+    guest_export = GUEST_EXPORT
     effects = "guest SYSTEM; read-only project copy; private temporary files; network disabled"
 
     @classmethod
@@ -195,7 +197,10 @@ class WindowsSandbox:
             setup_complete = False
             try:
                 safe_to_remove = False
-                startup_deadline = monotonic() + 75
+                if self.progress:
+                    self.progress("Starting a fresh Windows Sandbox and waiting for PowerShell…")
+                startup = monotonic()
+                startup_deadline = startup + 75
                 response = self.invoke(["start", "--id", instance, "--config", config_xml(root)],
                                        deadline=startup_deadline, cancelled=cancelled)
                 if str(json.loads(response.decode("utf-8-sig"))["Id"]).casefold() != instance:
@@ -205,8 +210,13 @@ class WindowsSandbox:
                 self.invoke(["exec", "--id", instance, "--run-as", "System",
                              "--command", f'{POWERSHELL} -NoProfile -NonInteractive -Command "exit 0"'],
                             deadline=startup_deadline, cancelled=cancelled)
+                if self.progress:
+                    self.progress(f"Sandbox ready after {monotonic() - startup:.1f}s. Running the approved command…")
+                executing = monotonic()
                 self.invoke(["exec", "--id", instance, "--run-as", "System", "--command", RUNNER_COMMAND],
                             deadline=monotonic() + 15, cancelled=cancelled)
+                if self.progress:
+                    self.progress(f"Command runner returned after {monotonic() - executing:.1f}s. Closing the sandbox…")
             except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
                 on_cancel()
                 event = "cancelled" if isinstance(error, KeyboardInterrupt) else "timed_out"

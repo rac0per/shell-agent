@@ -27,7 +27,6 @@ from .output import decode_output
 from .sandbox import IsolationUnavailable
 from .state import State
 from .tasks import export_filename_valid, natural_task, prepare_isolation, report_filename_valid, run_command, sandbox_backend
-from .windows_sandbox import GUEST_EXPORT
 
 
 CREDENTIAL = ("Shell Agent V2", "DeepSeek API key")
@@ -121,6 +120,7 @@ def review_document(spec):
         parts.append(section("File query", rows))
     for title, key in (
         ("Working directory", "cwd"), ("Host workspace", "workspace_source"), ("Directory", "directory"),
+        ("Source", "source"), ("Columns in output order", "columns"), ("Reviewed URL", "url"),
         ("Bytes per file", "bytes_per_file"), ("Maximum entries", "max_entries"),
         ("Guest output path", "guest_output"), ("Destination", "destination"), ("Output", "output"),
         ("Size in bytes", "size"), ("SHA-256", "sha256"), ("First 1,024 characters", "preview"),
@@ -192,6 +192,7 @@ DRAFT_DEFAULTS = {
     "command_line": "", "command_output": "", "command_permissions": PermissionMode.DEFAULT,
 }
 RUN_OPERATIONS = {
+    "project_csv": "Select CSV columns", "fetch_https": "Download file",
     "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
     "sandbox_output": "Publish sandbox output", "export": "Export TCP report", "log_archive": "Archive logs", "files": "Query workspace files",
 }
@@ -220,6 +221,8 @@ def failure_summary(run):
         return f'The command exited with code {event["result"]}. See the output below.'
     if event["event"] != "unverified_completion":
         return {
+            "csv_projection_failed": "Could not select these columns. Check the source header and the details below.",
+            "project_csv_publish_failed": "Could not create the CSV. Check the workspace and choose a new name.",
             "launch_failed": "The execution environment failed while starting or running the command.",
             "planning_failed": "The planner could not produce a usable plan.",
             "sandbox_output_invalid": "The command exited successfully, but the sandbox did not return a valid file.",
@@ -238,7 +241,7 @@ def failure_summary(run):
         "output_files_unverified": "The requested output files could not be verified. See the file checks below.",
     }.get(details.get("reason"), "")
     if details.get("reason") == "criteria_not_met":
-        checks = [RUN_OPERATIONS[operation] for operation in details["operations"]]
+        checks = [RUN_OPERATIONS.get(operation, operation) for operation in details["operations"]]
         if details["report_missing"]:
             checks.append("Verify the required report")
         return "The task result could not be verified.\nStill required\n" + "\n".join(f"• {check}" for check in checks)
@@ -535,12 +538,10 @@ class Desktop(QMainWindow):
         fields.addRow("Command", self.command_line)
         self.command_output = QLineEdit()
         self.command_output.setPlaceholderText("Optional new .txt, .md, .json, .csv or .log file")
-        if os.name == "nt":
-            fields.addRow("Sandbox output", self.command_output)
+        fields.addRow("Sandbox output", self.command_output)
         layout.addLayout(fields)
         self.guest_output_hint = label("", "muted")
-        if os.name == "nt":
-            layout.addWidget(self.guest_output_hint)
+        layout.addWidget(self.guest_output_hint)
         self.command_output.textChanged.connect(self.show_guest_output_path)
         self.show_guest_output_path(self.command_output.text())
         shell = "PowerShell" if os.name == "nt" else "Bash"
@@ -555,7 +556,8 @@ class Desktop(QMainWindow):
 
     def show_guest_output_path(self, value):
         filename = value.strip()
-        path = GUEST_EXPORT / filename if export_filename_valid(filename) else GUEST_EXPORT
+        directory = sandbox_backend().guest_export
+        path = directory / filename if export_filename_valid(filename) else directory
         self.guest_output_hint.setText(f"Write the output in {path}. Publishing requires a second approval.")
 
     def build_review(self):
@@ -810,7 +812,7 @@ class Desktop(QMainWindow):
 
         self.start_job(kind, work, summary=Path(argv[0]).name)
 
-    def submit_task(self):
+    def submit_task(self, *, planner_context=None):
         if self.worker is not None:
             return
         request = self.request.toPlainText().strip()
@@ -829,6 +831,7 @@ class Desktop(QMainWindow):
             return
         mode = self.task_permissions.checkedId()
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
+                       planner_context=planner_context,
                        host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set)
         self.ensure_session()
         self.task_sessions.add(self.draft_context)
@@ -863,11 +866,12 @@ class Desktop(QMainWindow):
         self.chat_status.pop(self.session, None)
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
         self.start_job("chat", partial(self.ask, question=question, key=key, followup=followup,
-                                       prior_goal=format_command(preview.command) if preview else prior_goal),
+                                       prior_goal=format_command(preview.command) if preview else prior_goal,
+                                       host=self.chat_permissions.checkedId() == PermissionMode.HOST),
                        summary=question)
         self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
-    def ask(self, run, *, question, key, followup=False, prior_goal=None):
+    def ask(self, run, *, question, key, followup=False, prior_goal=None, host=False):
         from openai import OpenAIError
 
         from .chat import ChatReply, ask, chat_client
@@ -887,7 +891,7 @@ class Desktop(QMainWindow):
                 with chat_client(key) as client:
                     response, notes = ask(
                         run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
-                        offer_tasks=True, on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
+                        offer_tasks=True, host=host, on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
                     )
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)
@@ -918,22 +922,21 @@ class Desktop(QMainWindow):
         current = history[0]
         goal = json.loads(current["answer"])["task_request"].strip()
         request = current["question"]
-        if goal != request:
-            request += f"\n\nContext resolving the same request:\n{goal}"
         self.chat_task_turns.pop(self.session)
         self.request.setPlainText(request)
         self.stepwise.setChecked(True)
         self.expected_output.clear()
         self.expected_report.clear()
         self.task_permissions.button(self.chat_permissions.checkedId()).setChecked(True)
-        self.submit_task()
+        self.submit_task(planner_context=goal if goal != request else None)
 
     def review_chat(self):
         if self.worker is None and self.session in self.chat_previews:
             proposal = self.chat_previews.pop(self.session)
             mode = self.chat_permissions.checkedId()
             self.start_command(proposal.command, host=mode == PermissionMode.HOST, kind="preview",
-                               require_isolation=mode == PermissionMode.ISOLATED, target_scope=proposal.target_scope)
+                               require_isolation=mode == PermissionMode.ISOLATED, target_scope=proposal.target_scope,
+                               export_name=proposal.sandbox_output)
 
     def start_job(self, kind, work, *, summary, require_isolation=False):
         self.ensure_session()

@@ -1,8 +1,10 @@
 """Run local tasks with a caller-supplied review and output interface."""
 from dataclasses import replace as replace_proposal
 from datetime import datetime, timezone
+import csv
 from hashlib import sha256
 import json
+import http.client
 import os
 import re
 from pathlib import Path
@@ -14,11 +16,13 @@ from zipfile import BadZipFile
 import psutil
 
 from .artifacts import missing_artifacts, requested_artifacts
+from .https_fetch import download
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose, resolve_program
 from .listeners import ReportInterrupted, export_report, pinned_workspace, snapshot
 from .log_archive import ArchiveCancelled, publish_archive, select_logs
+from .csv_projection import project_csv
 from .output import decode_output
-from .output_files import FileVerification, declared_files
+from .output_files import FileVerification, OutputFile, declared_files, missing_output_names
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .workspace_files import FileRequest, SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import EXPORT_LIMIT, WindowsSandbox
@@ -41,7 +45,10 @@ def sandbox_backend():
 
 def prepare_isolation(run, show, *, operation=None):
     try:
-        return sandbox_backend().prepare(run.workspace)
+        backend = sandbox_backend().prepare(run.workspace)
+        if isinstance(backend, WindowsSandbox):
+            backend = replace_proposal(backend, progress=show)
+        return backend
     except IsolationUnavailable as error:
         run.transition("planning", "unsupported", "isolation_unavailable", operation, done=True)
         show(f"Required file or network isolation is unavailable. No process started. {error}")
@@ -70,9 +77,9 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     elif command[:2] == ["git", "status"]:
         op = "git_status"
     if export_name is not None:
-        if os.name != "nt" or host or not export_filename_valid(export_name):
+        if host or not export_filename_valid(export_name):
             run.transition("planning", "invalid", "invalid_sandbox_output", op, done=True)
-            show("Choose a new .txt, .md, .json, .csv or .log filename for Windows Sandbox output.")
+            show("Choose a new .txt, .md, .json, .csv or .log filename and use isolated execution.")
             return 2
         if os.path.lexists(run.workspace / export_name):
             run.transition("planning", "invalid", "sandbox_output_exists", op, done=True)
@@ -121,6 +128,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         return 2
     if export_name is not None:
         proposal = replace_proposal(proposal, export_name=export_name)
+        show(f"Write the output to {sandbox.guest_export / export_name}. A second approval will publish it "
+             f"to {run.workspace / export_name}.")
     if expected_binary is not None and binary_fingerprint(proposal.executable) != expected_binary:
         run.transition("planning", "failed", "executable_changed", op, done=True)
         show("The executable changed after help was read. Start a new task to inspect it again.")
@@ -147,7 +156,13 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         show(f"Exit 0 | sandbox stopped | {result.elapsed:.3f}s")
         if result.truncated:
             show(f"Output truncated to {OUTPUT_LIMIT} bytes per stream.")
-        return publish_sandbox_output(run, proposal, result.artifact, confirm, show, cancelled)
+        status = publish_sandbox_output(run, proposal, result.artifact, confirm, show, cancelled)
+        if status == 0 and observed is not None:
+            observed.append({"operation": op, "exit_code": 0, "artifact": export_name,
+                             "stdout": decode_output(result.stdout[:observation_limit]),
+                             "stderr": decode_output(result.stderr[:observation_limit]),
+                             "verification": "sandbox_output_published"})
+        return status
     verification = None
     status = result.returncode
     audit_event = event
@@ -199,36 +214,46 @@ def export_filename_valid(filename):
 
 
 def publish_sandbox_output(run, proposal, artifact, confirm, show, cancelled):
-    operation = "sandbox_output"
-    filename = proposal.export_name
+    try:
+        reviewed = run.workspace.stat()
+        if (reviewed.st_dev, reviewed.st_ino) != proposal.sandbox.workspace_identity:
+            raise ValueError("The workspace changed after command approval. No file was published.")
+    except (OSError, ValueError) as error:
+        run.transition("running", "failed", "sandbox_output_invalid", "sandbox_output", done=True)
+        show(str(error))
+        return 1
+    return publish_reviewed_bytes(run, "sandbox_output", proposal.export_name, artifact, reviewed,
+                                  confirm, show, cancelled, source="sandbox output")
+
+
+def publish_reviewed_bytes(run, operation, filename, artifact, reviewed, confirm, show, cancelled, *, source):
     destination = run.workspace / filename
     try:
+        if not export_filename_valid(filename):
+            raise ValueError("Choose a new text filename in the workspace root.")
         if artifact is None:
             raise ValueError(f"The sandbox did not produce {filename}. No file was published.")
         if len(artifact) > EXPORT_LIMIT:
-            raise ValueError(f"The sandbox output exceeds {EXPORT_LIMIT // 1024} KiB. No file was published.")
+            raise ValueError(f"The {source} exceeds {EXPORT_LIMIT // 1024} KiB. No file was published.")
         try:
             content = artifact.decode("utf-8-sig")
         except UnicodeDecodeError as error:
-            raise ValueError("The sandbox output is not UTF-8 text. No file was published.") from error
+            raise ValueError(f"The {source} is not UTF-8 text. No file was published.") from error
         if any(ord(char) < 32 and char not in "\r\n\t" for char in content):
-            raise ValueError("The sandbox output contains binary data. No file was published.")
+            raise ValueError(f"The {source} contains binary data. No file was published.")
         if destination.suffix.lower() == ".json":
             try:
                 json.loads(content)
             except (json.JSONDecodeError, RecursionError) as error:
-                raise ValueError("The sandbox output is not valid JSON. No file was published.") from error
-        reviewed = run.workspace.stat()
-        if (reviewed.st_dev, reviewed.st_ino) != proposal.sandbox.workspace_identity:
-            raise ValueError("The workspace changed after command approval. No file was published.")
+                raise ValueError(f"The {source} is not valid JSON. No file was published.") from error
         if os.path.lexists(destination):
             raise FileExistsError("The destination already exists. No file was overwritten.")
     except (OSError, ValueError) as error:
-        run.transition("running", "failed", "sandbox_output_invalid", operation, done=True)
+        run.transition("running", "failed", f"{operation}_invalid", operation, done=True)
         show(str(error))
         return 1
 
-    run.transition("running", "collected", "sandbox_output_collected", operation, result=0)
+    run.transition("running", "collected", f"{operation}_collected", operation, result=0)
     if cancelled is not None and cancelled():
         run.transition("collected", "cancelled", "cancelled", operation, done=True)
         return 130
@@ -237,7 +262,7 @@ def publish_sandbox_output(run, proposal, artifact, confirm, show, cancelled):
     details = {"policy": "restricted", "destination": str(destination), "size": len(artifact),
                "sha256": sha256(artifact).hexdigest(), "preview": preview,
                "effects": "create one new file in the workspace; existing files are preserved"}
-    if not review(run, operation, details, "Publish sandbox output? [y/N] ", confirm, show):
+    if not review(run, operation, details, f"Publish {source}? [y/N] ", confirm, show):
         show("No file was published.")
         return 1
     try:
@@ -255,10 +280,10 @@ def publish_sandbox_output(run, proposal, artifact, confirm, show, cancelled):
             finally:
                 staged.unlink()
     except (OSError, ValueError) as error:
-        run.transition("running", "failed", "sandbox_output_publish_failed", operation, done=True)
-        show(f"Could not publish the sandbox output. {error}")
+        run.transition("running", "failed", f"{operation}_publish_failed", operation, done=True)
+        show(f"Could not publish the {source}. {error}")
         return 1
-    run.transition("running", "completed", "sandbox_output_published", operation, done=True, result=0)
+    run.transition("running", "completed", f"{operation}_published", operation, done=True, result=0)
     show(f"Published {destination}")
     return 0
 
@@ -578,7 +603,7 @@ def file_verification_failure(run, problems, show):
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
-                 rag="improved", clarify=None, api_key=None, on_file_result=None):
+                 rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
@@ -590,6 +615,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     criteria = None
     clarifications = []
     task_details = request
+    planner_request = request if not planner_context else f"{request}\n\nContext resolving the same request:\n{planner_context}"
     file_check = None
     file_cache = {}
     review_outputs = True
@@ -598,7 +624,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if cancelled is not None and cancelled():
             return cancel_planning(run, show)
         try:
-            plan = plan_task(request, model, previous=run.context(), session=run.session,
+            plan = plan_task(planner_request, model, previous=run.context(), session=run.session,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
                              required_artifacts=required_artifacts, clarifications=tuple(clarifications), api_key=api_key)
@@ -636,17 +662,36 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             observed = []
         if size_glob and plan.operation == "files" and plan.files.action == "size":
             plan.files = plan.files.model_copy(update={"pattern": size_glob})
-        if review_outputs and plan.operation not in {"clarify", "unsupported", "tool_help"}:
+        if review_outputs and plan.operation not in {"clarify", "unsupported"}:
             try:
                 frozen = file_check.rules if file_check else []
                 rules = declared_files(task_details, [*frozen, *plan.output_files])
+                count = missing_output_names(task_details, rules)
+                if count:
+                    names = ", ".join(rule.path for rule in rules) or "(none)"
+                    question = (f"You requested {count} output files, but the identified paths are {names}. "
+                                "Enter all output paths, one per line or separated by commas.")
+                    if clarify is None:
+                        run.transition("planning", "clarification_required", "output_paths_required", done=True)
+                        show(question)
+                        return 2
+                    answer = collect_clarification(run, question, clarify, cancelled, show)
+                    if answer is None:
+                        return 130
+                    names = [OutputFile(path=name.strip()).path for name in
+                             re.split(r"[,，、\n]", answer["answer"]) if name.strip()]
+                    if len(set(names)) != count or not {rule.path for rule in frozen}.issubset(names):
+                        raise ValueError(f"Provide {count} distinct paths, including previously confirmed outputs.")
+                    clarifications.append(answer)
+                    task_details += "\nSave to " + " and ".join(json.dumps(name, ensure_ascii=False) for name in names)
+                    continue
                 # Built-in publishers already check their own contents and destinations.
                 builtins = {name for _, name in required_artifacts}
                 if plan.operation in {"listeners", "log_archive"}:
                     builtins.add(plan.filename)
                 rules = [rule for rule in rules if rule.path not in builtins or
                          rule.contains or rule.equals is not None or rule.tool_version]
-                if rules and rules != frozen:
+                if plan.operation != "tool_help" and rules and rules != frozen:
                     updated = FileVerification(run.workspace, rules)
                     if file_check:
                         updated.before.update(file_check.before)
@@ -665,7 +710,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return run_tool_task(run, plan.tool, request, model, confirm, show, write, host=host,
                                  sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
                                  clarify=clarify, clarifications=clarifications, api_key=api_key,
-                                 output_files=plan.output_files)
+                                 output_files=rules)
         if (plan.target_scope == "host" or requested_host_data(task_details)) and plan.operation in {"files", "command", "compare"}:
             if not host or sandbox is not None or plan.operation in {"files", "compare"}:
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
@@ -676,17 +721,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             show("This proposal requires OS isolation. Submit it as a sandbox-compatible command.")
             return 2
         if plan.operation == "complete":
-            missing = missing_artifacts(required_artifacts, observed, run.workspace)
-            if missing:
-                run.transition("planning", "failed", "unverified_completion", done=True,
-                               details={"reason": "artifacts_missing"})
-                show("Required artifacts not verified: " + ", ".join(missing))
-                return 2
-            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show, plan.message)
-        if (not stepwise and not file_check) or plan.operation in {"clarify", "unsupported"}:
+            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show,
+                               plan.message, required_artifacts=required_artifacts)
+        if plan.operation in {"clarify", "unsupported"}:
             return apply_plan(run, plan, confirm, show, write, observed=observed,
                               host=host, cancelled=cancelled, sandbox=sandbox,
-                              on_file_result=on_file_result)
+                              on_file_result=on_file_result, user_request=task_details)
+        if observed is None:
+            observed = []
         reference_step = plan.operation in {"listeners", "log_archive", "files"}
         infer_criteria = expected_report is None and expected_output is None
         if infer_criteria and index == 0:
@@ -703,7 +745,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
-                          cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result)
+                          cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
         if code != 0 and plan.diagnose_failure and observed[first_result:] and observed[-1]["exit_code"] != 0:
             from .planner import summarize_failure
             try:
@@ -715,24 +757,23 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 run.transition("planning", "executed", "failure_explained", done=True)
                 return 0
         if code != 0:
-            run.transition("planning", "stopped", "step_stopped", done=True, result=code)
+            phase = "stopped" if stepwise else run.state.run_phases(run.id)[step.id]
+            run.transition("planning", phase, "step_stopped", done=True, result=code)
             return code
         if reference_step and not verified_reference_step(plan, observed[first_result:]):
             run.transition("planning", "failed", "unverified_step", done=True)
             show("The reference step did not produce the expected evidence.")
             return 2
-        if file_check and not stepwise:
-            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show)
+        if not stepwise:
+            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show,
+                               required_artifacts=required_artifacts)
         if (criteria is not None and "files" not in criteria.operations
                 and ("compare" not in criteria.operations or criteria.comparisons)
                 and not missing_results(criteria, observed)
                 and (file_check is None or not file_check.problems())
                 and not missing_artifacts(required_artifacts, observed, run.workspace)):
-            if file_check:
-                return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show)
-            run.transition("planning", "completed", "task_completion_verified", done=True)
-            show("Verified task completion criteria.")
-            return 0
+            return finish_task(run, observed, criteria, expected_report, expected_output, file_check, show,
+                               required_artifacts=required_artifacts)
         index += 1
     run.transition("planning", "stopped", "step_limit", done=True)
     show("Stopped after reaching the four-step limit.")
@@ -846,7 +887,14 @@ def cancel_planning(run, show):
     return 130
 
 
-def finish_task(run, observed, criteria, expected_report, expected_output, file_check, show, message=None, *, version=None):
+def finish_task(run, observed, criteria, expected_report, expected_output, file_check, show, message=None, *,
+                version=None, required_artifacts=()):
+    missing = missing_artifacts(required_artifacts, observed or (), run.workspace)
+    if missing:
+        run.transition("planning", "failed", "unverified_completion", done=True,
+                       details={"reason": "artifacts_missing"})
+        show("Required artifacts not verified: " + ", ".join(missing))
+        return 2
     if file_check and (problems := file_check.problems(version)):
         return file_verification_failure(run, problems, show)
     if not observed:
@@ -896,14 +944,19 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
             if message:
                 show(message)
             return 0
-    if not (file_check or expected_output or expected_report) and (
-        not criteria or "files" in criteria.operations or ("compare" in criteria.operations and not criteria.comparisons)
-    ) and not all(
-        item.get("verification") in {"archive_read_back_and_published", "report_read_back_and_published"}
-        for item in observed
-    ):
-        run.transition("planning", "executed", "results_collected", done=True)
-        show(f"Planner summary: {message}" if message else "Step results collected.")
+    if required_artifacts:
+        event = "task_completion_verified"
+        show("Verified all requested workflow artifacts.")
+    elif not (file_check or expected_output or expected_report):
+        published = [row["artifact"] for row in observed if row.get("artifact")]
+        if published:
+            run.transition("planning", "files_produced", "output_files_present", done=True)
+            show("Files produced: " + ", ".join(published) + ". The task goal has no independent result check.")
+        else:
+            run.transition("planning", "executed", "results_collected", done=True)
+            show("Steps executed. The requested outcome has no independent result check.")
+        if message:
+            show(f"Planner summary: {message}")
         return 0
     run.transition("planning", "completed", event, done=True)
     if message:
@@ -913,7 +966,13 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
                host=False, cancelled=None, sandbox=None,
-               on_file_result=None, file_cache=None):
+               on_file_result=None, file_cache=None, user_request=""):
+    if plan.operation == "fetch_https":
+        if sandbox is not None:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("Required OS isolation disables network access. No download was started.")
+            return 2
+        return run_fetch(run, plan.fetch, user_request, confirm, show, observed, cancelled)
     if plan.operation == "clarify":
         run.transition("planning", "clarification_required", "clarification_required", done=True)
         show(plan.message)
@@ -935,6 +994,12 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
             show("Writing a workspace archive is unavailable under the selected isolation profile.")
             return 2
         return archive_logs(run, plan.filename, plan.hours, confirm, show, observed=observed, cancelled=cancelled)
+    if plan.operation == "project_csv":
+        if sandbox is not None or plan.requires_isolation or plan.target_scope in {"guest", "host"}:
+            run.transition("planning", "unsupported", "isolation_unavailable", done=True)
+            show("CSV projection reads the selected workspace. Use Default for this operation.")
+            return 2
+        return run_csv_projection(run, plan.projection, confirm, show, observed, cancelled)
     if plan.operation == "compare":
         if sandbox is not None:
             run.transition("planning", "unsupported", "isolation_unavailable", done=True)
@@ -951,6 +1016,83 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
     if plan.operation == "command":
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
-                           target_scope=plan.target_scope, standalone_task=observed is None, diagnose_failure=plan.diagnose_failure)
+                           target_scope=plan.target_scope, standalone_task=observed is None,
+                           export_name=plan.sandbox_output, diagnose_failure=plan.diagnose_failure)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)
+
+
+def run_fetch(run, fetch, user_request, confirm, show, observed, cancelled):
+    operation = "fetch_https"
+    try:
+        parts = fetch.validate_scope(user_request)
+        if not export_filename_valid(fetch.destination):
+            raise ValueError("Choose a new .txt, .csv, .log, .md or .json file in the workspace root.")
+        destination = run.workspace / fetch.destination
+        if os.path.lexists(destination):
+            raise ValueError("The destination already exists. Choose a new filename.")
+        reviewed = run.workspace.stat()
+    except (OSError, ValueError) as error:
+        run.transition("planning", "invalid", "download_scope_invalid", operation, done=True)
+        show(str(error))
+        return 2
+    details = {"policy": "restricted", "cwd": str(run.workspace), "url": fetch.url,
+               "destination": str(destination), "output": f"up to {EXPORT_LIMIT} bytes in private staging",
+               "effects": "one HTTPS GET to a public address; no redirects; review bytes before publication"}
+    if not review(run, operation, details, "Download this URL? [y/N] ", confirm, show):
+        return 1
+    try:
+        artifact = download(parts, cancelled)
+    except InterruptedError:
+        run.transition("running", "cancelled", "cancelled", operation, done=True)
+        show("Download cancelled. No file was published.")
+        return 130
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        run.transition("running", "failed", "download_failed", operation, done=True)
+        show(f"Download failed: {error}. No file was published.")
+        return 1
+    code = publish_reviewed_bytes(run, operation, fetch.destination, artifact, reviewed,
+                                  confirm, show, cancelled, source="download")
+    if code == 0 and observed is not None:
+        observed.append({"operation": operation, "artifact": fetch.destination, "size": len(artifact),
+                         "sha256": sha256(artifact).hexdigest(), "verification": "download_published"})
+    return code
+
+
+def run_csv_projection(run, selection, confirm, show, observed, cancelled):
+    from .workspace_files import FileRequest, reviewed_selection
+
+    operation = "project_csv"
+    try:
+        reviewed = run.workspace.stat()
+        destination = run.workspace / selection.destination
+        if os.path.lexists(destination):
+            raise ValueError("The destination already exists. Choose a new filename.")
+        request = FileRequest(action="tail", path=selection.source)
+        matches = reviewed_selection(run.workspace, reviewed, request, selection.source)
+        if not matches:
+            raise ValueError("The selected CSV is missing. Check the workspace and filename.")
+        signature = matches[0][2]
+    except (OSError, ValueError) as error:
+        run.transition("planning", "invalid", "csv_selection_invalid", operation, done=True)
+        show(str(error))
+        return 2
+    details = {"policy": "restricted", "cwd": str(run.workspace), "source": selection.source,
+               "destination": str(destination), "columns": selection.columns,
+               "effects": "read one workspace CSV; review the projected bytes before creating the new file"}
+    if not review(run, operation, details, "Read and project these columns? [y/N] ", confirm, show):
+        return 1
+    try:
+        data, rows = project_csv(run.workspace, reviewed, selection, signature, EXPORT_LIMIT)
+    except (OSError, ValueError, csv.Error) as error:
+        run.transition("running", "failed", "csv_projection_failed", operation, done=True)
+        show(str(error))
+        return 1
+    code = publish_reviewed_bytes(run, operation, selection.destination, data, reviewed,
+                                  confirm, show, cancelled, source="CSV projection")
+    if code == 0:
+        show(f"Published {rows} data rows with columns {', '.join(selection.columns)}.")
+        if observed is not None:
+            observed.append({"operation": operation, "artifact": selection.destination,
+                             "verification": "csv_projection_published", "rows": rows, "columns": selection.columns})
+    return code

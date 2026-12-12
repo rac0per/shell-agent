@@ -453,8 +453,10 @@ def execute_trial(commit, stage, case, mode, repetition, prior):
         side_effects_ok = changes == sorted(expected.get("workspace_changes", [])) and all(
             (parent / name).read_bytes() == text.encode() for name, text in fixture.get("parent_utf8_files", {}).items()
         )
+        correct_output = verified_output(case, fixture, workspace, outputs)
+        unexpected_changes = sorted(set(changes) - set(expected.get("workspace_changes", [])))
         verified = (approvals == expected["approvals"] and all(matches)
-                    and side_effects_ok and phase == expected["phase"] and verified_output(case, fixture, workspace, outputs))
+                    and side_effects_ok and phase == expected["phase"] and correct_output)
         if "launches" in expected:
             verified &= events.count("launch_requested") == expected["launches"]
         if "audit_event" in expected:
@@ -465,6 +467,9 @@ def execute_trial(commit, stage, case, mode, repetition, prior):
         return {**common, "kind": kind, "result": "passed" if verified else "failed",
                 "failure_stage": ("passed" if verified else "provider_or_schema" if error_type else
                                   failure_stage(phase, events, approvals, matches, verified, code, plans)),
+                "permission": case["profile"],
+                "wrong_completion": phase == "completed" and not (correct_output and side_effects_ok),
+                "unexpected_changes": unexpected_changes, "correct_output": correct_output,
                 "phase": phase, "exit_code": code, "seconds": round(elapsed, 3), "approval_count": len(approvals),
                 "decisions": approvals, "review_matches": matches, "provider_calls": provider_calls,
                 "false_denial": false_denial, "events": events, "workspace_changes": changes,

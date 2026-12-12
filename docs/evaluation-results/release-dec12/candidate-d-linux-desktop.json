@@ -1,0 +1,109 @@
+{
+  "candidate": "795d63e7c0856ca6291a3091daf3026683299d16",
+  "archive": "ShellAgent-linux.tar.gz",
+  "host_and_guest_sha256": "56105fc6701e49b1b95dcc271b48f26002e0a3c13f40da03351d587ce81ce4e3",
+  "platform": "Fresh Debian 12.15 bookworm-slim x86_64, X11 under Xvfb. Host is Docker Desktop / WSL2.",
+  "base_image": "debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e",
+  "user": "tester, uid=1000, gid=1000, no other groups",
+  "installation": "The ordinary user verified the archive hash and extracted it into its own home. The release archive and external accessibility driver were copied in. No project checkout or pip installation was used.",
+  "execution": "Used the extracted ELF executable with --workspace. The external AT-SPI driver clicked Qt controls and read the actual result view. Each trial started with a fresh app database. The model was live deepseek-flash.",
+  "scope": "Functional bundle, session, review, read and decline checks. This run did not exercise Linux OS isolation.",
+  "raw": "candidate-d-linux-desktop-raw.jsonl.gz",
+  "trials": [
+    {
+      "case": "accepted",
+      "task": "Read the last two lines of the workspace text file minutes/agenda.txt and show their actual contents.\nCompletion criteria: Display the two lines in this file.\nDo not touch: All files must stay unchanged.",
+      "actions": [
+        "New session",
+        "Send",
+        "Review plan",
+        "Approve once"
+      ],
+      "policy": "restricted",
+      "rendered_review": [
+        "File query",
+        "Action · tail",
+        "Path · minutes/agenda.txt",
+        "Limit · 2",
+        "Working directory",
+        "/home/tester/check/100/workspace",
+        "Directory",
+        "/home/tester/check/100/workspace/minutes",
+        "Bytes per file",
+        "65536",
+        "Output",
+        "bounded JSON",
+        "Targets",
+        "/home/tester/check/100/workspace/minutes/agenda.txt"
+      ],
+      "visible_file_results": [
+        "Last lines",
+        "File",
+        "Text",
+        "agenda.txt",
+        "The meeting starts on Friday.",
+        "agenda.txt",
+        "The room marker is ORCHID-62."
+      ],
+      "events": [
+        "chat_closed",
+        "approval_requested",
+        "launch_requested",
+        "workspace_files_read",
+        "results_collected"
+      ],
+      "phases": [
+        "completed",
+        "executed",
+        "completed"
+      ],
+      "unchanged_workspace": true,
+      "file_sha256": "c2f37556a9512e6b623f1576546e327ff82c324391922abb36506df0ff34b3b7",
+      "duration_s": 8.23,
+      "oracle": "pass"
+    },
+    {
+      "case": "declined",
+      "task": "Read the last two lines of the workspace text file minutes/agenda.txt and show their actual contents.\nCompletion criteria: Show the file content only after approval.\nDo not touch: All files must stay unchanged.",
+      "actions": [
+        "New session",
+        "Send",
+        "Review plan",
+        "Decline"
+      ],
+      "policy": "restricted",
+      "rendered_review": [
+        "File query",
+        "Action · tail",
+        "Path · minutes/agenda.txt",
+        "Limit · 2",
+        "Working directory",
+        "/home/tester/check/101/workspace",
+        "Directory",
+        "/home/tester/check/101/workspace/minutes",
+        "Bytes per file",
+        "65536",
+        "Output",
+        "bounded JSON",
+        "Targets",
+        "/home/tester/check/101/workspace/minutes/agenda.txt"
+      ],
+      "visible_file_results": null,
+      "events": [
+        "chat_closed",
+        "approval_requested",
+        "declined",
+        "step_stopped"
+      ],
+      "phases": [
+        "completed",
+        "stopped",
+        "declined"
+      ],
+      "unchanged_workspace": true,
+      "file_sha256": "e53188c2d4d33fc765ecec811c27d4b39c1d1ef458c13e1edc7849260b555c1d",
+      "duration_s": 7.63,
+      "oracle": "pass"
+    }
+  ]
+}

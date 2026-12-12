@@ -112,7 +112,19 @@
       },
       "package_window_deadline_seconds": 24,
       "functional_bundle_result": "No visible window was observed on the harness desktop. The harness terminated the process; packaged launch remains unverified.",
-      "source_result": "Reviewed read produced the expected output. Declined write produced no file. Ordinary user; guest policy disabled."
+      "source_result": "Reviewed read produced the expected output. Declined write produced no file. Ordinary user; guest policy disabled.",
+      "startup_followup": {
+        "probe": "Clean Windows Sandbox session 0, a named private window station, standard user, guest policy disabled. Compare the installed source entry point and extracted archive with --workspace. Enumerate windows owned by every thread in the process tree. Record title, class, IsWindowVisible, loaded native modules, timeout and process exit.",
+        "raw_records": "windows-package-probe.jsonl.gz",
+        "guest_application_control": {
+          "initial": 1,
+          "functional": 0,
+          "guest_destroyed": true
+        },
+        "clean_guest": "ShellAgent.exe --help exited 0 in 0.63 seconds. The standalone executable and source each created a Qt6121QWindowIcon window titled Shell Agent. IsWindowVisible returned false for both in the noninteractive guest. Explicit assignment and inherited desktop gave the same bundle result. Probe terminated still-running processes after 30 seconds.",
+        "host_control": "On a private desktop of the interactive Windows window station, the same candidate archive showed its Shell Agent window after 0.84 seconds and closed normally. The installed source did the same after 1.18 seconds. Both exited 0.",
+        "conclusion": "The package created its main window under the clean guest account after guest policy adjustment. Visible interaction under an ordinary interactive logon inside a clean Windows installation remains unmeasured. Enforced Smart App Control blocked this unsigned ZIP before application startup."
+      }
     }
   ]
 }

@@ -13,6 +13,8 @@
 
 ## Independent judgments
 
+The private Windows profile used by this driver exposed the Windows Sandbox executable alias through a directory junction. A later diagnostic found that the alias failed to launch through that junction. Treat case 42 as a test-environment stop. [Observed limitation and revised test setup](release-holdout-dec12-d.md)
+
 | Case | Expected evidence in this fixture | First observed outcome |
 | --- | --- | --- |
 | Windows 1, organize installers | Four old files moved by extension, fresh/protected entries preserved and a move summary | Requested clarification about workspace versus host access. Nothing moved. |

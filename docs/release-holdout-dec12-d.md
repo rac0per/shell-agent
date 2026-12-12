@@ -29,6 +29,10 @@ The questions came from the owner's external 50-question pool. Six development q
 
 Five proposals reached review. One bounded read was approved and four proposals were declined. There were zero verified first-submission goals on either OS and zero assisted completions among the two clarification trials. File bytes, modification times, and directory membership were compared for every fixture. Monitoring was limited to the test workspaces. Durations in the records include model, interface, and reviewer time.
 
+## Separate Windows environment diagnostic
+
+Case 19 was submitted again from the same candidate's exported source. The Qt app used private state and its real WindowsApps path. The UI showed **OS isolation available** and reached approval for a PowerShell command limited to reading JSON in the fixture. The command discarded each parsing error and printed only `placeholder`. A reviewer declined it because it could not produce the requested validation report. The workspace stayed unchanged. This confirms that the original preflight problem masked a later review step. The new generation is excluded from the packaged score. One source-driver launch initially attached to the Windows virtual-environment redirector instead of its Qt child; that launch recorded no messages or runs. [Diagnostic receipt, command and snapshots](evaluation-results/release-dec12/fresh-holdout/assisted-windows-19.json)
+
 ## Reproduction
 
 The [questions](evaluation-results/release-dec12/fresh-holdout/pool.md), [fixture data](evaluation-results/release-dec12/fresh-holdout/fixtures.json), [grading criteria](evaluation-results/release-dec12/fresh-holdout/oracles.json), and [twelve trial records](evaluation-results/release-dec12/fresh-holdout/trials.jsonl) are included. Each trial records the prompt, actions, final visible UI, runs, events, snapshots, original receipt digest and independent judgment. Personal Windows usernames were redacted.

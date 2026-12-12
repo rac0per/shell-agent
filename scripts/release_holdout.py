@@ -198,7 +198,9 @@ def run_trial(args):
             "from shell_agent import desktop; desktop.CREDENTIAL = ('Shell Agent holdout', 'DeepSeek'); "
             "sys.exit(desktop.main(workspace=Path(sys.argv[3])))"
         )
-        launch = [sys.executable, "-c", entry, str(args.windows_source.resolve() / "src"),
+        # Start the window-owning interpreter directly instead of attaching UIA to the venv redirector.
+        env["__PYVENV_LAUNCHER__"] = sys.executable
+        launch = [str(Path(sys.base_prefix) / "python.exe"), "-c", entry, str(args.windows_source.resolve() / "src"),
                   str(state / "shell-agent"), str(workspace)]
     else:
         launch = [str(args.bundle.resolve()), "--workspace", str(workspace)]

@@ -19,6 +19,7 @@ class OutputFile(BaseModel):
     contains: str | None = Field(default=None, min_length=1)
     equals: str | None = None
     tool_version: bool = False
+    json_key: str | None = None
 
     @field_validator("path")
     @classmethod
@@ -48,7 +49,9 @@ class OutputFile(BaseModel):
         if "\x00" in text:
             raise ValueError("expected a UTF-8 text file")
         if suffix == ".json":
-            json.loads(text)
+            parsed = json.loads(text)
+            if self.json_key is not None and (not isinstance(parsed, dict) or self.json_key not in parsed):
+                raise ValueError("the requested JSON key is missing")
         if self.equals is not None and text != self.equals:
             raise ValueError("the file does not match the expected text")
         if self.contains is not None and self.contains not in text:
@@ -64,6 +67,8 @@ class OutputFile(BaseModel):
             checks.append("exact text " + json.dumps(self.equals, ensure_ascii=False))
         if self.contains is not None:
             checks.append("contains " + json.dumps(self.contains, ensure_ascii=False))
+        if self.json_key is not None:
+            checks.append("JSON key " + json.dumps(self.json_key, ensure_ascii=False))
         if self.tool_version:
             checks.append("contains the inspected tool version")
         if len(checks) == 1:
@@ -71,12 +76,12 @@ class OutputFile(BaseModel):
         return f"{self.path} ({', '.join(checks)})"
 
     def checks_requested_content(self):
-        return self.equals is not None or self.contains is not None or self.tool_version
+        return self.equals is not None or self.contains is not None or self.tool_version or self.json_key is not None
 
 
 # Preserve explicit destinations even when the proposed command omits them.
 _FILE = (r"(?:[\"'\x60“]([^\"'\x60”\r\n]+)[\"'\x60”]|([^\s\"'\x60，。；、,;!?()]+?\.[a-z0-9_-]+)"
-         r"(?=$|[\s，。；、,;!?()]|\.(?:\s|$)|和|以及))")
+         r"(?=$|[\s，。；、,;!?()]|\.(?:\s|$)|和|以及|必须|内容|包含))")
 _FILE_LIST = (
     r"(?:\b(?:create|write|generate|produce|export|save)\s+(?:the\s+)?"
     r"(?:(?P<en_count>\d+|two|three|four)\s+)?(?:output\s+)?files?\b"
@@ -91,6 +96,50 @@ _NEXT_DESTINATION = re.compile(r"\s*(?:,\s*(?:and\s+)?|\band\s+|，|、|以及|�
 _WRITE = re.compile(r"\b(?:save|write|create|export|generate|store)\b|保存|写入|生成|导出|创建|存入", re.I)
 
 
+# Only literals explicitly attached to an output in the user's text authorize
+# a content verdict. A word occurring somewhere in the prompt is insufficient.
+_LITERAL = r"""(?:"([^"\r\n]*)"|'([^'\r\n]*)'|`([^`\r\n]*)`|“([^”\r\n]*)”|([\w-]+(?:\.[\w-]+)*(?:\s*=\s*[\w-]+(?:\.[\w-]+)*)?))"""
+_RELATION = (
+    r"\s*(?:[,:，：]\s*)?(?:the\s+)?(?:file\s+)?"
+    r"(?:(?:must\s+|should\s+)?contain(?:s|ing)?(?:\s+the\s+(?P<key>key))?"
+    r"|(?:必须|应)?(?:包含|含有)(?:文本)?(?P<zhkey>键名?)?"
+    r"|(?P<exact>(?:must\s+|should\s+)?equal(?:s)?|(?:with\s+)?(?:exact\s+)?content(?:s)?\s*(?:exactly|equal\s+to|=)"
+    r"|内容(?:必须|应)?(?:精确|完全)?(?:等于|为)))\s*"
+)
+_END_LITERAL = r"\s*(?=$|\.(?:\s|$)|[;,，。；\n]|\band\s+(?:create|write|export|save)\b|并(?:创建|写入|保存))"
+
+
+def user_file_checks(request, files):
+    for path, rule in files.items():
+        escaped = re.escape(path)
+        if os.name != "nt":
+            escaped = "(?-i:" + escaped + ")"
+        name = r"""(?<![a-zA-Z0-9_./:-])["'`“]?""" + escaped + r"""["'`”]?(?![a-zA-Z0-9_/-]|\.[\w-])"""
+        references = [name, name + r"\s*[.。]\s*(?:it\b|该文件|其内容)"]
+        fields = {}
+        for reference in references:
+            pattern = "(?:" + reference + ")" + _RELATION + _LITERAL + _END_LITERAL
+            for match in re.finditer(pattern, request, re.I):
+                # The final five captures belong to _LITERAL.
+                value = next(v for v in match.groups()[-5:] if v is not None)
+                key = ("equals" if match["exact"] else
+                       "json_key" if (match["key"] or match["zhkey"]) and Path(path).suffix.lower() == ".json" else "contains")
+                if key in fields and fields[key] != value:
+                    raise ValueError(f"Clarify the distinct content requirements for {path}.")
+                fields[key] = value
+        # Direct literal assignment: "write the word ready to x" or "write 'ready' to x".
+        before = (r"\bwrite\s+(?:(?:the\s+(?:word|text|literal)|exactly)\s+|(?=[\"'`“]))"
+                  + _LITERAL + r"\s+(?:to|into)\s+" + name)
+        for match in re.finditer(before, request, re.I):
+            value = next(v for v in match.groups() if v is not None)
+            if "equals" in fields and fields["equals"] != value:
+                raise ValueError(f"Clarify the distinct content requirements for {path}.")
+            fields["equals"] = value
+        if "equals" in fields and "contains" in fields and fields["contains"] not in fields["equals"]:
+            raise ValueError(f"The requested exact text and required substring conflict for {path}.")
+        files[path] = rule.model_copy(update=fields)
+
+
 def declared_files(request, proposed, *, named_tool=False):
     files = {}
     normalized_request = request.replace("\\", "/")
@@ -98,20 +147,7 @@ def declared_files(request, proposed, *, named_tool=False):
         mention = r"(?<![A-Za-z0-9_./:-])(?:\./)?" + re.escape(rule.path) + r"(?![A-Za-z0-9_:/-]|\.[\w.-])"
         if not re.search(mention, normalized_request, re.I if os.name == "nt" else 0):
             raise ValueError("Name the output path in the task before verifying it.")
-        if any(value is not None and value not in request for value in (rule.equals, rule.contains)):
-            raise ValueError(f"The proposed content check for {rule.path} is not literal text from the request.")
-        previous = files.get(rule.path)
-        if previous and previous != rule:
-            fields = previous.model_dump()
-            for key in ("equals", "contains"):
-                value = getattr(rule, key)
-                if value is not None:
-                    if fields[key] is not None and fields[key] != value:
-                        raise ValueError(f"Conflicting content requirements for {rule.path}.")
-                    fields[key] = value
-            fields["tool_version"] |= rule.tool_version
-            rule = OutputFile(**fields)
-        files[rule.path] = rule
+        files[rule.path] = OutputFile(path=rule.path)
     for clause in re.split(r"[;\n；。]|\bbut\b|但是", request, flags=re.I):
         if not _WRITE.search(clause) or re.search(r"\b(?:do not|don't|never)\s+(?:write|save|export|create)\b|(?:不要|无需|不必)(?:保存|写入|导出|创建)", clause, re.I):
             continue
@@ -128,6 +164,7 @@ def declared_files(request, proposed, *, named_tool=False):
                 ):
                     files[path] = rule.model_copy(update={"tool_version": True})
                 match = _NEXT_DESTINATION.match(clause, match.end())
+    user_file_checks(request, files)
     return list(files.values())
 
 

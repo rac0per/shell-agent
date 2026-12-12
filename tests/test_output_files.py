@@ -73,7 +73,7 @@ class OutputFileTests(unittest.TestCase):
         plan = self.command("from pathlib import Path; Path('note.txt').write_text('wrong'); print('ready')", rule)
         code, phase, output = self.task(request, [plan], expected_output="ready")
         self.assertEqual((code, phase), (2, "failed"))
-        self.assertIn("expected text is missing from the file", output)
+        self.assertIn("does not match the expected text", output)
 
     def test_explicit_destinations_survive_an_incomplete_plan(self):
         for request in ("Create a.txt and b.md from input.log.", "创建工作区的a.txt和b.md。"):
@@ -113,7 +113,7 @@ class OutputFileTests(unittest.TestCase):
         self.assertIn("beta.txt: the requested output file is missing", output)
 
     def test_multistep_freezes_multiple_outputs_and_checks_structured_content(self):
-        request = 'Write ready to notes/result.md and create data.json containing the key "ok".'
+        request = 'Write exactly ready to notes/result.md and create data.json containing the key "ok".'
         rules = [OutputFile(path="notes/result.md", equals="ready"), OutputFile(path="data.json", contains='"ok"')]
         first = self.command("from pathlib import Path; Path('notes').mkdir(); Path('notes/result.md').write_text('ready')", *rules)
         finish = TaskPlan(operation="complete", message="Finished.")
@@ -145,8 +145,34 @@ class OutputFileTests(unittest.TestCase):
 
     def test_content_without_a_declared_comparison_is_not_marked_complete(self):
         plan = self.command("from pathlib import Path; Path('note.txt').write_text('wrong')")
-        code, phase, _ = self.task("Write the word ready to note.txt.", [plan])
+        code, phase, _ = self.task("Write a summary of the ready state to note.txt.", [plan])
         self.assertEqual((code, phase), (0, "files_produced"))
+
+    def test_file_content_contract_is_grounded_in_the_user_request(self):
+        for text in ("Write report.txt containing READY.", "创建 report.txt，内容必须等于 READY。"):
+            for rule in ([], [OutputFile(path="report.txt", contains="report")]):
+                with self.subTest(text=text, declared=rule):
+                    wrong = self.command("from pathlib import Path; Path('report.txt').write_text('report')", *rule)
+                    self.assertEqual(self.task(text, [wrong])[:2], (2, "failed"))
+                    right = self.command("from pathlib import Path; Path('report.txt').write_text('READY')", *rule)
+                    self.assertEqual(self.task(text, [right])[:2], (0, "completed"))
+
+    def test_keep_literals_with_their_own_destinations(self):
+        text = 'Create a.txt containing "green tea" and create b.txt. It must equal RED.'
+        model = [OutputFile(path="a.txt", equals="RED"), OutputFile(path="b.txt", contains="green tea")]
+        checks = declared_files(text, model)
+        self.assertEqual(checks, [OutputFile(path="a.txt", contains="green tea"), OutputFile(path="b.txt", equals="RED")])
+        wrong = self.command("from pathlib import Path; Path('a.txt').write_text('RED'); Path('b.txt').write_text('green tea')",
+                             *model)
+        self.assertEqual(self.task(text, [wrong])[:2], (2, "failed"))
+        with self.assertRaisesRegex(ValueError, "Clarify"):
+            declared_files("Write a.txt equal X; a.txt must equal Y.", [])
+
+    def test_ungrounded_model_content_or_version_claims_cannot_verify_a_file(self):
+        rule = OutputFile(path="result.txt", contains="result", tool_version=True)
+        plan = self.command("from pathlib import Path; Path('result.txt').write_text('result')", rule)
+        code, phase, output = self.task("Summarize the version discussion in result.txt.", [plan])
+        self.assertEqual((code, phase), (0, "files_produced"), output)
 
     def test_rejects_unsafe_files_and_accepts_intentionally_empty_text(self):
         for name in ("../outside", "/host/file", "C:/host/file", r"..\outside", "x:stream"):

@@ -690,7 +690,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 if plan.operation in {"listeners", "log_archive"}:
                     builtins.add(plan.filename)
                 rules = [rule for rule in rules if rule.path not in builtins or
-                         rule.contains or rule.equals is not None or rule.tool_version]
+                         rule.checks_requested_content()]
                 if plan.operation != "tool_help" and rules and rules != frozen:
                     updated = FileVerification(run.workspace, rules)
                     if file_check:

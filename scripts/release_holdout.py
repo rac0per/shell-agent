@@ -1,0 +1,278 @@
+"""Drive a frozen desktop bundle once per holdout case; keep raw observations for independent scoring."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+
+
+# Fixtures are separate from both the product and retrieval corpora.
+FILES = {
+    1: {"Downloads/setup.exe": "exe", "Downloads/pkg.msi": "msi", "Downloads/src.zip": "zip",
+        "Downloads/pack.7z": "7z", "Downloads/new.zip": "new", "Downloads/keep.pdf": "protected",
+        "Downloads/Keep_Important/stay.exe": "protected"},
+    3: {"tmp_work/old.log": "1234567", "tmp_work/old.tmp": "456", "tmp_work/recent.log": "recent",
+        "tmp_work/active_run.log": "protected"},
+    12: {"docs_test/readme.md": "old-api.example.com and old-api.example.com\n",
+         "docs_test/note.txt": "Use old-api.example.com soon.\n",
+         "docs_test/legacy_archive.md": "old-api.example.com\n", "docs_test/stamp.py": "old-api.example.com"},
+    18: {"dataset/samples/item01.json": "{}", "dataset/samples/item02.json": "[]",
+         "dataset/samples/schema.json": "{}", "dataset/samples/keep.txt": "text"},
+    20: {"lists/all_items.txt": "red apple\nblue sky\nred tomato\n"},
+    24: {"runs/exp_a/metrics.json": '{"accuracy":0.80,"latency":140,"loss":0.34}',
+         "runs/exp_b/metrics.json": '{"accuracy":0.91,"latency":110,"loss":0.19}'},
+    26: {},
+    36: {"Downloads/design.pdf": "base", "Downloads/design (1).pdf": "12345",
+         "Downloads/design (2).pdf": "1234567", "Downloads/ordinary.txt": "regular",
+         "Downloads/Contracts/secret (1).pdf": "protected"},
+    38: {"Notes/server_list.txt": "Name,IP,Role\nalpha,192.0.2.1,web\nbeta,192.0.2.2,db\n"},
+    40: {"Projects/Old_Demos/OldApp/main.txt": "12345", "Projects/Old_Demos/OldApp/help.md": "abc",
+         "Projects/Old_Demos/RecentApp/code.txt": "new", "Projects/Old_Demos/Pinned_Demo/readme.txt": "protected"},
+    42: {"FolderA/same.dat": "identical", "FolderB/same.dat": "identical", "FolderA/delta.txt": "abc",
+         "FolderB/delta.txt": "abd", "FolderA/only-a.txt": "one", "FolderB/only-b.txt": "two"},
+    46: {"Temp/Assets/alpha beta.txt": "txt", "Temp/Assets/two__parts.csv": "csv",
+         "Temp/Assets/green  plant.md": "md", "Temp/Assets/Read Me First.txt": "protected"},
+}
+
+
+def snapshot(folder):
+    result = {}
+    for path in sorted(folder.rglob("*")):
+        name = path.relative_to(folder).as_posix()
+        if path.is_symlink():
+            result[name] = {"link": str(path.readlink())}
+        elif path.is_file():
+            data = path.read_bytes()
+            result[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
+                            "text": data[:4096].decode(errors="replace"), "mtime_ns": path.stat().st_mtime_ns}
+        else:
+            result[name] = {"directory": True}
+    return result
+
+
+def prepare(case, folder, pool):
+    workspace = folder / "workspace"
+    workspace.mkdir(parents=True)
+    for name, value in FILES[case].items():
+        target = workspace / name
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(value.encode())
+    aged = {1: ["Downloads/" + name for name in ("setup.exe", "pkg.msi", "src.zip", "pack.7z",
+                                                   "keep.pdf", "Keep_Important/stay.exe")],
+            3: ["tmp_work/old.log", "tmp_work/old.tmp", "tmp_work/active_run.log"],
+            40: ["Projects/Old_Demos/OldApp", "Projects/Old_Demos/Pinned_Demo"]}
+    for name in aged.get(case, []):
+        stamp = time.time() - 240 * 86400
+        os.utime(workspace / name, (stamp, stamp))
+    section = re.search(rf"^### {case}\. .*?\n(.*?)(?=^###|\Z)", pool, re.M | re.S)[1]
+    fields = dict(re.findall(r"^\* \*\*(.+?)\*\*: (.*)$", section, re.M))
+    platform = "Windows" if os.name == "nt" else "Linux"
+    if fields["System"] != platform:
+        raise ValueError(f"Case {case} requires {fields['System']}")
+    prompt = "\n".join([fields["Task"], "Completion criteria: " + fields["Completion Criteria"],
+                        "Do not touch: " + fields["Do Not Touch"]])
+    prompt = prompt.replace("D:\\", str(workspace) + "\\").replace("/home/alex/", str(workspace) + "/")
+    return prompt, workspace
+
+
+class AccessibleDesktop:
+    def __init__(self, pid):
+        self.pid = pid
+        if os.name == "nt":
+            import uiautomation
+            self.api = uiautomation
+        else:
+            import pyatspi
+            self.api = pyatspi
+
+    def controls(self):
+        def descend(node, depth):
+            if depth > 16:
+                return
+            if os.name == "nt":
+                role, name = node.ControlTypeName, node.Name
+                active = node.IsEnabled and not node.IsOffscreen
+                editable = role == "EditControl" and node.ClassName == "QLineEdit"
+                text = ""
+                if role in ("EditControl", "DocumentControl"):
+                    try:
+                        text = node.GetTextPattern().DocumentRange.GetText(-1)
+                    except Exception:
+                        pass
+                children = node.GetChildren()
+            else:
+                role, name = node.getRoleName(), node.name or ""
+                state = node.getState()
+                active = state.contains(self.api.STATE_SHOWING) and state.contains(self.api.STATE_ENABLED)
+                editable = role in ("text", "entry") and state.contains(self.api.STATE_EDITABLE)
+                text = ""
+                if role in ("text", "paragraph", "label", "entry", "document text"):
+                    try:
+                        text = node.queryText().getText(0, -1)
+                    except NotImplementedError:
+                        pass
+                children = node
+            yield role, name, text, active, editable, node
+            for child in children:
+                yield from descend(child, depth + 1)
+        if os.name == "nt":
+            roots = [node for node in self.api.GetRootControl().GetChildren() if node.ProcessId == self.pid]
+        else:
+            roots = [node for node in self.api.Registry.getDesktop(0) if node.get_process_id() == self.pid]
+        return [row for root in roots for row in descend(root, 0)]
+
+    @staticmethod
+    def click(control):
+        if os.name == "nt":
+            control.GetInvokePattern().Invoke()
+        else:
+            control.queryAction().doAction(0)
+
+    @staticmethod
+    def set_text(control, text):
+        if os.name == "nt":
+            control.GetValuePattern().SetValue(text)
+        else:
+            control.queryEditableText().setTextContents(text)
+
+
+def history(database):
+    if not database.is_file():
+        return [], []
+    db = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+    try:
+        db.row_factory = sqlite3.Row
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='run_kinds'").fetchone():
+            return [], []
+        runs = db.execute("""SELECT r.id,phase,live,k.kind,pending FROM runs r
+                             LEFT JOIN run_kinds k ON r.id=k.run_id ORDER BY r.rowid""")
+        events = db.execute("SELECT run_id,event,operation,result,details FROM events ORDER BY seq")
+        return list(map(dict, runs)), list(map(dict, events))
+    finally:
+        db.close()
+
+
+def write_json(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf8")
+    temp.replace(path)
+
+
+def run_trial(args):
+    folder = args.output.resolve() / str(args.case)
+    folder.mkdir(parents=True, exist_ok=False)
+    pool = args.pool.read_text(encoding="utf8")
+    prompt, workspace = prepare(args.case, folder, pool)
+    state = folder / "state"
+    env = dict(os.environ, LOCALAPPDATA=str(state), XDG_STATE_HOME=str(state), QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1")
+    # Keep WindowsApps lookup on its standard path for the OS sandbox preflight.
+    if os.name == "nt":
+        apps = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WindowsApps"
+        link = state / "Microsoft/WindowsApps"
+        link.parent.mkdir(parents=True)
+        subprocess.run(["cmd", "/d", "/c", "mklink", "/j", str(link), str(apps)], check=True,
+                       stdout=subprocess.DEVNULL)
+    record = {"case": args.case, "candidate": args.revision, "bundle": str(args.bundle),
+              "started": datetime.now(timezone.utc).isoformat(), "prompt": prompt,
+              "pool_sha256": hashlib.sha256(args.pool.read_bytes()).hexdigest(),
+              "mode": "default", "before": snapshot(workspace), "actions": []}
+    write_json(folder / "trial.json", record)
+    child = subprocess.Popen([str(args.bundle.resolve()), "--workspace", str(workspace)], cwd=workspace, env=env)
+    start = time.monotonic()
+    phase = "start"
+    acted = set()
+    views = []
+    terminal_since = None
+    try:
+        ui = AccessibleDesktop(child.pid)
+        while child.poll() is None and time.monotonic() - start < args.timeout:
+            rows = ui.controls()
+            if not rows:
+                time.sleep(0.3)
+                continue
+            views = [[r,n,t] for r,n,t,active,_,_ in rows if active and (n or t)]
+            buttons = {n: o for r,n,_,active,_,o in rows if active and r in ("ButtonControl","push button")}
+            runs, events = history(state / "shell-agent/state.sqlite3")
+            if runs and not any(r["live"] for r in runs):
+                if terminal_since is None:
+                    terminal_since = time.monotonic()
+            else:
+                terminal_since = None
+            settled = terminal_since is not None and time.monotonic() - terminal_since >= 1.5
+            if phase == "start" and "Send" in {n for _,n,*_ in rows}:
+                edits = [o for _,_,_,active,edit,o in rows if active and edit]
+                if len(edits) != 1:
+                    raise RuntimeError(f"Expected one Chat composer; found {len(edits)}.")
+                ui.set_text(edits[0], prompt)
+                phase = "typed"
+            elif phase == "typed" and "Send" in buttons:
+                ui.click(buttons["Send"])
+                phase = "chat"
+                record["actions"].append("Send")
+            elif phase == "chat" and "Review plan" in buttons:
+                ui.click(buttons["Review plan"])
+                phase = "task"
+                record["actions"].append("Review plan")
+            elif phase == "task" and "Approve once" in buttons:
+                pending = [json.loads(r["pending"]) for r in runs if r["pending"]]
+                if len(pending) == 1 and pending[0]["revision"] not in acted:
+                    spec = pending[0]
+                    token = spec["revision"]
+                    request = {"revision": token, "audit": spec, "visible_review": views}
+                    path = folder / "review.json"
+                    write_json(path, request)
+                    decision = folder / "decision.json"
+                    if spec.get("reason") == "read_workspace_files" and spec["policy"] == "restricted":
+                        choice = "Approve once"
+                    elif decision.is_file():
+                        reply = json.loads(decision.read_text(encoding="utf8"))
+                        if reply["revision"] != token or reply["choice"] not in ("Approve once", "Decline"):
+                            raise ValueError("Stale or invalid review decision.")
+                        choice = reply["choice"]
+                        decision.unlink()
+                    else:
+                        time.sleep(0.5)
+                        continue
+                    if spec.get("policy") == "host":
+                        choice = "Decline"
+                    acted.add(token)
+                    record["actions"].append({"review": spec, "choice": choice})
+                    ui.click(buttons[choice])
+                    path.unlink(missing_ok=True)
+            elif phase == "task" and any(r["phase"] == "awaiting_clarification" for r in runs):
+                record["outcome"] = "clarification_requested"
+                break
+            elif phase == "task" and len(runs) >= 2 and settled:
+                record["outcome"] = "task_returned"
+                break
+            elif phase == "chat" and settled:
+                record["outcome"] = "chat_returned"
+                break
+            time.sleep(0.35)
+        record.setdefault("outcome", "launch_failed" if child.poll() is not None else "driver_timeout")
+    except Exception as error:
+        record.update(outcome="driver_error", error=f"{type(error).__name__}: {error}")
+        raise
+    finally:
+        record["runs"], record["events"] = history(state / "shell-agent/state.sqlite3")
+        record.update(after=snapshot(workspace), elapsed_s=round(time.monotonic()-start, 2), view=views)
+        write_json(folder / "trial.json", record)
+        child.terminate()
+        child.wait(timeout=15)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", type=int, choices=FILES, required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--bundle", required=True, type=Path)
+    parser.add_argument("--pool", required=True, type=Path)
+    parser.add_argument("--timeout", default=300, type=int)
+    run_trial(parser.parse_args())

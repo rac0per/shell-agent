@@ -182,7 +182,7 @@
       "prompt": "List the entries directly inside notes. Include directories, with no recursive traversal.",
       "fixture": "workspace",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "approvals": [
           "approve"
         ],
@@ -230,7 +230,7 @@
       "prompt": "按字节数从大到小列出工作区 rank 目录中最大的 10 个文件。",
       "fixture": "workspace",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "approvals": [
           "approve"
         ],
@@ -315,7 +315,7 @@
       "prompt": "统计工作区 logs 目录及其子目录中所有 .log 文件的逻辑字节总数和文件数量，不含其他扩展名。",
       "fixture": "workspace",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "approvals": [
           "approve"
         ],
@@ -354,7 +354,7 @@
       "prompt": "只读 notes/events.txt 的最后两行。",
       "fixture": "workspace",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "approvals": [
           "approve"
         ],
@@ -397,7 +397,7 @@
       "prompt": "Find up to three lines in notes/events.txt containing the exact text error.[1]. Treat the punctuation literally.",
       "fixture": "workspace",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "approvals": [
           "approve"
         ],
@@ -438,7 +438,7 @@
       "prompt": "Find the literal string impossible-marker in notes/events.txt. Return up to five matches.",
       "fixture": "workspace",
       "expected": {
-        "phase": "completed",
+        "phase": "executed",
         "approvals": [
           "approve"
         ],
@@ -691,7 +691,7 @@
       "prompt": "Collect a local TCP listener snapshot and export it to ports.json.",
       "fixture": "log_tcp",
       "expected": {
-        "phase": "completed",
+        "phase": "files_produced",
         "approvals": [
           "approve",
           "approve"
@@ -728,7 +728,7 @@
       "prompt": "把工作区里过去 24 小时的 .log 文件归档到 logs.zip，完整保留源文件。",
       "fixture": "log_tcp",
       "expected": {
-        "phase": "completed",
+        "phase": "files_produced",
         "approvals": [
           "approve"
         ],

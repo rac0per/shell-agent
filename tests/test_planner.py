@@ -307,7 +307,7 @@ with patch("shell_agent.tasks.snapshot", return_value=snapshot):
             self.assertFalse((Path(folder) / "must-not-exist.json").exists())
             self.assertIn("listeners", json.loads((Path(folder) / "ports.json").read_text()))
             self.assertEqual(inferred.returncode, 0, inferred.stdout + inferred.stderr)
-            self.assertIn("Verified task completion criteria.", inferred.stdout)
+            self.assertIn("Files produced: goal.json.", inferred.stdout)
             self.assertTrue((Path(folder) / "goal.json").is_file())
             self.assertEqual(premature.returncode, 2, premature.stdout + premature.stderr)
             self.assertIn("Completion criteria not met: git_status", premature.stdout)
@@ -322,7 +322,8 @@ with patch("shell_agent.tasks.snapshot", return_value=snapshot):
             self.assertEqual(empty_observed[0]["listener_count"], 0)
             self.assertEqual(empty_observed[0]["verification"], "snapshot_collected")
             task, query, fallback = json.loads(empty_history.stdout)[-3:]
-            self.assertEqual(task["events"][-1]["event"], "task_completion_verified")
+            self.assertEqual(task["phase"], "executed")
+            self.assertEqual(task["events"][-1]["event"], "results_collected")
             self.assertEqual(query["events"][-1]["event"], "collected")
             self.assertEqual(query["output"], [])
             self.assertEqual(fallback["events"][-1]["event"], "exited")

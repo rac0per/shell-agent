@@ -81,6 +81,37 @@ class OutputFileTests(unittest.TestCase):
                 self.assertEqual([rule.path for rule in declared_files(request, [OutputFile(path="a.txt")])],
                                  ["a.txt", "b.md"])
 
+    def test_counted_output_lists_are_frozen_before_writing(self):
+        for request in ("Create two files: alpha.txt and beta.txt.",
+                        "创建两个文件：alpha.txt 和 beta.txt。"):
+            for scenario in ("missing", "stale", "both"):
+                with self.subTest(request=request, scenario=scenario):
+                    alpha, beta = self.folder / "alpha.txt", self.folder / "beta.txt"
+                    alpha.unlink(missing_ok=True)
+                    beta.unlink(missing_ok=True)
+                    if scenario == "stale":
+                        beta.write_text("previous result")
+                    script = "from pathlib import Path; Path('alpha.txt').write_text('first')"
+                    if scenario == "both":
+                        script += "; Path('beta.txt').write_text('second')"
+                    plan = self.command(script, OutputFile(path="alpha.txt"))
+                    code, phase, output = self.task(request, [plan])
+                    self.assertEqual((code, phase), (0, "files_produced") if scenario == "both"
+                                     else (2, "failed"), output)
+                    self.assertIn("beta.txt", output)
+                    self.assertLess(output.index("beta.txt"), output.index("Step 1"))
+
+    def test_ambiguous_count_requests_names_before_any_write(self):
+        plan = self.command("from pathlib import Path; Path('alpha.txt').write_text('first')",
+                            OutputFile(path="alpha.txt"))
+        request = "Create two files: alpha.txt and the other one."
+        code, phase, output = self.task(request, [plan])
+        self.assertEqual((code, phase), (2, "clarification_required"), output)
+        self.assertFalse((self.folder / "alpha.txt").exists())
+        code, phase, output = self.task(request, [plan, plan], clarify=lambda _: "alpha.txt, beta.txt")
+        self.assertEqual((code, phase), (2, "failed"), output)
+        self.assertIn("beta.txt: the requested output file is missing", output)
+
     def test_multistep_freezes_multiple_outputs_and_checks_structured_content(self):
         request = 'Write ready to notes/result.md and create data.json containing the key "ok".'
         rules = [OutputFile(path="notes/result.md", equals="ready"), OutputFile(path="data.json", contains='"ok"')]

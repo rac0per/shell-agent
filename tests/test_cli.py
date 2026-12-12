@@ -64,6 +64,30 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(run["phase"], case["phase"])
                 self.assertEqual([e["event"] for e in run["events"]], case["events"])
 
+    def test_successful_wrong_operation_is_only_executed(self):
+        self.mock_planner(lambda _: {"operation": "git_version", "criteria": {"operations": ["git_version"],
+                                                                               "report": None}})
+        for options in ([], ["--stepwise"]):
+            with self.subTest(options=options):
+                result = self.cli("task", *options, "Report how many files are in this workspace.", answer="y\n")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("no independent result check", result.stdout)
+                parent, step = self.history()[-2:]
+                self.assertEqual((parent["phase"], step["phase"]), ("executed", "completed"))
+                self.assertEqual(parent["events"][-1]["event"], "results_collected")
+
+    def test_expected_workspace_count_checked_against_observed_data(self):
+        (self.workspace / "one.txt").write_text("one")
+        (self.workspace / "two.txt").write_text("two")
+        self.mock_planner(lambda body: ({"operation": "complete", "message": "Done."}
+                                        if json.loads(body["messages"][-1]["content"]).get("observed")
+                                        else {"operation": "files", "files": {"action": "size", "path": "."}}))
+        for count, phase in ((2, "completed"), (3, "failed")):
+            result = self.cli("task", "--stepwise", "--expect-output", f'"file_count": {count}',
+                              "Count the regular files in this workspace.", answer="y\n")
+            self.assertEqual(result.returncode, 0 if count == 2 else 2, result.stdout)
+            self.assertEqual(self.history()[-2]["phase"], phase)
+
     def test_natural_language_requires_deepseek_key(self):
         commands = (("chat",), ("task", "show git version"), ("task", "--stepwise", "show git version"))
         for command in commands:

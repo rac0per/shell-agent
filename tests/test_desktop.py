@@ -899,6 +899,32 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(parent["phase"], "cancelled")
         self.assertEqual([event["event"] for event in parent["events"]], ["clarification_requested", "cancelled"])
 
+    def test_wrong_operation_and_incomplete_outputs_in_task_history(self):
+        from shell_agent.desktop import PermissionMode
+        from shell_agent.output_files import OutputFile
+        from shell_agent.planner import CompletionCriteria, TaskPlan
+
+        ui = self.ui
+        ui.tabs.setCurrentIndex(1)
+        ui.stepwise.setChecked(False)
+        ui.task_permissions.button(PermissionMode.HOST).setChecked(True)
+        version = TaskPlan(operation="git_version",
+                           criteria=CompletionCriteria(operations=["git_version"], report=None))
+        one = TaskPlan(operation="command", argv=[sys.executable, "-c",
+                       "from pathlib import Path; Path('alpha.txt').write_text('first')"],
+                       output_files=[OutputFile(path="alpha.txt")])
+        for request, plan, phase in (("Count workspace files.", version, "executed"),
+                                     ("创建两个文件：alpha.txt 和 beta.txt。", one, "failed")):
+            ui.request.setPlainText(request)
+            with patch("shell_agent.planner.plan_task", return_value=plan):
+                ui.task_button.click()
+                self.wait_review()
+                ui.approve.click()
+                self.wait_done()
+            self.assertEqual(ui.timeline.topLevelItem(0).text(1), phase.title())
+            parent, child = self.state.history(self.original)[-2:]
+            self.assertEqual((parent["phase"], child["phase"]), (phase, "completed"))
+
     def test_stepwise_status_updates_while_an_approved_command_has_no_output(self):
         from shell_agent.execution import ProcessResult
         from shell_agent.planner import TaskPlan

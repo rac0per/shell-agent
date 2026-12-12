@@ -77,10 +77,17 @@ class OutputFile(BaseModel):
 # Preserve explicit destinations even when the proposed command omits them.
 _FILE = (r"(?:[\"'\x60“]([^\"'\x60”\r\n]+)[\"'\x60”]|([^\s\"'\x60，。；、,;!?()]+?\.[a-z0-9_-]+)"
          r"(?=$|[\s，。；、,;!?()]|\.(?:\s|$)|和|以及))")
+_FILE_LIST = (
+    r"(?:\b(?:create|write|generate|produce|export|save)\s+(?:the\s+)?"
+    r"(?:(?P<en_count>\d+|two|three|four)\s+)?(?:output\s+)?files?\b"
+    r"|(?:创建|写入|生成|导出|保存)(?:以下|下列)?(?:(?P<zh_count>[\d两二三四]+)个)?(?:输出)?文件)"
+)
+_FILE_LIST_HEADER = re.compile(_FILE_LIST, re.I)
 _DESTINATION = re.compile(
-    r"(?:\b(?:to|into|as|write|create|export|save|named)\s+|写入|存入|保存到|保存为|导出到|导出为|文件名为|创建)"
+    r"(?:" + _FILE_LIST + r"\s*[:：]?\s*|\b(?:to|into|as|write|create|export|save|named)\s+"
+    r"|写入|存入|保存到|保存为|导出到|导出为|文件名为|创建)"
     r"\s*(?:(?:工作区|当前目录)(?:下的|中的|的)\s*)?" + _FILE, re.I)
-_NEXT_DESTINATION = re.compile(r"\s*(?:,\s*(?:and\s+)?|\band\s+|、|以及|和)\s*" + _FILE, re.I)
+_NEXT_DESTINATION = re.compile(r"\s*(?:,\s*(?:and\s+)?|\band\s+|，|、|以及|和)\s*" + _FILE, re.I)
 _WRITE = re.compile(r"\b(?:save|write|create|export|generate|store)\b|保存|写入|生成|导出|创建|存入", re.I)
 
 
@@ -110,7 +117,7 @@ def declared_files(request, proposed, *, named_tool=False):
             continue
         for match in _DESTINATION.finditer(clause):
             while match:
-                path = match[1] or match[2]
+                path = match[match.lastindex]
                 if not Path(path).suffix:
                     break
                 candidate = OutputFile(path=path)
@@ -122,6 +129,18 @@ def declared_files(request, proposed, *, named_tool=False):
                     files[path] = rule.model_copy(update={"tool_version": True})
                 match = _NEXT_DESTINATION.match(clause, match.end())
     return list(files.values())
+
+
+def missing_output_names(request, rules):
+    """A stated number of outputs is independent evidence that a destination was lost."""
+    counts = {"two": 2, "three": 3, "four": 4, "两": 2, "二": 2, "三": 3, "四": 4}
+    for match in _FILE_LIST_HEADER.finditer(request):
+        word = match["en_count"] or match["zh_count"]
+        if word:
+            count = int(word) if word.isdecimal() else counts.get(word.casefold())
+            if count and len(rules) < count:
+                return count
+    return None
 
 
 class FileVerification:

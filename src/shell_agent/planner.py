@@ -51,7 +51,8 @@ class CompletionCriteria(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operations: list[Literal["git_version", "git_status", "listeners", "log_archive", "files", "compare"]]
     comparisons: list[Comparison] = Field(default_factory=list, max_length=4)
-    report: str | None
+    report: str | None = Field(default=None, description="Optional TCP listener JSON output basename explicitly "
+                              "named by the user. Omit for console output, file queries and prose summaries.")
 
 
 class TaskPlan(BaseModel):

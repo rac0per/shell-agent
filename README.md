@@ -10,6 +10,8 @@
 
 Ask in English or Chinese, then open **Review plan** to see the directory and filter. Approve the read once to get the filenames and total size. You can also enter a command directly, such as `git status --short`, to skip the model and go straight to review.
 
+For a first write, put a UTF-8 CSV in the workspace and ask **“Read orders.csv, keep the value and id columns in that order, and save to summary.csv.”** Review the source and columns, then review the staged file before publishing it. Default mode can also fetch one explicitly named public HTTPS text resource. [Supported file workflows](docs/usage.md#reviewed-workspace-files)
+
 ## Install from source
 
 From the repository root, use Python 3.10 or later.

@@ -304,5 +304,24 @@
     "scope": "shared",
     "text": "Use the built-in literal search for a workspace file. For PowerShell string matching, Select-String -LiteralPath PATH -Pattern TEXT -SimpleMatch takes a literal pattern; use -CaseSensitive if requested. Verify the output line and path match the request.",
     "section": "Use the built-in literal search for a workspace file. For PowerShell string matching, Select-String -LiteralPath PATH -Pattern TEXT -SimpleMatch takes a literal pattern; use -CaseSensitive if requested. Verify the output line and path match the request."
+  },
+  {
+    "title": "Logical size and count of workspace files",
+    "platform": "any",
+    "category": "files",
+    "source": "https://docs.python.org/3/library/stat.html#stat.ST_SIZE",
+    "terms": [
+      "logical size",
+      "total bytes",
+      "largest files",
+      "file count",
+      "逻辑字节",
+      "文件数量",
+      "最大的",
+      "按字节数"
+    ],
+    "scope": "shared",
+    "text": "For a workspace size query, sum the byte lengths of the selected regular files and count those same files. A filename filter applies at every requested directory depth. Report the logical total and count to the user. For largest files, rank the selected files by byte length and retain the requested number. A request to report a number needs no output file unless the user names one.",
+    "section": "For a workspace size query, sum the byte lengths of the selected regular files and count those same files. A filename filter applies at every requested directory depth. Report the logical total and count to the user. For largest files, rank the selected files by byte length and retain the requested number. A request to report a number needs no output file unless the user names one."
   }
 ]

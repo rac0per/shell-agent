@@ -25,6 +25,8 @@ shell-agent listeners --export report.json
 
 Extract the desktop archive, keep the bundled files together, and open **ShellAgent**. Choose a workspace when prompted. The archive includes Python and Qt. Standalone builds are specific to their operating system and architecture.
 
+On a minimal Debian desktop using X11, install Qt's native runtime libraries with `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0`. A working graphical session is required.
+
 To build an archive from the checkout, use a fresh virtual environment on the target operating system.
 
 ```sh
@@ -106,6 +108,14 @@ shell-agent run --host bash -c 'printf "%s\n" "$((6 * 7))"'
 The verified shells are Windows PowerShell on Windows and Bash on Linux. The CLI never substitutes an interpreter. Windows native launches require an executable ending in `.exe`. Direct `.cmd`, `.bat` and CMD interpreter proposals are rejected. These entry-point rules do not confine a host process. The target list is unknown for arbitrary programs and scripts. A listener report export shows its exact destination separately.
 
 The executor closes stdin, retains up to 64 KiB each of stdout and stderr, reports truncation, exit code and elapsed time, and excludes provider credentials from the child environment. On timeout (10 seconds) or cancellation, Linux signals the launched process group. Windows terminates the parent and descendants found at cancellation time. Detached processes, descendants of already-exited parents, and processes created during the Windows enumeration race are outside the termination guarantee. Normal completion does not wait for background jobs.
+
+## Reviewed workspace files
+
+Select a workspace and use Chat or `shell-agent task --stepwise` in Default mode.
+
+- **Select CSV columns.** Name one input CSV and a new output CSV in the workspace root, and list the exact column names in the desired order. The first review shows the source and columns. The second shows the destination, byte count, digest and text preview. Declining the second review discards the staged result. Both CSV files must fit the 256 KiB limit. The projection preserves row order and handles quoted fields.
+- **Download a text resource.** Give the full public HTTPS URL and a separate new workspace filename. The first review authorizes that fetch; the second publishes the resulting bytes. Requests use no ambient credentials and accept no redirects. Local network endpoints are excluded. The time limit is 15 seconds and the byte limit is 256 KiB. General commands inside the OS sandbox continue to have no network access.
+- **Chain the two.** Ask to fetch the URL as `orders.csv`, then select named columns into `summary.csv`. Inspect each read and each publication. A refused later step can leave an earlier, approved file on disk; the history records both steps.
 
 ## Command sandbox
 

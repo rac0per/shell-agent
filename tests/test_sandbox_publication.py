@@ -1,9 +1,11 @@
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from deepseek_fixture import deepseek_http_fixture
@@ -14,6 +16,24 @@ from shell_agent.tasks import run_command, sandbox_backend
 
 
 class SandboxPublicationTests(unittest.TestCase):
+    def test_chat_preview_keeps_publication_destination_until_review(self):
+        from shell_agent.chat import chat
+
+        with TemporaryDirectory() as folder:
+            state = State(Path(folder))
+            command = ["bash", "-c", "echo hi > /result/hello.txt"]
+            response = json.dumps({"command": command, "sandbox_output": "hello.txt", "explanation": "Write text."})
+            with patch("shell_agent.chat.chat_client") as client, patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture"}), \
+                    patch("builtins.input", side_effect=["Show a command to create hello.txt", "/run", "/exit"]), \
+                    patch("builtins.print"), patch("shell_agent.chat.run_command") as review:
+                create = client.return_value.__enter__.return_value.chat.completions.create
+                create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=response))])
+                self.assertEqual(chat(state), 0)
+                self.assertEqual(review.call_count, 1)
+                self.assertEqual(review.call_args.args[1], command)
+                self.assertEqual(review.call_args.kwargs["export_name"], "hello.txt")
+            state.db.close()
+
     def test_publication_failures_preserve_workspace(self):
         for reason in ("declined", "cancelled", "already exists", "racing writer", "workspace changed", "command failed"):
             with self.subTest(reason=reason), TemporaryDirectory() as folder:

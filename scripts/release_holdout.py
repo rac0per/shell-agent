@@ -228,9 +228,7 @@ def run_trial(args):
                     path = folder / "review.json"
                     write_json(path, request)
                     decision = folder / "decision.json"
-                    if spec.get("reason") == "read_workspace_files" and spec["policy"] == "restricted":
-                        choice = "Approve once"
-                    elif decision.is_file():
+                    if decision.is_file():
                         reply = json.loads(decision.read_text(encoding="utf8"))
                         if reply["revision"] != token or reply["choice"] not in ("Approve once", "Decline"):
                             raise ValueError("Stale or invalid review decision.")

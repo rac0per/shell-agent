@@ -119,6 +119,36 @@ class MultiArtifactTaskTests(unittest.TestCase):
         self.assertTrue(self.archive.is_file())
         self.assertIn("Required artifacts not verified: ports.json", output)
 
+    def test_changed_bytes_in_an_existing_report_fail_final_verification(self):
+        first = TaskPlan(operation="listeners", filename=self.report.name)
+        second = TaskPlan(operation="log_archive", filename=self.archive.name, hours=24)
+        complete = TaskPlan(operation="complete", message="Both files ready.")
+
+        def confirm(prompt):
+            if prompt.startswith("Archive"):
+                self.report.write_text("changed during the run")
+            return True
+
+        code, output, _ = self.task([first, second, complete], confirm=confirm)
+        self.assertEqual(code, 2, output)
+        self.assertIn("Required artifacts not verified: ports.json", output)
+
+    def test_explicit_expected_report_requires_original_publication(self):
+        def plan(*args, observed, **kwargs):
+            if not observed:
+                return TaskPlan(operation="listeners", filename=self.report.name)
+            original = self.report.read_bytes()
+            self.report.rename(self.folder / "saved.json")
+            self.report.write_bytes(original)
+            return TaskPlan(operation="complete", message="Done.")
+
+        run = self.state.start(self.folder)
+        with patch("shell_agent.planner.plan_task", side_effect=plan), patch("shell_agent.tasks.snapshot", return_value=SNAPSHOT):
+            code = natural_task(run, "Export a TCP report", None, lambda _: True, lambda _: None, lambda *_: None,
+                                stepwise=True, expected_report=self.report.name)
+        self.assertEqual(code, 2)
+        self.assertEqual(self.state.run_phases(run.id)[run.id], "failed")
+
     def test_recognizes_output_names_without_treating_input_names_as_outputs(self):
         cases = (
             ('Export TCP listeners to "ports and services.json" and archive logs from old.zip as "fresh logs.zip".',

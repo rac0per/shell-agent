@@ -1,5 +1,6 @@
 """Select and archive workspace logs without interpreting their contents."""
 
+from hashlib import sha256
 from pathlib import Path
 import os
 from shutil import copyfileobj
@@ -64,6 +65,13 @@ def select_logs(folder, start_ns, end_ns):
     return sources
 
 
+def stream_digest(stream):
+    digest = sha256()
+    for block in iter(lambda: stream.read(256 * 1024), b""):
+        digest.update(block)
+    return digest.hexdigest()
+
+
 def publish_archive(folder, filename, sources, start_ns, end_ns, cancelled):
     destination = folder / filename
     with NamedTemporaryFile(dir=folder, prefix=".shell-agent-", delete=False) as stream:
@@ -92,9 +100,13 @@ def publish_archive(folder, filename, sources, start_ns, end_ns, cancelled):
             raise ValueError("Log selection changed during archiving. Request a new approval.")
         if cancelled is not None and cancelled():
             raise ArchiveCancelled
+        with staged.open("rb") as source:
+            info = os.fstat(source.fileno())
+            proof = {"sha256": stream_digest(source), "file_id": [info.st_dev, info.st_ino]}
         os.link(staged, destination)
     except KeyboardInterrupt as error:
         if not destination.exists() or not destination.samefile(staged):
             raise ArchiveCancelled from error
     finally:
         staged.unlink(missing_ok=True)
+    return proof

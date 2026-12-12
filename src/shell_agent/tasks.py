@@ -338,7 +338,7 @@ def listeners(run, filename, confirm, show, *, observed=None):
         return 1
     try:
         with pinned_workspace(run.workspace, directory) as pinned:
-            export_report(report, pinned / filename)
+            proof = export_report(report, pinned / filename)
     except ReportInterrupted:
         run.transition("running", "cancelled", "cancelled", "export", done=True, result=130)
         show("Export cancelled before publication.")
@@ -354,6 +354,7 @@ def listeners(run, filename, confirm, show, *, observed=None):
     run.transition("running", "completed", "exported", "export", done=True)
     if observed is not None:
         observed.append({"operation": "export", "artifact": filename,
+                         "publication": {**proof, "directory_id": [directory.st_dev, directory.st_ino]},
                          "verification": "report_read_back_and_published"})
     show("Report exported.")
     return 0
@@ -550,7 +551,7 @@ def archive_logs(run, filename, hours, confirm, show, *, observed=None, cancelle
         return 1
     try:
         with pinned_workspace(run.workspace, directory) as pinned:
-            publish_archive(pinned, filename, sources, start_ns, end_ns, cancelled)
+            proof = publish_archive(pinned, filename, sources, start_ns, end_ns, cancelled)
     except ArchiveCancelled:
         run.transition("running", "cancelled", "cancelled", operation, done=True, result=130)
         show("Archive cancelled before publication.")
@@ -566,6 +567,7 @@ def archive_logs(run, filename, hours, confirm, show, *, observed=None, cancelle
     run.transition("running", "completed", "archived", operation, done=True, context=operation)
     if observed is not None:
         observed.append({"operation": operation, "artifact": filename, "file_count": len(sources),
+                         "publication": {**proof, "directory_id": [directory.st_dev, directory.st_ino]},
                          "verification": "archive_read_back_and_published"})
     show(f"Archived {len(sources)} log file(s) in {json.dumps(filename)}.")
     return 0
@@ -889,7 +891,7 @@ def cancel_planning(run, show):
 
 def finish_task(run, observed, criteria, expected_report, expected_output, file_check, show, message=None, *,
                 version=None, required_artifacts=()):
-    missing = missing_artifacts(required_artifacts, observed or (), run.workspace)
+    missing = missing_artifacts(required_artifacts, observed or (), run.workspace, final=True)
     if missing:
         run.transition("planning", "failed", "unverified_completion", done=True,
                        details={"reason": "artifacts_missing"})

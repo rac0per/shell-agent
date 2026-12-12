@@ -1,6 +1,11 @@
 """Recognize affirmative requests for multiple built-in workflow artifacts."""
 
+import os
 import re
+
+from .listeners import pinned_workspace
+from .log_archive import local_file, source_identity, stream_digest
+from .workspace_files import open_readonly
 
 
 CLAUSES = re.compile(
@@ -108,19 +113,40 @@ def requested_artifacts(request):
     return unique if len(unique) > 1 else []
 
 
-def missing_artifacts(requirements, observed, workspace):
-    if not requirements:
+def publication_matches(workspace, result):
+    proof = result["publication"]
+    try:
+        directory = workspace.stat()
+        if [directory.st_dev, directory.st_ino] != proof["directory_id"]:
+            return False
+        with pinned_workspace(workspace, directory) as pinned:
+            target = pinned / result["artifact"]
+            with os.fdopen(open_readonly(target), "rb") as stream:
+                fd = stream.fileno()
+                initial = os.fstat(fd)
+                if not local_file(initial) or [initial.st_dev, initial.st_ino] != proof["file_id"]:
+                    return False
+                identity = source_identity(initial, fd=fd)
+                return (stream_digest(stream) == proof["sha256"]
+                        and identity == source_identity(os.fstat(fd), fd=fd)
+                        and os.path.samestat(initial, target.lstat()))
+    except (ValueError, OSError):
+        return False
+
+
+def missing_artifacts(requirements, observed, workspace, *, final=False):
+    if not requirements and not final:
         return []
     published = {}
+    missing = []
     for result in observed:
         operation = result["operation"]
         filename = result.get("artifact")
         if operation in VERIFICATION and filename and result.get("verification") == VERIFICATION[operation]:
-            path = workspace / filename
-            if path.is_file() and not path.is_symlink():
+            if publication_matches(workspace, result):
                 published.setdefault(operation, set()).add(filename)
-
-    missing = []
+            elif final:
+                missing.append(filename)
     for operation, filename in sorted(requirements, key=lambda item: item[1] is None):
         available = published.get(operation, set())
         if filename is None and available:
@@ -129,4 +155,4 @@ def missing_artifacts(requirements, observed, workspace):
             available.remove(filename)
         else:
             missing.append(filename or LABELS[operation])
-    return missing
+    return list(dict.fromkeys(missing))

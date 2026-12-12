@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -67,7 +68,7 @@ def pinned_workspace(folder, reviewed_stat):
         yield pinned
 
 
-def export_report(report: dict, destination: Path) -> None:
+def export_report(report: dict, destination: Path):
     stream = NamedTemporaryFile(dir=destination.parent, mode="w", encoding="utf-8",
                                prefix=".shell-agent-", delete=False)
     staged = Path(stream.name)
@@ -75,8 +76,11 @@ def export_report(report: dict, destination: Path) -> None:
         with stream:
             json.dump(report, stream, indent=2)
             stream.write("\n")
-        if json.loads(staged.read_text(encoding="utf-8")) != report:
+        data = staged.read_bytes()
+        if json.loads(data.decode("utf-8")) != report:
             raise ValueError("Staged report failed verification.")
+        info = staged.stat()
+        proof = {"sha256": sha256(data).hexdigest(), "file_id": [info.st_dev, info.st_ino]}
         os.link(staged, destination)
     except KeyboardInterrupt as error:
         try:
@@ -87,3 +91,4 @@ def export_report(report: dict, destination: Path) -> None:
             raise ReportInterrupted from error
     finally:
         staged.unlink(missing_ok=True)
+    return proof

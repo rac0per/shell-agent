@@ -362,7 +362,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
     if observed is not None or clarifications:
         evidence = {"request": request}
         if observed is not None:
-            evidence["observed"] = observed
+            evidence["observed"] = [{k: v for k, v in row.items() if k != "publication"} for row in observed]
         if clarifications:
             evidence["clarifications"] = clarifications
         if expected_report is not None:

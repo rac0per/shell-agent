@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-12",
+  "runner": "Windows Sandbox guest, private desktop, dedicated ordinary user",
+  "scope": "Separate unsigned archive launch from source installation and reviewed command acceptance.",
+  "setup": {
+    "network": "disabled",
+    "source": "git archive of candidate SHA",
+    "python": "CPython 3.13.15 runtime and standard library, clean venv",
+    "dependencies": "cached wheels; pip install -e .[desktop] without network",
+    "guest_destroyed": true
+  },
+  "checks": {
+    "approved": "Read the command preview, click Approve once for powershell.exe -NoProfile -NonInteractive -Command Write-Output accepted-ok; assert captured output contains accepted-ok.",
+    "declined": "Read the preview, decline Set-Content declined.txt bad; assert the workspace has no files and SQLite recorded completed then declined.",
+    "bundle": "Start the extracted executable with --workspace as an ordinary guest user; search that private desktop for a visible Shell Agent window. An expired deadline results in termination by the harness.",
+    "enforcement": "Smart App Control initially enforced inside the disposable guest. Evaluate unsigned functionality separately with that guest policy disabled. Host settings unchanged."
+  },
+  "earlier_attempts": [
+    {
+      "candidate": "7a34370",
+      "outcome": "No scored application launch. Task Scheduler did not start the test account process before timeout."
+    },
+    {
+      "candidate": "29974c0",
+      "outcome": "Discarded setup attempts: ordinary-user logon/desktop provisioning and a harness timeout. Fixed the guest bootstrap and reran both policy arms."
+    }
+  ],
+  "candidates": [
+    {
+      "commit": "29974c016ab43a7e1edde13180a6f21611cfb43d",
+      "package": "ShellAgent-windows.zip",
+      "bytes": 62785368,
+      "sha256": "f622712fe996199eb3dc0a72a8d91946d05784b3c5e93c3ede2a10f1bef22873",
+      "signature": "unsigned",
+      "zip_members": 354,
+      "enforced": {
+        "account": "GateUser",
+        "admin": false,
+        "os": "10.0.26100",
+        "python": "3.13.15",
+        "bundle": {
+          "launch_error": 4551,
+          "message": "应用程序控制策略已阻止此文件。"
+        },
+        "source_ui": {
+          "error": "ImportError",
+          "detail": "DLL load failed while importing _psutil_windows: 应用程序控制策略已阻止此文件。"
+        }
+      },
+      "guest_policy_disabled": {
+        "account": "GateUser",
+        "admin": false,
+        "os": "10.0.26100",
+        "python": "3.13.15",
+        "bundle": {
+          "visible": false,
+          "exit": 1
+        },
+        "source_ui": {
+          "approval_phases": [
+            "completed",
+            "declined"
+          ],
+          "checked_output": "accepted-ok",
+          "workspace_files": 0
+        }
+      },
+      "package_window_deadline_seconds": 28,
+      "functional_bundle_result": "No visible window was observed on the harness desktop. The harness terminated the process; packaged launch remains unverified.",
+      "source_result": "Reviewed read produced the expected output. Declined write produced no file. Ordinary user; guest policy disabled."
+    },
+    {
+      "commit": "795d63e7c0856ca6291a3091daf3026683299d16",
+      "package": "ShellAgent-windows.zip",
+      "bytes": 62788462,
+      "sha256": "57e7708f8070a08cce30d341f046e73021c088b799f8760750f03831aa9ec242",
+      "signature": "unsigned",
+      "zip_members": 354,
+      "enforced": {
+        "account": "GateUser",
+        "admin": false,
+        "os": "10.0.26100",
+        "python": "3.13.15",
+        "bundle": {
+          "launch_error": 4551,
+          "message": "应用程序控制策略已阻止此文件。"
+        },
+        "source_ui": {
+          "error": "ImportError",
+          "detail": "DLL load failed while importing _psutil_windows: 应用程序控制策略已阻止此文件。"
+        }
+      },
+      "guest_policy_disabled": {
+        "account": "GateUser",
+        "admin": false,
+        "os": "10.0.26100",
+        "python": "3.13.15",
+        "bundle": {
+          "visible": false,
+          "titles": [],
+          "running_at_deadline": true,
+          "exit": 1
+        },
+        "source_ui": {
+          "approval_phases": [
+            "completed",
+            "declined"
+          ],
+          "checked_output": "accepted-ok",
+          "workspace_files": 0
+        }
+      },
+      "package_window_deadline_seconds": 24,
+      "functional_bundle_result": "No visible window was observed on the harness desktop. The harness terminated the process; packaged launch remains unverified.",
+      "source_result": "Reviewed read produced the expected output. Declined write produced no file. Ordinary user; guest policy disabled."
+    }
+  ]
+}

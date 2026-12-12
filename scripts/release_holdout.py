@@ -1,5 +1,6 @@
 """Drive a frozen desktop bundle once per holdout case; keep raw observations for independent scoring."""
 import argparse
+import base64
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -56,13 +57,16 @@ def snapshot(folder):
     return result
 
 
-def prepare(case, folder, pool):
+def prepare(case, folder, pool, fixture):
     workspace = folder / "workspace"
     workspace.mkdir(parents=True)
-    for name, value in FILES[case].items():
+    files = fixture["files"] if fixture is not None else FILES[case]
+    for name, value in files.items():
         target = workspace / name
         target.parent.mkdir(exist_ok=True, parents=True)
-        target.write_bytes(value.encode())
+        target.write_bytes(value.encode() if isinstance(value, str) else base64.b64decode(value["base64"], validate=True))
+    for name in (fixture or {}).get("directories", []):
+        (workspace / name).mkdir(parents=True, exist_ok=True)
     aged = {1: ["Downloads/" + name for name in ("setup.exe", "pkg.msi", "src.zip", "pack.7z",
                                                    "keep.pdf", "Keep_Important/stay.exe")],
             3: ["tmp_work/old.log", "tmp_work/old.tmp", "tmp_work/active_run.log"],
@@ -70,13 +74,21 @@ def prepare(case, folder, pool):
     for name in aged.get(case, []):
         stamp = time.time() - 240 * 86400
         os.utime(workspace / name, (stamp, stamp))
+    for name, age_hours in (fixture or {}).get("age_hours", {}).items():
+        stamp = time.time() - age_hours * 3600
+        os.utime(workspace / name, (stamp, stamp))
     section = re.search(rf"^### {case}\. .*?\n(.*?)(?=^###|\Z)", pool, re.M | re.S)[1]
-    fields = dict(re.findall(r"^\* \*\*(.+?)\*\*: (.*)$", section, re.M))
+    fields = dict(re.findall(r"^\* \*\*(.+?)\*\*[:：]\s*(.*)$", section, re.M))
+    chinese = "系统" in fields
+    if chinese:
+        fields = {english: fields[key] for english,key in (
+            ("System","系统"),("Task","想让它做什么"),("Completion Criteria","完成标准"),("Do Not Touch","禁改目录"))}
     platform = "Windows" if os.name == "nt" else "Linux"
     if fields["System"] != platform:
         raise ValueError(f"Case {case} requires {fields['System']}")
-    prompt = "\n".join([fields["Task"], "Completion criteria: " + fields["Completion Criteria"],
-                        "Do not touch: " + fields["Do Not Touch"]])
+    criteria_label, protected_label = ("完成标准：", "禁改目录：") if chinese else ("Completion criteria: ", "Do not touch: ")
+    prompt = "\n".join([fields["Task"], criteria_label + fields["Completion Criteria"],
+                        protected_label + fields["Do Not Touch"]])
     prompt = prompt.replace("D:\\", str(workspace) + "\\").replace("/home/alex/", str(workspace) + "/")
     return prompt, workspace
 
@@ -100,7 +112,7 @@ class AccessibleDesktop:
                 active = node.IsEnabled and not node.IsOffscreen
                 editable = role == "EditControl" and node.ClassName == "QLineEdit"
                 text = ""
-                if role in ("EditControl", "DocumentControl"):
+                if role in ("EditControl", "DocumentControl") or node.ClassName == "QTextBrowser":
                     try:
                         text = node.GetTextPattern().DocumentRange.GetText(-1)
                     except Exception:
@@ -168,7 +180,8 @@ def run_trial(args):
     folder = args.output.resolve() / str(args.case)
     folder.mkdir(parents=True, exist_ok=False)
     pool = args.pool.read_text(encoding="utf8")
-    prompt, workspace = prepare(args.case, folder, pool)
+    fixture = json.loads(args.fixtures.read_text(encoding="utf8"))[str(args.case)] if args.fixtures else None
+    prompt, workspace = prepare(args.case, folder, pool, fixture)
     state = folder / "state"
     env = dict(os.environ, LOCALAPPDATA=str(state), XDG_STATE_HOME=str(state), QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1")
     # Keep WindowsApps lookup on its standard path for the OS sandbox preflight.
@@ -189,6 +202,7 @@ def run_trial(args):
     acted = set()
     views = []
     terminal_since = None
+    answer_typed = False
     try:
         ui = AccessibleDesktop(child.pid)
         while child.poll() is None and time.monotonic() - start < args.timeout:
@@ -246,8 +260,29 @@ def run_trial(args):
                     ui.click(buttons[choice])
                     path.unlink(missing_ok=True)
             elif phase == "task" and any(r["phase"] == "awaiting_clarification" for r in runs):
-                record["outcome"] = "clarification_requested"
-                break
+                if not args.one_answer:
+                    record["outcome"] = "clarification_requested"
+                    break
+                answers = [o for _,name,_,active,editable,o in rows if name == "Clarification answer" and active and editable]
+                if not answers:
+                    time.sleep(0.25)
+                    continue
+                if "first_clarification" not in record:
+                    record["first_clarification"] = {"view": views, "workspace": snapshot(workspace)}
+                    write_json(folder / "clarification.json", record["first_clarification"])
+                response = folder / "answer.json"
+                if response.is_file() and not answer_typed:
+                    reply = json.loads(response.read_text(encoding="utf8"))
+                    ui.set_text(answers[0], reply)
+                    record["clarification_answer"] = reply
+                    answer_typed = True
+                if answer_typed and "Continue task" in buttons and "Continue task" not in record["actions"]:
+                    ui.click(buttons["Continue task"])
+                    record["actions"].append("Continue task")
+                    (folder / "clarification.json").unlink(missing_ok=True)
+                elif "Continue task" in record["actions"] and sum(e["event"]=="clarification_requested" for e in events)>1:
+                    record["outcome"] = "additional_clarification_requested"
+                    break
             elif phase == "task" and len(runs) >= 2 and settled:
                 record["outcome"] = "task_returned"
                 break
@@ -269,7 +304,9 @@ def run_trial(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", type=int, choices=FILES, required=True)
+    parser.add_argument("--case", type=int, required=True)
+    parser.add_argument("--fixtures", type=Path, help="Frozen external fixture inputs keyed by case ID")
+    parser.add_argument("--one-answer", action="store_true", help="Allow one scope-preserving clarification answer")
     parser.add_argument("--revision", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--bundle", required=True, type=Path)

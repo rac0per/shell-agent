@@ -10,7 +10,7 @@ The security focus is local execution control. A user should be able to answer t
 2. What did the application actually execute?
 3. Did the operation stay within the enforced permission boundary?
 
-A later end-to-end demonstration covers local listening-port and process investigation followed by an approved report export. A log selection and archive workflow adds a second scenario with a concrete file artifact to verify.
+The TCP and log workflows verify a JSON report and ZIP archive. The default file workflow can also project named CSV columns or fetch one explicitly requested public HTTPS resource into a new workspace file. Both require a separate review before publishing staged bytes. [Usage and limits](usage.md#reviewed-workspace-files)
 
 ## Development order
 
@@ -88,4 +88,4 @@ For the reference demo, the agent proposes a platform-appropriate read-only oper
 
 Use a scripted model backend to compare the harness across operating systems. Use real models and a fixed task set for model and retrieval comparisons. Publish task completion verified from actual output or files, normal-task false denials, approvals per task, unauthorized side effects, and latency. Verify each release on both Windows and Linux.
 
-DeepSeek Flash is the default model. Natural-language requests require a DeepSeek key. The desktop extra supplies Qt Widgets through PySide6 Essentials. Standalone installer formats remain open.
+DeepSeek Flash is the default model. Natural-language requests require a DeepSeek key. The desktop extra supplies Qt Widgets through PySide6 Essentials. Standalone desktop bundles are built for Windows and Linux. Release acceptance distinguishes ordinary-user functional tests from Windows application-control and publisher-signature checks. [Release evidence](release-dec12.md)

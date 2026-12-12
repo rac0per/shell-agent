@@ -1,0 +1,119 @@
+{
+  "commit": "795d63e7c0856ca6291a3091daf3026683299d16",
+  "model": "deepseek-flash",
+  "runner": "scripts/accept_csv.py",
+  "trials": [
+    {
+      "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "interface": "cli",
+      "approved": [
+        true,
+        true
+      ],
+      "reviews": [
+        {
+          "policy": "restricted",
+          "columns": [
+            "value",
+            "id"
+          ],
+          "source": "orders.csv"
+        },
+        {
+          "policy": "restricted",
+          "sha256": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+        }
+      ],
+      "result": "passed",
+      "seconds": 3.965,
+      "sha256": {
+        "orders.csv": "b9a41b61ac8cd4d15a391b1dd8ac787d0b8d3d297d00fecddbc6a36706b1946d",
+        "summary.csv": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+      }
+    },
+    {
+      "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "interface": "desktop",
+      "approved": [
+        true,
+        true
+      ],
+      "reviews": [
+        {
+          "policy": "restricted",
+          "columns": [
+            "value",
+            "id"
+          ],
+          "source": "orders.csv"
+        },
+        {
+          "policy": "restricted",
+          "sha256": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+        }
+      ],
+      "result": "passed",
+      "seconds": 4.968,
+      "sha256": {
+        "orders.csv": "b9a41b61ac8cd4d15a391b1dd8ac787d0b8d3d297d00fecddbc6a36706b1946d",
+        "summary.csv": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+      }
+    },
+    {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "interface": "cli",
+      "approved": [
+        true,
+        true
+      ],
+      "reviews": [
+        {
+          "policy": "restricted",
+          "columns": [
+            "value",
+            "id"
+          ],
+          "source": "orders.csv"
+        },
+        {
+          "policy": "restricted",
+          "sha256": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+        }
+      ],
+      "result": "passed",
+      "seconds": 6.433,
+      "sha256": {
+        "orders.csv": "b9a41b61ac8cd4d15a391b1dd8ac787d0b8d3d297d00fecddbc6a36706b1946d",
+        "summary.csv": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+      }
+    },
+    {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "interface": "desktop",
+      "approved": [
+        true,
+        true
+      ],
+      "reviews": [
+        {
+          "policy": "restricted",
+          "columns": [
+            "value",
+            "id"
+          ],
+          "source": "orders.csv"
+        },
+        {
+          "policy": "restricted",
+          "sha256": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+        }
+      ],
+      "result": "passed",
+      "seconds": 12.396,
+      "sha256": {
+        "orders.csv": "b9a41b61ac8cd4d15a391b1dd8ac787d0b8d3d297d00fecddbc6a36706b1946d",
+        "summary.csv": "b7d5d1b0366aad4249b5abe08c506f863fcee6f4adf4bef7109eb8997bc8c5f4"
+      }
+    }
+  ]
+}

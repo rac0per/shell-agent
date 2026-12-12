@@ -38,11 +38,8 @@ Choose **Change workspace** to select a folder. For chat and planning, enter you
 
 Each step shows its operation, working directory and known targets before approval. Default mode handles bounded workspace queries and sends eligible general commands to OS isolation. Running with your account’s file and network access requires your explicit selection. The result shows what ran and which output checks passed. [Permissions and platform limits](docs/usage.md#command-sandbox)
 
-## Tested workflows
+## Release status
 
-| Environment | Results |
-| --- | --- |
-| Windows 11 · source install | A standard user merged Markdown chapters, matched images to labels and previewed a file move. All three passed on first submission with one approval each. [Windows results](docs/release-acceptance-rc1.md#windows-source-installation-follow-up) |
-| Debian · desktop bundle | Verified script diagnosis, configuration comparison, TCP report export and log archiving. CSV projection passed on the rebuilt candidate. [Candidate results](docs/release-acceptance-rc1.md) · [CSV retest](docs/evaluation-results/rc2-csv-6eb80af.json) |
+The December 12 candidate is available for hands-on evaluation. Its reviewed CSV workflow passed with real DeepSeek in the CLI and desktop app on both platforms. The two desktop holdouts each scored **0/12** on first submission in default mode. The app still struggles with unfamiliar multi-file tasks, and the Windows holdout also encountered a test-environment limitation. [Release results and raw records](docs/release-dec12.md)
 
-Windows functional tests ran with Smart App Control off inside a disposable guest. Signed Windows distribution and release blind testing remain open.
+To try the desktop bundle, extract the entire archive and launch `ShellAgent` from its folder. The Windows candidate is unsigned. Enforced Smart App Control blocked it on a clean Windows 11 guest. [Installation and platform requirements](docs/usage.md#desktop) · [Five-minute acceptance walkthrough](docs/usage.md#five-minute-desktop-acceptance)
